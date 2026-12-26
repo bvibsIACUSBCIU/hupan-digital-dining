@@ -1,0 +1,28 @@
+import {DatabaseSync} from 'node:sqlite';
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import {knowledgeApi,retrieveKnowledge} from '../dist/server/qing-knowledge.js';
+import {qingAsk} from '../dist/server/qing-ai.js';
+const db=new DatabaseSync(':memory:');
+for(const f of fs.readdirSync('drizzle').filter(x=>x.endsWith('.sql')).sort())db.exec(fs.readFileSync('drizzle/'+f,'utf8'));
+const DB={prepare(sql){let args=[];const s={bind(...a){args=a;return s},async first(){return db.prepare(sql).get(...args)||null},async all(){return{results:db.prepare(sql).all(...args)}},async run(){return{meta:db.prepare(sql).run(...args)}}};return s},async batch(ss){db.exec('BEGIN');try{const out=[];for(const s of ss)out.push(await s.run());db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};
+const bucket=new Map(),e={DB,KB_FILES:{put:async(k,d)=>bucket.set(k,d),get:async k=>bucket.has(k)?{body:bucket.get(k)}:null,delete:async k=>bucket.delete(k)},QING_AI_BASE_URL:'https://www.getunikey.ai/v1',QING_AI_MODEL:'test',QING_AI_KEY:'example'};
+const ctx={SITE:'https://example.test',json:(x,s=200)=>Response.json(x,{status:s}),bad:(error,s=400)=>Response.json({error},{status:s}),staffSession:async r=>r.headers.get('x-role')?{role:r.headers.get('x-role'),id:'owner-1'}:null};
+async function req(path,role='owner',body){const headers={'x-role':role,origin:ctx.SITE};if(body&&!(body instanceof FormData))headers['content-type']='application/json';return knowledgeApi(new Request(ctx.SITE+'/api/operations/knowledge'+path,{method:body?'POST':'GET',headers,...(body?{body:body instanceof FormData?body:JSON.stringify(body)}:{})}),e,ctx)}
+assert.equal((await req('','')).status,401);assert.equal((await req('','cashier')).status,403);assert.equal((await req('','manager')).status,403);
+const form=new FormData();form.set('title','青花瓷文化');form.set('category','culture');form.set('body','青花瓷使用钴料绘画；湖畔测试知识：蓝白餐具。');form.set('file',new File(['test doc'],'文化.txt',{type:'text/plain'}));
+assert.equal((await req('/save','manager',form)).status,403);
+let s=await (await req('/save','owner',form)).json();assert.equal(s.revision,1);
+assert.equal(bucket.size,1);
+assert.equal((await retrieveKnowledge(e,'青花瓷是什么')).length,0);
+assert.equal((await req('/file?id='+s.id,'cashier')).status,403);const download=await req('/file?id='+s.id);assert.equal(await download.text(),'test doc');assert.ok(download.headers.get('content-disposition').startsWith('attachment'));
+assert.equal((await req('/publish','owner',{id:s.id,revision:1})).status,200);
+let hits=await retrieveKnowledge(e,'青花瓷是什么');assert.ok(hits[0].excerpt.includes('蓝白餐具'));
+let mock=async(url,o)=>{const body=JSON.parse(o.body);assert.ok(body.messages[0].content.includes('蓝白餐具'));return Response.json({choices:[{message:{content:'Hello'}}],usage:{total_tokens:45}})};
+assert.equal((await qingAsk(e,{id:'guest'},'mini_app','青花瓷是什么',[],'kb-check',mock)).reply,'Hello');
+const edit=new FormData();edit.set('id',s.id);edit.set('revision','1');edit.set('title','青花瓷文化');edit.set('category','culture');edit.set('body','新草稿：未发布内容。');
+assert.equal((await req('/save','owner',edit)).status,200);assert.ok((await retrieveKnowledge(e,'青花瓷')).some(x=>x.excerpt.includes('蓝白餐具')));assert.ok(!(await retrieveKnowledge(e,'未发布内容')).some(x=>x.excerpt.includes('新草稿')));
+assert.equal((await req('/publish','owner',{id:s.id,revision:1})).status,409);const history=await req('/history?id='+s.id,'owner');assert.equal(history.status,200);assert.ok((await history.json()).revisions.some(v=>v.revision===1&&v.body.includes('蓝白餐具')));
+assert.equal((await req('/publish','owner',{id:s.id,revision:2})).status,200);assert.ok((await retrieveKnowledge(e,'未发布内容')).some(x=>x.excerpt.includes('新草稿')));
+assert.equal((await req('/unpublish','owner',{id:s.id,revision:2})).status,200);assert.equal((await retrieveKnowledge(e,'青花瓷')).length,0);
+console.log('PASS owner-only original upload/download, draft/publish isolation, stale revision rejection, published retrieval injected into model, unpublish');

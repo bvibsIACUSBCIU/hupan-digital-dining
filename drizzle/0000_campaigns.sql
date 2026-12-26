@@ -1,0 +1,12 @@
+CREATE TABLE IF NOT EXISTS campaigns (
+ id TEXT PRIMARY KEY NOT NULL,
+ title TEXT NOT NULL,
+ body TEXT NOT NULL,
+ image TEXT NOT NULL DEFAULT '',
+ target TEXT NOT NULL DEFAULT 'home',
+ status TEXT NOT NULL DEFAULT 'draft',
+ created_at INTEGER NOT NULL,
+ published_at INTEGER,
+ message_id INTEGER,
+ visits INTEGER NOT NULL DEFAULT 0
+);

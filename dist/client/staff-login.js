@@ -1,0 +1,10 @@
+'use strict';
+const $=id=>document.getElementById(id);let lang='zh',timer=null,expires=0,polling=false;const t=(zh,en)=>lang==='zh'?zh:en;
+const next=new URLSearchParams(location.search).get('next');
+async function api(path,body){const r=await fetch('/api/staff/'+path,body===undefined?{}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error||'request_failed');return j}
+function route(x){const role=x.staff?.role||x.role,p=role==='marketing'?'/marketing':role==='owner'&&next==='staff'?'/staff':role==='owner'&&next==='marketing'?'/marketing':'/operations';location.replace(p)}
+function stop(){clearInterval(timer);timer=null;polling=false}
+async function poll(){if(polling)return;const left=Math.max(0,Math.ceil((expires-Date.now())/1000));$('countdown').textContent=t('等待批准，剩余 ','Waiting for approval · ')+left+t(' 秒',' s');if(!left){stop();$('approval').hidden=true;$('begin').disabled=false;$('status').textContent=t('验证已过期，请重新发起。','Verification expired. Start again.');return}polling=true;try{const x=await api('poll',{});if(x.approved){stop();route(x)}}catch(e){if(['challenge_closed','challenge_expired','staff_not_authorized'].includes(e.message)){stop();$('approval').hidden=true;$('begin').disabled=false;$('status').textContent=t('验证已结束，请重新发起。','Request closed. Start again.')}}finally{polling=false}}
+$('begin').onclick=async()=>{$('begin').disabled=true;stop();try{const x=await api('challenge',{});expires=x.expires_at;$('code').textContent=x.code;$('telegram').href=x.url;$('approval').hidden=false;$('status').textContent=t('请打开机器人确认这次登录。','Open the bot to confirm this login.');timer=setInterval(poll,2000);poll()}catch{$('begin').disabled=false;$('status').textContent=t('无法发起验证，请重试。','Could not start verification. Try again.')}};
+$('lang').onclick=()=>{lang=lang==='zh'?'en':'zh';document.documentElement.lang=lang;$('lang').textContent=lang==='zh'?'EN':'中文';document.querySelectorAll('[data-zh]').forEach(e=>e.textContent=e.dataset[lang])};
+api('me').then(route).catch(()=>{});
