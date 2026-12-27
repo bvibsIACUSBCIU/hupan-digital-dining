@@ -1,22 +1,36 @@
 {
-  "main": "index.js",
-  "compatibility_date": "2026-12-01",
-  "assets": {
-    "directory": "../client",
-    "binding": "ASSETS",
-    "run_worker_first": true
-  },
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "hupan",
-      "database_id": "00000000-0000-4000-8000-000000000000"
-    }
-  ],
-  "r2_buckets": [
-    {
-      "binding": "KB_FILES",
-      "bucket_name": "hupan-knowledge"
-    }
-  ]
+	"name": "hupan-digital-dining",
+	"account_id": "d669143479b42f1779dbb18b8c174105",
+	"main": "index.js",
+	"compatibility_date": "2026-12-01",
+	"workers_dev": false,
+	"routes": [
+		{
+			"pattern": "hupan.getlantis.ai",
+			"custom_domain": true
+		}
+	],
+	"vars": {
+		"SITE": "https://hupan.getlantis.ai"
+	},
+	"assets": {
+		"directory": "../client",
+		"binding": "ASSETS",
+		"run_worker_first": true
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "hupan",
+			"database_id": "f42fbfcf-6631-4cca-8c2d-d5b514bafbe8",
+			"migrations_dir": "../../drizzle",
+			"remote": true
+		}
+	],
+	"r2_buckets": [
+		{
+			"binding": "KB_FILES",
+			"bucket_name": "hupan-knowledge"
+		}
+	]
 }

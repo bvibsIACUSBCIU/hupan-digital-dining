@@ -6,7 +6,6 @@ import {sandboxPayments} from './sandbox-payments.js';
 import {staffApi,staffSession,staffBotStart,staffBotCallback,mayOpenStaff,permitted} from './staff.js';
 import {operations} from './operations.js';
 import {channel,channelAccess,channelStatus,marketing,publishNavigation} from './marketing.js';
-const SITE='https://hupan-dining-vic.eth87666.chatgpt.site';
 const enc=new TextEncoder(),dec=new TextDecoder();
 const json=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store',...extra}});
 const bad=(code,status=400)=>json({ok:false,error:code},status);
@@ -29,8 +28,10 @@ async function sessionKey(e){return mac(e.TELEGRAM_BOT_TOKEN,'hu-pan/session/v1'
 async function issue(e,u){const p=b64(enc.encode(JSON.stringify({...u,name:u.name.trim().slice(0,120),username:u.username.slice(0,64),exp:Math.floor(Date.now()/1000)+86400})));return p+'.'+b64(await mac(await sessionKey(e),p))}
 async function session(r,e){if(!configured(e))return null;try{const raw=(r.headers.get('cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('hp_tg='))?.slice(6);if(!raw||raw.length>3000)return null;const [p,s]=raw.split('.');if(!same(s,b64(await mac(await sessionKey(e),p))))return null;const u=JSON.parse(dec.decode(unb64(p)));if(u.exp<=Date.now()/1000)return null;return {id:u.id,name:u.name,username:u.username}}catch{return null}}
 async function tg(e,method,body={}){try{const r=await fetch('https://api.telegram.org/bot'+e.TELEGRAM_BOT_TOKEN+'/'+method,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});const j=await r.json();return j.ok?j.result:null}catch{return null}}
-const menuButtons=[[{text:'Open Hu Pan · 打开湖畔',web_app:{url:SITE+'/?from=tg'}}],[{text:'Menu · 菜单',web_app:{url:SITE+'/?from=tg&view=menu'}},{text:'Reserve · 订位',web_app:{url:SITE+'/?from=tg&view=reserve'}}],[{text:'Qingci · 青瓷管家',web_app:{url:SITE+'/?from=tg&view=ai'}}]];
 async function handler(r,e,execution){
+ const SITE=typeof e.SITE==='string'?e.SITE.replace(/\/$/,''):'';
+ if(!SITE)return bad('site_not_configured',503);
+ const menuButtons=[[{text:'Open Hu Pan · 打开湖畔',web_app:{url:SITE+'/?from=tg'}}],[{text:'Menu · 菜单',web_app:{url:SITE+'/?from=tg&view=menu'}},{text:'Reserve · 订位',web_app:{url:SITE+'/?from=tg&view=reserve'}}],[{text:'Qingci · 青瓷管家',web_app:{url:SITE+'/?from=tg&view=ai'}}]];
  const u=new URL(r.url),p=u.pathname;
  if(p.startsWith('/api/operations/loyalty')||['/api/commerce/loyalty','/api/commerce/coupon','/api/commerce/review'].includes(p))return loyaltyApi(r,e,{json,bad,session,staffSession,SITE});
  if(p.startsWith('/api/operations/launch/')||['/api/commerce/catalog','/api/commerce/availability','/api/commerce/product-image','/api/commerce/profile'].includes(p))return launchApi(r,e,{json,bad,session,staffSession,SITE});

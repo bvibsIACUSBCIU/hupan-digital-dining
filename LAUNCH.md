@@ -5,6 +5,7 @@
 - WhatsApp sharing attribution only; Business API, verified sender and message templates pending.
 - Table assignment occurs at staff confirmation; slots use configured duration. Current menu quantity is remaining available stock, decremented atomically for live orders and restored when cancelled or rejected before preparation.
 - Customer consent and preferences persist; completed collected live orders inform customer spend. Membership rewards are pending business rules.
+- Qingci reads its HTTPS API root from `QING_AI_BASE_URL` for both Mini App and private bot chat. Model name and key use `QING_AI_MODEL` and `QING_AI_KEY` Worker secrets. A production probe confirmed a real reply with reported token usage. Real Telegram client delivery remains a separate end-to-end check.
 - Qingci uses current menu plus approved knowledge; actual provider usage is reported when supplied. OCR, autonomous transaction tools, advanced marketing automation, schedules, accounting integrations and formal staff training remain follow-up work.
 - Before owner activates live: verify menu and imagery rights, hours, slots, policies, staff IDs, real credentials, end-to-end bot receipt and recovery/backup procedure. Keep payment credentials out of source code; rotate previously shared keys.
 - Local tests: node tests/launch-test.mjs and other tests/*.mjs. Local test fixtures do not enter production data.

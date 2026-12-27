@@ -1,0 +1,508 @@
+# HU PAN 湖畔 · V22 接手指南与开发启动报告
+
+> 审计/交接日期：2026-12-26（Asia/Hong_Kong）  
+> 对象：`hupan-digital-dining`，commit `0a98760`（Release HU PAN V22 public source）  
+> 方式：逐行阅读仓库、本地复现测试与 Wrangler、只读探测线上站点、对认证逻辑做合成验证。**未修改生产数据，未改源码，未使用生产密钥。**  
+> 深挖证据：[后端/安全审计](docs/audit/backend-security.md) · [前端/产品审计](docs/audit/frontend-product.md) · [数据/部署/测试审计](docs/audit/data-deployment.md)
+
+---
+
+## 本次 AI 维护更新
+
+以下审计主体保留接手时的历史基线。本次已将青瓷 AI 改为统一读取 `QING_AI_BASE_URL`，生产配置为 `https://modelflare.dev/v1`，供应商域名不再写死于运行时代码。小程序和机器人私聊共用该配置。
+
+已修复旧 Worker 兼容日期不支持 `redirect: "error"` 导致调用前失败的问题。改用 `manual`，跳转响应按失败处理，密钥不会随跳转发送。线上部署探针已获得真实回复及 4,109 tokens 用量，临时探针密钥随后删除。六组本地测试全部通过，新增配置地址、HTTPS 校验、禁止跳转和已登录聊天接口覆盖。未通过真实 Telegram 客户端复测完整会话，也未切换 live 或发送频道消息。
+
+## 0. 一页结论
+
+**这个项目是“功能完整度很高、产品判断相当克制的试运营系统”，但当前交付物是公开 release 快照，不是一份可以直接独立部署、长期维护的完整工程交接。**
+
+已验证的事实：
+
+- 6 个本地测试全部通过（Node 24.13.0），核心金额、库存、优惠券、收款/退款、积分、知识发布、AI 配额等规则在 SQLite 触发器 + 应用层 + 测试中有相当扎实的兜底。
+- 线上参考站可访问，仍是 **trial 模式**（`/api/commerce/catalog` 返回 `live:false`）；线上 `app.js` 与本仓库字节一致，说明当前线上前端与这份快照同源。
+- 项目**不是**一个简单 demo：有 Telegram 鉴权、员工角色、运营后台、上线开关、财务/CRM、会员/优惠券/评价、知识库、AI 管家、营销发布和系统化测试。
+- 但项目**还不具备**独立换域名部署、直接开放 live、公开商用或安全长期维护的条件。
+
+| 维度 | 判断 |
+|---|---|
+| 产品 | 单店、迪拜时区、中英双语；顾客端 + 员工端 + Telegram + AI + 营销，功能面完整。当前以 trial/模拟为主。 |
+| 技术 | 单个 Cloudflare Worker + D1 + R2 + 静态资源；无框架、无 npm 运行时依赖，Vanilla JS。 |
+| 代码可维护性 | `dist/` 是唯一可执行“源码”，可读但没有原始 `src/`、构建链、source map、CI、锁文件；能改，但必须按“改发布产物”的方式管理。 |
+| 独立部署 | **当前不行**：`SITE` 写死、Wrangler 缺 `name`/`migrations_dir`、D1 id 为占位符；本地 POST 也因 Origin 校验失败。 |
+| 线上状态 | 可访问，trial；真实 D1 数据、生产配置、旧站归属尚未核对。不能把“能看到页面”当作可接管。 |
+| 上线/收款 | live 模式只支持到店/自取 + 店内收银登记；真实线上支付、live 配送、真实 USDT 均未实现。 |
+| 素材/许可 | 53 张图片全部是空白占位，视频不在仓库；无顶层 LICENSE；公开可见不等于可商用。 |
+| 安全 | 在可读代码与现有测试范围内，未发现无需交互的直接越权/注入；最高风险是员工/owner 登录的“批准链接”社会工程接管，以及 owner 单点、无撤销访客会话、无限流。 |
+| 测试 | 6/6 通过，但没有测试 `index.js` 的登录/会话/路由/webhook，所有外部服务均为 mock，无 E2E。 |
+
+### 建议的接手动作（按顺序）
+
+1. **先冻结和保全**：打 tag/备份；导出生产 D1 和 R2 清单；收集所有账号、域名、Bot、频道、AI key 的归属；确认是否存在原始私有源码与素材授权。
+2. **先做 staging，不动生产**：把 `SITE` 改为部署变量，补齐 Wrangler 配置，用全新 D1/R2 和**独立测试 Bot/频道**跑通；不要直接对生产库重跑迁移。
+3. **把“能改”变成“可安全改”**：补 `package.json`/锁文件、Worker 入口测试、登录/Origin/webhook 测试、CI、deploy dry-run。
+4. **上线前关掉 P1**：先改员工/owner 登录模型，补 owner 恢复、备份/监控、隐私与数据删除流程、限流和权限口径。
+5. **素材与授权到位后再做对外演示/上线**；开发优先修可感知的 UX 缺陷，再讨论配送、真实支付、WhatsApp、OCR、积分兑换等新功能。
+
+> **三不要**：不要把“测试全绿”当作认证安全证明；不要把 `dist/` 当普通可重建产物直接大改；不要在备份、迁移基线和账号归属确认前动生产库或切换 live。
+
+---
+
+## 1. 当前基线（已验证）
+
+| 检查项 | 结果 | 证据 |
+|---|---|---|
+| 运行时 | Node `v24.13.0`；`node:sqlite` 仍打印 ExperimentalWarning | 本次执行 |
+| 测试 | 6/6 PASS：`launch-test`、`operations-test`、`qing-ai-test`、`qing-knowledge-test`、`sandbox-payments-test`、`staff-test` | `for f in tests/*.mjs; do node "$f"; done` |
+| 数据模型 | 11 个迁移；26 张业务表、15 个显式索引、12 个触发器、4 个外键 | Node SQLite 全量执行；详见[数据审计](docs/audit/data-deployment.md) |
+| 迁移可重放性 | 全新库 0000–0010 可一次应用；重跑在 `0008_launch.sql` 报 `duplicate column name: mode` | Node SQLite 与本地 D1 均复现；`0009`/`0010` 也有 `ALTER TABLE ADD COLUMN` |
+| 本地 Worker | Wrangler `4.177.0` 在临时副本补 `name`、`migrations_dir` 后可本地迁移并启动；`/`、`/operations` 200；catalog 可读 D1 | 细节见[数据审计 §2.4](docs/audit/data-deployment.md) |
+| 本地 POST | 在 `http://127.0.0.1:8793` 发 POST 返回 `403 origin`；只有使用生产 Origin 才进入鉴权（401） | 证明 `SITE` 硬编码同时锁死本地开发 |
+| 线上参考站 | HTTP 200；`/api/telegram/config` → `configured:true`、`hupan976bot`、`@HUPANDDUBAI`；`/api/commerce/catalog` → `live:false`、10 个商品 | 2026-12-26 只读探测；网络有抖动，仅一次成功核验 |
+| 线上代码一致性 | 线上 `/app.js?v=22` 与仓库 `dist/client/app.js` 字节一致；线上 `/assets/hu-pan.mp4` 返回 200，而仓库没有该文件 | 只读比对；视频缺失的仓库/线上差异由此确认 |
+| 访客认证手工验证 | 按 Telegram 规范自造签名，`verifyInit` 接受合法数据；301 秒过期、未来 61 秒、重复 key、篡改 cookie 均被拒；合法登录 200 并设置 HttpOnly/Secure/SameSite=Lax Cookie；错误 Origin 的登录 403；篡改 cookie 后 session 为 null | Lead 临时脚本通过 `handler` 调用；非真实 Telegram 客户端 |
+| 登出 | 员工登出删除当前会话 token；访客登出只清 Cookie，旧 Cookie 在 24h 内仍可被服务端接受 | 临时探针 + 代码；属于已知设计取舍 |
+| 仓库 | 2 个 commit（298 个文件在 release 中一次性加入）；无 `package.json`、锁文件、CI、LICENSE、原始 `src`；`upstream`/`origin` 都是公开仓库且同 SHA | `git` 与文件检查 |
+| 密钥 | 当前树与可见历史未发现真实密钥；仅有测试占位；`.env.example` 全为空 | 详见[数据审计 §4.4](docs/audit/data-deployment.md)；历史只有 2 个公开 commit，不能保证更早历史安全 |
+
+**尚未验证（不要默认成立）**
+
+- 生产 D1 的实际 schema/数据/迁移记录，以及是否已有真实订单、客户 PII（本次只看到线上 catalog 为 trial，不代表生产库内容）。
+- 真实 Telegram `initData`（本次是用自造 token 验证算法）、Bot API 的频道权限/置顶/通知送达、真实 WebView 的 Cookie/Origin/Back 行为。
+- 真实 D1 的并发、触发器和 `batch` 语义；真实 R2 权限、上传/下载；真实 AI provider、配额与数据条款。
+- 生产密钥是否已轮换、旧站点/旧 webhook 是否停用、当前域名与 Cloudflare 账号的归属。
+- 素材/字体/外部引用权利、门店合规与隐私政策。
+
+---
+
+## 2. 项目定位、架构与代码地图
+
+### 2.1 它是什么
+
+面向迪拜 Creek Harbour 的 HU PAN 餐厅的单店数字餐饮平台，V22 的公开描述是“AI-powered digital dining and restaurant operations platform”。它覆盖：
+
+- 面向顾客的中英双语站点/Telegram Mini App：品牌内容、菜单、购物车、下单、预约、会员、偏好、评价、AI 管家、USDT 模拟支付、营销归因。
+- 面向餐厅员工的独立后台：员工登录与权限、接单/预约、状态推进、厨房视图、财务实收/退款、CRM、上线配置、会员与优惠、知识库、营销发布、通知。
+- 面向 Telegram 的接入：Bot 菜单、Webhook、initData 登录、频道导航/活动发布、员工通知。
+
+它**不是**：多租户 SaaS、真正的在线支付系统、真实配送平台、完整会员权益/会计/ERP 系统、通过安全审计的公开互联网收银系统。
+
+### 2.2 运行时结构
+
+```text
+Telegram Mini App / 普通浏览器 / Telegram Bot
+                    │ HTTPS
+                    ▼
+        Cloudflare Worker  dist/server/index.js
+        ├─ 静态资源 ASSETS → dist/client（run_worker_first: true）
+        ├─ 访客认证：Telegram initData → HMAC 24h Cookie
+        ├─ 员工认证：challenge → Telegram 批准 → 12h 员工会话
+        ├─ 路由：commerce / operations / launch / loyalty /
+        │       staff / marketing / knowledge / qingci / sandbox
+        ├─ 青瓷 AI → OpenAI 兼容供应商（QING_AI_BASE_URL）
+        ├─ 知识库 → R2 KB_FILES（原件 knowledge/，商品图 product/）
+        ├─ 通知/营销 → Telegram Bot API
+        └─ D1（26 张表，库存/收款/退款/优惠/积分等由触发器兜底）
+```
+
+- 没有任何 npm 运行时依赖；服务端是原生 ES modules，直接运行在 Worker。
+- 没有前端框架或打包器：6 个 HTML 入口 + 原生 JS/CSS；PDF.js 以 vendor 文件本地提交。
+- 单店、单 Bot、单频道、单币种（AED，金额用 fils 整数）、迪拜时间（大量 `+4*3600000` / `Asia/Dubai` 硬编码）。扩展到多店/多时区需先抽配置。
+- R2 同一个 bucket 分 `knowledge/` 和 `product/` 前缀；知识库、CRM 等敏感能力按功能分别由 owner/manager 角色控制。
+
+### 2.3 代码地图
+
+| 层 | 文件 | 职责 |
+|---|---|---|
+| 入口 | `dist/server/index.js` | Worker 路由、访客登录/会话、Telegram setup/webhook、兜底静态资源；硬编码 `SITE` 在 `:9` |
+| 顾客交易 | `dist/server/operations.js` | 下单、预约、我的、取消、事件、订单/预约状态机、通知、厨房视图 |
+| 上线/目录/财务 | `dist/server/launch.js` | 菜单、可用时段、商品图、偏好、live 设置、商品/图片、实收/退款、CRM |
+| 会员 | `dist/server/loyalty.js` | 积分/等级/会员资料、优惠券校验/创建/停用、评价 |
+| 员工 | `dist/server/staff.js` | 角色矩阵、员工登录 challenge/批准/会话、员工管理、owner bootstrap |
+| 沙盒支付 | `dist/server/sandbox-payments.js` | trial 配送 USDT 模拟发票/确认、沙盒台账 |
+| AI | `dist/server/qing-ai.js` | 青瓷模型调用、配额/幂等、用量、probe、聊天/统计接口 |
+| 知识 | `dist/server/qing-knowledge.js` | 文档、R2 原件、草稿/发布、修订、关键词检索 |
+| 营销 | `dist/server/marketing.js` | 频道状态、活动草稿/发布/删除、导航发布、访问计数 |
+| 通知 | `dist/server/notifications.js` | 订单/预约事件的幂等员工通知；消息去敏 |
+| 数据 | `drizzle/0000…0010.sql` | 26 表、索引、触发器、4 FK；无 down、无 drizzle meta |
+| 测试 | `tests/*.mjs` | Node 24 `node:sqlite` + mock D1/R2/Telegram/AI；直接 import 函数 |
+| 顾客端 | `dist/client/index.html`、`app.js`、`qing.js`、`gallery.js` + CSS | SPA；约 220 行的 `app.js` 为单文件主体 |
+| 员工端 | `operations.html`/`operations-ui.js`、`launch.html`/`launch-ui.js`、`marketing.html`/`marketing-ui.js`、`staff.html`/`staff-ui.js`、`staff-login.html`/`staff-login.js`、`knowledge-ui.js`、`knowledge-extract.js` | 独立页面；无统一构建/i18n 框架 |
+| 部署 | `dist/server/wrangler.json` | `main`/assets/D1/R2；缺 `name`、`migrations_dir`、环境拆分、可观测配置 |
+
+**建议的阅读顺序（新开发者）**
+
+1. `README.md`、`LAUNCH.md`、`TELEGRAM.md`——先建立产品边界，但注意文档有漂移（见 §5）。
+2. `dist/server/index.js`——理解请求路由、访客认证和所有 Telegram 导入。
+3. `dist/server/operations.js`——订单/预约主流程；重点看 `:44-88`、`:110-125`。
+4. `dist/server/launch.js` + `drizzle/0008`、`0009`、`0010`——live 开关、财务 receipts/refunds、库存/优惠/积分触发器。
+5. `dist/server/staff.js`——角色矩阵、owner bootstrap、登录挑战。
+6. `dist/client/app.js` 与 `operations-ui.js`——实际顾客/员工流程；最后看 `tests/*.mjs` 确认哪些不变量有保护。
+
+### 2.4 关键业务不变量（当前实现得较好的部分）
+
+- **服务端定价**：客户端传的价格被忽略；订单/预约菜品从当前目录重算，服务端校验库存、营业时间、起送价、优惠券和总价。
+- **trial/live 隔离**：订单/预约落库时固化 mode；live 菜单只取已审核商品；live 需要所有门槛（`approved`、桌位、双语条款、至少一个可售已审核商品）。
+- **库存**：live 订单插入时由触发器校验并扣减；`submitted/reviewed` 取消/拒绝时回补；商品编辑用时间戳乐观锁。
+- **优惠券**：启用/过期/门槛/折扣算式/全局次数/每人一次由应用 + 触发器双层校验。
+- **真实收款/退款**：只允许 live、pickup/dinein、已审核/备餐/备妥、未收款的订单；金额必须等于订单总额；全额退款且一 receipt 一次；账本写入用 actor 记录；重复收款/退款被唯一约束和状态阻止。
+- **完成门槛**：live 订单必须先登记收款才能完成；trial 不能登记真实收款。
+- **积分/评价**：积分由订单完成触发器发放、退款反冲；评价仅限 live、已完成且已收款订单，一单一评。
+- **知识发布**：草稿与发布版隔离；检索只读 published chunks；发布用 revision 校验 + `db.batch`。
+- **AI 配额/幂等**：每用户 20 次/日、全局 150 次/日，单条 SQL 原子预占；Telegram update 用 `update_id` 去重；不保存对话正文。
+- **数据最小化**：厨房视图隐藏联系方式/金额；员工通知不含姓名/电话/地址；R2 原件 owner-only；跨用户读取按 `user_id` 隔离。
+
+这些结论有代码与本地测试支持，但**测试使用内存 SQLite/mock 且多为顺序执行**；不等于生产 D1 并发已验证。
+
+---
+
+## 3. 功能全景
+
+图例：**✅ 已实现且有本地测试/完整闭环**；**🟡 已实现但受限、试运营、部分验证或体验不完整**；**⛔ 明确未实现/不提供**；**⚠️ 有已知缺陷或与声明不一致**。
+
+### 3.1 顾客端
+
+| 能力 | 状态 | 现状与边界 |
+|---|---|---|
+| 品牌首页、文化故事、图集、双语 | 🟡 | 内容完整、有 6 个文化故事与图集；但仓库 53 张图片全是空白占位、视频 `hu-pan.mp4` 缺失，线上有该视频。UI 却标“press photo / published venue photos” |
+| 菜单、搜索、分类、菜品详情 | ✅ | 静态 10 个示例菜作为 baseline；live 只显示 owner 审核商品；图片由 R2 `product/` 读取；来源与描述可编辑 |
+| 购物车、结算 | ✅ | 购物车在 localStorage；按当前目录重算；幂等 key；trial/live 同意项；仅本地单设备 |
+| Telegram 登录/会话 | ✅ | initData 验签、5 分钟新鲜度、HMAC 会话、HttpOnly Cookie；本次合成验签通过；真实 Telegram 客户端未端到端验证 |
+| 下单 | ✅ | pickup/delivery/dinein（live 仅 pickup/dinein）；服务端价格/库存/时段；仅 pending 可撤销；可重复下单、关联预约 |
+| 真实在线支付 | ⛔ | 没有卡/钱包/线上收单；live 只能到店现金/刷卡，员工登记实收；这不只是“未开启”，是未实现 |
+| 店内收款/退款（顾客视角） | — | 由员工后台登记；顾客端只看到订单状态与结果 |
+| USDT 沙盒 | 🟡 | 仅 trial + delivery + USDT；固定 3.6725 汇率、15 分钟发票、模拟到账；不生成地址、不收款、不改真实支付状态 |
+| 预约 | ✅ | 场景/日期/时段/人数/预算/备注/预选菜；live 才查可用时段并在确认时分配桌位；无订金、无休业日、无等位 |
+| 预约与订单关联 | 🟡 | 已审核 live 预约可带预选菜下单；但订单没有日期字段，关联只校验时间/状态/mode，未校验预约日期，也未限制一预约多单（见 §5.3） |
+| 会员/积分/等级 | 🟡 | owner 可配置积分率、银/金门槛、双语权益，默认关闭；只累计与显示积分/等级，无兑换、无流水、无生日权益自动化 |
+| 优惠券 | 🟡 | live 结算输入并即时校验；无顾客券包/可用券列表；无效原因统一文案；trial 不可用 |
+| 评价 | 🟡 | 仅 live 已完成已收款订单一次；后端资格与去重扎实；UI 用两次 `window.prompt`，无星级表单/已评价状态/展示审核 |
+| 我的订单/预约、偏好、营销同意 | ✅ | 可刷新、撤销 pending、再次购买；偏好/同意持久化；无数据导出/删除；营销同意只存最新布尔值 |
+| 青瓷 AI | 🟡 | 登录后真实模型；游客走本地规则并明确提示；结构化推荐/加购/模拟订位；配额/降级；真实供应商与回答质量未验证 |
+| 营销归因/WhatsApp | 🟡 | 来源识别、会话级漏斗、活动访问计数、WhatsApp 分享链接；无 Business API、无私信、访问数可被刷 |
+
+### 3.2 员工/运营端
+
+| 能力 | 状态 | 现状与边界 |
+|---|---|---|
+| 员工独立登录与角色 | 🟡 | 角色矩阵完整、owner 由频道 creator 一次性认领、禁用即撤会话；但登录用“链接 + 批准”存在社会工程接管风险（§5.2）；无 owner 恢复/转让 |
+| 运营总览（订单/预约） | ✅ | 分页、搜索、状态/支付筛选、详情、历史、状态推进、备注、厨房裁剪视图；无日期筛选/批量操作/导出 |
+| 通知 | ✅ | owner 默认订阅，manager/cashier opt-in；幂等日志、只发摘要、去敏；无自动重试/重发；真实 Telegram 未验证 |
+| 上线中心（菜单/营业/launch） | ✅ | 商品/价格/库存/图片、桌位/时段/条款、live 门槛；无运营审计；Settings 无乐观锁 |
+| 财务 | 🟡 | 登记实收/全额退款、周期/渠道汇总、CSV（防公式注入）；无部分退款、无发票/税/对账；**cashier 实际可写，和文档“只读”冲突** |
+| CRM | 🟡 | 只读客户汇总（姓名/消费/订单/同意/备注）；无搜索、导出、分群、撤回；cashier 也能看到全量 PII |
+| 会员/优惠券/评价管理 | ✅ | owner 规则/券，owner+manager 可看；评价列表/均分；券只能停用、不能改/重发；无会员兑换 |
+| 知识中心 | ✅ | owner only；文件（PDF/DOCX/XLSX/TXT/MD/CSV/JSON/图片，≤8MB）+ 文本；草稿/发布/撤下、修订历史、R2 原件下载；关键词检索，无 OCR/向量/FTS；发布文本可能进入访客 AI |
+| 青瓷 AI 运营 | ✅ | 调用量/成功失败/tokens/关联订单与营收（标注非因果）；无成本估算（cost:null）；全局 150/日上限较低 |
+| 营销中心 | 🟡 | 草稿/发布/删除、频道状态、置顶导航、模板、访问统计；无排期/DM/AI 文案；可选图片只有 5 张且均为占位；发布结果不确定时 `review` 无恢复入口 |
+| 员工与权限 | 🟡 | owner 管理员工/角色/禁用/日志；marketing 被引导至营销页；无二次 owner、无 owner 恢复/转让、无离职批量处理 |
+| 漏斗与归因 | 🟡 | 会话级去重指标、来源/活动归因；公开埋点可被脚本刷、无会话上限；仅作参考不做结算 |
+
+### 3.3 支撑能力与明确缺口
+
+| 能力 | 状态 | 说明 |
+|---|---|---|
+| Telegram Bot 命令/菜单/Webhook/Setup | ✅ | `/start`/`/menu`/`/reserve`/`/qingci`/`/help`、`/whoami`、`/admin`、员工登录回调；`/api/telegram/setup` 校验 Bot 并设置 webhook/menu/commands；真实 Bot 未验 |
+| 部署/环境 | ⛔ | 不能独立部署：`SITE` 写死、Wrangler 缺 `name`/`migrations_dir`、D1 id 占位；无 dev/staging/prod 配置 |
+| 构建/CI/锁文件 | ⛔ | 无 `package.json`、无 Wrangler 锁定、无 CI、无 lint/typecheck、无 E2E、无密钥扫描门禁 |
+| 数据生命周期 | ⛔ | 无 guest 主表；PII 分散在订单/预约/偏好；无删除/导出/保留期/DSR；营销同意无历史；过期会话/挑战/漏斗无清理 |
+| 安全响应头/CSP | 🟡 | 代码未设置 CSP/X-Frame-Options 等；页面用内联 onclick，需先重构再加严格 CSP；Telegram SDK 外链无 SRI |
+| 多语言 | 🟡 | 顾客端基本中英；员工端存在未翻译/残留、live 状态显示“测试…”；无阿拉伯语/RTL |
+| 无障碍 | 🟡 | 有 aria-live/alt/焦点样式/reduced-motion；但对比度、触控尺寸、筛选/数量语义、dialog 名称/焦点、SPA 焦点管理不足 |
+| 多店/多时区/多币种 | ⛔ | 单例设置、单 Bot/频道、AED/fils、迪拜 +4 硬编码；扩展需先抽象 |
+| 真实配送/WhatsApp API/OCR/向量检索/会计/POS/自动营销/员工培训 | ⛔ | 文档多已声明为后续；不要对外承诺 |
+
+**对外演示时请明确**：当前是 trial/模拟；USDT 是沙盒；没有真实线上收款；live 也不做配送；展示素材目前是占位（除非替换）；AI 游客版是本地规则而非模型；不要把这些指标当真实营收/转化。
+
+---
+
+## 4. 权限、数据与测试
+
+### 4.1 角色矩阵（代码实际行为）
+
+| 能力 | owner | manager | cashier | kitchen | marketing |
+|---|---|---|---|---|---|
+| 运营总览 | ✅ 全量 | ✅ 全量 | ✅ 全量 PII | 🟡 裁剪：无姓名/电话/地址/金额 | ⛔ |
+| 订单/预约状态流转 | ✅ | ✅ | ⛔ | 🟡 仅 preparing/ready | ⛔ |
+| 财务查看/收款/退款 | ✅ | ✅ | ✅ **（与文档冲突）** | ⛔ | ⛔ |
+| 商品/图片/CRM | ✅ | ✅ | ⛔ | ⛔ | ⛔ |
+| 营业设置写 | ✅ | ⛔（只读） | ⛔ | ⛔ | ⛔ |
+| 会员规则/优惠券写 | ✅ | 只读 | ⛔ | ⛔ | ⛔ |
+| 知识库 | ✅ | ⛔ | ⛔ | ⛔ | ⛔ |
+| 营销发布/频道导航 | ✅ | ⛔ | ⛔ | ⛔ | ✅ |
+| 员工管理 | ✅ | ⛔ | ⛔ | ⛔ | ⛔ |
+| 员工通知订阅 | ✅ | ✅ | ✅ | ⛔ | ⛔ |
+| AI 用量/沙盒台账 | ✅ | ✅ | ✅ | ⛔ | ⛔ |
+
+- 角色权限源：`dist/server/staff.js:16-22`。变更员工角色从 DB 实时读取，禁用会删其全部会话。
+- `cashier` 有 `financial_view`，而财务收款/退款 POST 也只校验此权限；`tests/launch-test.mjs:45,51` 明确断言 cashier 收款/退款返回 200。`TELEGRAM.md:19` 的“read-only”已过时/错误，需老板定口径。
+- `channelAccess`（频道 creator/管理员可发帖）是死代码；当前营销权限完全走员工 `marketing` 角色。`TELEGRAM.md` 旧段落称频道管理员可直接管理营销，与实际不符。
+
+### 4.2 数据模型要点
+
+- 26 张表覆盖：订单、预约、操作事件、漏斗、员工（成员/挑战/会话/日志/通知订阅）、财务（实收/退款）、偏好、设置/商品、沙盒支付、AI 用量、知识（文档/chunks/revisions）、会员（规则/积分/评价/券）、营销（活动/导航）。
+- **没有独立的 guest 用户表**；Telegram `user_id` 散落在订单、预约、偏好、积分、评价等表。CRM 只能从订单派生。没有删除/导出。
+- 仅 4 个外键（`sandbox_payments→guest_orders`、`qing_knowledge_chunks→qing_knowledge`、`actual_receipts→guest_orders`、`actual_refunds→actual_receipts`）；许多关系靠应用层，删除无级联。
+- 金额为整数 fils/cents；USDT 固定 3.6725 仅 trial；无 currency/tax 字段。时区按迪拜 +4 处理，当前正确但硬编码。
+- 12 个触发器；其中 3 个库存（guard/reserve/release）、收款/退款 4 个、优惠 1 个、积分 2 个、知识修订 2 个。完整表和索引见[数据审计 §1](docs/audit/data-deployment.md)。
+
+### 4.3 测试证明了什么、没证明什么
+
+- **覆盖**：权限拒绝、服务端计价、trial/live 隔离、库存扣减/回补、真实收款/退款、优惠券、积分、评价、预约桌位冲突、知识草稿/发布、AI 配额、沙盒支付、通知去敏、员工生命周期（部分用 stub）。
+- **没覆盖**：`index.js` 的所有路由、`verifyInit`、会话 Cookie、Origin、Telegram setup/webhook、webhook 重试；营销发布/导航；真实 D1 并发/事务、R2、AI provider；浏览器前端；密钥扫描；部署配置。
+- 除了 `staff-test`，其余测试用 header 直接注入访客/员工身份，**绕过了真实认证**。`tests` 中的 SITE/Bot/频道是生产值，换域名需同步。
+- 因此“6/6 PASS”只能证明模块在给定身份/顺序 SQLite 下的业务逻辑，不足以作为上线/安全验收。
+
+---
+
+## 5. 主要问题与风险
+
+严重度按“接手/上线影响”划分：**P0 = 动手前/上线前必须先解决**；**P1 = 首月必须处理**；**P2 = 计划内改进**。安全语义上，本次未发现无需交互的直接越权；最高安全风险记为 P1。
+
+### 5.1 P0：接手与上线的硬阻塞
+
+| # | 问题 | 证据 | 影响与处理 |
+|---|---|---|---|
+| P0-1 | **只有公开 release 快照，没有原始源码/构建链/CI/锁文件** | 2 个 commit；无 `src`、`package.json`、构建脚本、source map、CI；`dist/` 即运行代码 | 无法证明当前线上由哪份源构建；后续修复只能改发布产物，无法做类型/打包/依赖管理。**先向原团队要私有源码/构建仓库**；拿不到则明确把 `dist/` 当源码，立刻补格式、测试、CI 与变更流程 |
+| P0-2 | **独立部署被域名/配置锁死** | `dist/server/index.js:9` 写死 `SITE`；Wrangler 缺 `name`、`migrations_dir`，D1 id 为全零占位；本地 localhost 的 POST 也被 Origin 拒；测试同样写死生产 SITE | 换域名/本地开发/多环境都不可行；重部署会把 webhook、Bot 菜单、登录链接、通知链接指向旧站。需引入 `APP_ORIGIN`/站点配置，补 Wrangler 配置，按环境独立 D1/R2/Bot/频道；`wrangler deploy --dry-run` 先过 |
+| P0-3 | **生产库基线、备份与迁移风险** | `0008` 不可重跑（实测）；`0009`/`0010` 同样不可；无 down、无生产 schema 确认、无备份配置证据 | 若生产库已有数据，直接 `migrations apply --remote` 可能报错/半应用/错误记账。**先只读导出 + schema 快照 + `d1_migrations` 检查**；再决定 baseline 或 0011+ 前向迁移；不要用生产库试迁移 |
+| P0-4 | **素材与许可不满足对外使用** | 53 张图全是空白占位（27 张 jpg 同一 hash，26 张 webp 同一 hash），仓库无视频；UI 标“press photo / published venue photos”；无顶层 LICENSE；README 明确“公开可见不等于开源许可” | 演示会展示空白图并错误宣称实拍；公开放图/上线有版权风险。需取得代码、品牌、照片、视频、字体、第三方引用（Dubairen/Visit Beijing/Met 等）的书面授权；替换素材/移除视频或补授权视频；在此之前不要对外发布带图营销 |
+
+### 5.2 P1：安全、运营与上线门槛
+
+| # | 问题 | 证据 | 建议 |
+|---|---|---|---|
+| P1-1 | **员工/owner 登录：批准链接可被转发，批准者身份被签发给另一浏览器**。6 位码仅用于人眼比对，服务端不校验；攻击者先创建 challenge，把 `t.me/...?start=staff_<id>` 发给 owner/manager，对方若未警觉地点 Approve，攻击者浏览器凭 challenge cookie 获得该角色会话。首次 owner 认领同路径 | `staff.js:63-69,111-134`；`tests/staff-test.mjs:20-21` 仅用 `hp_allow:<id>` 即完成登录；无 code 校验。未做真实钓鱼复现 | 改变身份绑定：首选用 Telegram `initData`/Login Widget 直接认证员工浏览器，bot 只做二次确认且会话只发给签名用户；或至少把挑战创建限定在 Telegram 内发起者并禁止把批准者身份交给另一浏览器。**仅让批准者回填同一个 6 位码不能修复**（攻击者也知道码）。补“转发链接/他人批准无效”测试 |
+| P1-2 | **owner 单点，无恢复/转让/第二 owner** | `staff.js:40-50,97-99,105`：owner 只能首认领，不能改、不能禁用，没有转移/恢复 API | 老板 Telegram 账号丢失/频道易主即锁死员工/知识库/规则。设计可审计的 owner 转移与应急恢复（如需旧 owner 确认、一次性恢复码、双人审批）；同步数据库唯一 owner 约束 |
+| P1-3 | **没有 Worker 入口/认证集成测试与 CI** | `tests/` 不 import `index.js`；认证层大多 stub；无 CI/lint/deploy dry-run | 先补 `verifyInit`/登录/登出/session、Origin、setup/webhook secret、路由分派、员工挑战；再做本地 D1 并发/迁移测试与 CI。无这些，修 SITE 或认证都可能回归 |
+| P1-4 | **访客隐私生命周期缺失** | 姓名/电话/地址/备注/用户名/评价/偏好长期保存；trial delivery 也收真实地址；`LAUNCH.md:4` 却称 “No real address”；无删除/导出/保留期；同意只存最新值；知识库发布文本会进访客 AI；R2 私有性未验证 | 明确数据控制者/隐私政策/保留期；提供 DSR（导出/删除）和同意历史；对 trial 地址最小化或在文案/同意上改正；发布知识前做 PII/密钥检查；确认 R2 不公开、AI 供应商 DPA/跨境 |
+| P1-5 | **公开写入口无限流/反滥用** | 登录、员工 challenge、公开漏斗/访问、下单/预约、优惠码校验均无限流；`/api/commerce/event`、`/api/marketing/visit` 可刷；试运营可无限下单刷通知；优惠码可枚举 | 在边缘/WAF 或 Worker 加 IP + Telegram user + 路由维度限流；限定每用户订单/预约/挑战/优惠码尝试；给公开埋点加会话去重/限额；清理过期挑战/会话；补 429/Retry-After 测试 |
+| P1-6 | **备份、监控、告警、恢复未落地** | 无备份配置/恢复演练证据；全局 catch 只回通用 500；无结构化日志/告警；通知失败被吞；`tg()` 无超时；营销 `review`/导航 `sending` 无恢复入口 | 上线前做 D1 Time Travel bookmark + 导出、R2 版本/备份、Worker 版本回滚演练；加错误日志/告警/请求 ID；Telegram 调用加超时；提供频道发送结果人工确认/重置工具；把它写进 runbook |
+| P1-7 | **权限/文档/产品口径冲突** | cashier 财务写入 vs `TELEGRAM.md:19` 只读；频道管理员 vs 仅员工 marketing；trial 地址 vs `LAUNCH.md`；支付偏好只有到店/USDT 两种但文档像三选；live 取消 preparing 不回补库存、评价保留、积分规则等无老板签字 | 把这些列为**老板决策清单**，定稿后同步权限、UI、文档、测试；不要一边修 bug 一边让规则随测试固化。退款至少增加 manager 复核/理由；评估 cashier 看全量 PII 的必要性 |
+| P1-8 | **可感知的顾客 UX 缺陷** | 预约页改时段/人数会清空姓名/电话（`app.js:158`）；live catalog 加载失败时静默退回 trial 假设（`app.js:62-66`）；无浏览器/Telegram 返回栈；live 状态/场景/等级中英混杂；评价用 `window.prompt`；营销/Staff 390px 头部溢出 | 上线前修预约输入保持、catalog 错误阻断/重试、返回栈、live 标签本地化、评价表单、移动端后台；把这些写成 E2E 用例 |
+
+### 5.3 P2：后续改进
+
+- **访客会话**：24h 无状态 Cookie，登出只清 Cookie、不服务端撤销；员工只有当前 token 登出，无“全部设备登出”，过期会话无清理。
+- **审计不完整**：订单/状态有 `operation_events`，但 settings、价格、桌位/时段、live 开关、会员规则、券创建/停用、营销/导航发布无操作者审计；订单审计/漏斗写入与主体非同一事务；设置无版本锁。
+- **预约→订单**：不校验预约日期（订单无 date）、不限制一预约多单；预选菜只是偏好、不锁库存；live 可订时段未考虑 pending 预约（符合当前设计，但需产品确认）。
+- **库存语义**：preparing 后取消不恢复库存（文档也只承诺“准备前”），但状态机允许 preparing→cancelled；需明确补偿/报废流程并在 UI 说明。
+- **公开指标**：漏斗/访问/订单申请数可脚本污染；营销访问计数非唯一；不要用于结算/提成。
+- **索引与规模**：缺少 `loyalty_points(user_id)`、订单状态/模式、预约查询、通知/审计等热路径索引；知识检索 `instr()` 全表扫描；数据量增长前需补索引或 FTS。
+- **安全加固**：无 CSP/X-Frame-Options/X-Content-Type-Options/Referrer-Policy；Telegram SDK 外链无 SRI；内联 onclick 阻碍严格 CSP；后台页不需要 SDK 却也加载。
+- **文档漂移**：`TELEGRAM.md` 的频道管理员/cashier 描述、`LAUNCH.md` “No real address”、顾客/后台的“Telegram 管理员”文案、`marketing.html` 的“频道管理员入口”等已过时。建议以代码/决策为准重写一版交接 docs。
+- **可访问性/i18n**：对比度、触控目标、筛选/数量/时段 ARIA、dialog 焦点、SPA 焦点/标题；后台语言切换不完整；无 Arabic/RTL（当前文档未要求，但迪拜市场值得评估）。
+- **版本/缓存**：`?v=22` 与 `?v=14` 混用、部分 CSS 无版本；无构建产物 hash；替换素材后需手动更新。
+
+---
+
+## 6. 如何开始：分阶段路线与首批工单
+
+### 6.1 阶段 0（接手 0–2 天）：只读、保全、定权属
+
+- [ ] **冻结发布**：给当前 commit 打 tag；约定“未经审批不切 live、不跑 remote 迁移、不改生产 D1/R2”。
+- [ ] **拿到账号与授权**：GitHub（谁是 canonical）、Cloudflare 账号/API token、域名/DNS、D1/R2、Telegram Bot 与频道、AI key、旧站点。开启/确认 2FA、最小权限；离职人员撤销。记录现有 `getWebhookInfo`、Bot 菜单、频道管理员/导航消息。
+- [ ] **备份**：D1 Time Travel bookmark + `d1 export`（含 schema/data，放站外加密存储）；R2 对象清单/备份；保存当前 Worker 版本信息与部署配置（不要存明文密钥到仓库）。
+- [ ] **生产只读盘点**：实际 schema/行数/`d1_migrations`/是否有真实订单、收款、PII；旧站是否仍在收单；仓库与线上是否一致（目前仅抽样核对 API/前端）。
+- [ ] **确认源码与许可**：是否存在私有 `src`/构建/CI；代码、品牌、照片、视频、字体、外部引用的书面授权；`README` 说公开不等于开源。
+- [ ] **确认业务口径**：cashier 权限、trial 地址、是否已 live、支付/配送/退款/库存/会员规则。产物：决策清单 + 联系方式。
+
+**退出标准**：任何迁移/上线动作前都有可恢复备份；关键账号可被接手者控制；知道“生产数据是什么、原始源码在哪、哪些素材不能用”。
+
+### 6.2 阶段 1（第 1–2 周）：可安全迭代的 staging
+
+- [ ] 决定源码路线：优先拿原仓库；否则把 `dist/` 定为事实源码，先补格式化/基线 tag/变更规范。
+- [ ] 补工程基线：`package.json` + 锁文件，固定 Node 24、Wrangler 4.177.0，`test`/`dev`/`deploy:dry` 脚本；`.gitignore` 已忽略 `.dev.vars`/`.wrangler`。
+- [ ] 补 Wrangler：`name`、真实 D1 id、`migrations_dir: "../../drizzle"`（或迁到根配置）；为 dev/staging/prod 建独立 Worker/D1/R2/Bot/频道；加 `APP_ORIGIN`（或 `SITE`）环境变量，替换 `index.js:9` 及测试/链接。
+- [ ] 新建 staging：全新 D1 一次应用 0000–0010；本地/远程各验 26 表/12 触发器；**不要用生产库**。
+- [ ] 用**独立测试 Bot + 测试频道**跑通：initData 登录、员工登录、下单/取消、预约/桌位、收款/退款、通知、知识发布、AI probe、营销草稿/导航（先别向真实公开频道发）。
+- [ ] 补测试：Worker 入口/认证/Origin/webhook；营销/频道；本地 D1 并发与迁移；E2E 冒烟（可先用合成 API 或 staging）。
+- [ ] 补 CI：Node 24 测试、迁移 smoke、deploy dry-run、密钥扫描；PR 门禁。
+- [ ] 素材：替换 53 张占位图 + 补授权视频，或明确标注占位并暂停带图营销/对外演示；更新 `assets/README.md`。
+
+**退出标准**：staging 有独立域名/Bot/DB，能端到端跑通主要旅程且不接触生产；CI 全绿；生产迁移基线方案在副本演练通过。
+
+### 6.3 阶段 2（第 3–4 周）：上线门槛
+
+- [ ] 修 P1-1 登录模型（身份绑定，不是回填 code）；补 owner 恢复/转让、员工会话撤销；评估第二 owner。
+- [ ] 备份恢复演练；监控/告警/请求 ID；Telegram 超时；发布状态人工恢复；限流；清理任务。
+- [ ] 隐私：DSR 导出/删除、保留期、同意历史、隐私政策/条款、员工 PII 可见范围、AI 供应商 DPA；trial 地址最小化/文案。
+- [ ] 老板签字：cashier 权限、退款、库存取消、优惠券释放、积分/等级、配送/USDT 范围、退款/评价政策。
+- [ ] 修 P1-8 UX（预约输入、catalog 错误、返回栈、live 标签、评价表单、移动端后台）；补安全响应头/CSP 的分步计划。
+- [ ] live 演练：在 staging 或内部测试账号走 自取/堂食 → 收款 → 完成 → 退款 → 积分/评价；演练切回 trial 的处理流程；准备 staff 操作手册。
+- [ ] Go/No-Go 清单与回滚方案；老域名/webhook 的停用或重定向计划；密钥轮换完成。
+
+**退出标准**：P0/P1 关闭或有签字接受的残余风险；店主验收 staging；备份可恢复；线上切换/回滚步骤明确。
+
+### 6.4 首批工单（建议直接建成 Issues）
+
+| ID | 优先级 | 工单 | 完成标准（DoD） | 粗估 |
+|---|---|---|---|---|
+| T1 | P0 | 资产/权限盘点 + 生产只读备份 | D1 导出、schema 快照、R2 清单、账号清单、当前线上配置/旧站状态；无生产写入 | 0.5–1 天 |
+| T2 | P0 | 源码、许可与素材决策 | 确认私有源码是否存在；取得代码/品牌/图片/视频授权或明确替代；记录结论 | 依赖店主/原团队 |
+| T3 | P0 | 部署配置/站点参数化 | `APP_ORIGIN` 生效；`wrangler deploy --dry-run` 成功；本地/staging POST 正常；测试更新 | 1–2 天 |
+| T4 | P0 | 生产迁移基线演练 | 副本/恢复库上完成 `d1_migrations` + schema 对比 + 基线或 0011+ 方案；书面记录 | 1 天 |
+| T5 | P1 | CI + Worker 入口测试 | Node 24 测试、认证/Origin/webhook/路由用例、迁移 smoke、dry-run、gitleaks 进 CI | 2–3 天 |
+| T6 | P1 | 员工/owner 登录安全改造 | 会话绑定签名身份或 Telegram 发起者；转发链接无法接管；测试覆盖；日志/限次 | 2–4 天 |
+| T7 | P1 | owner 恢复与审计 | 可审计转移/恢复流程；关键配置写操作有 actor/变更记录；测试 | 1–2 天 |
+| T8 | P1 | 隐私/DSR/政策 | 删除/导出流程、保留期、同意历史、隐私政策、知识发布 PII 检查、trial 地址决策 | 2–3 天 + 法务 |
+| T9 | P1 | 备份/监控/限流/清理 | 备份恢复演练；错误日志/告警；公开入口限流；过期数据清理 cron；Telegram 超时 | 2–3 天 |
+| T10 | P1/P2 | 顾客/员工 UX 修复 + 素材替换 | 预约输入不丢、catalog 失败阻断、返回栈、live 标签、评价表单、后台移动端；占位素材处理 | 2–4 天 |
+
+> 工单估算为一名熟悉 Cloudflare/JS 的开发者；不包含等待原团队/老板的沟通时间。不要并行碰生产。
+
+---
+
+## 7. 本地开发与发布操作手册
+
+### 7.1 立即可以运行的部分（已验证）
+
+```bash
+node --version   # v24.13.0（node:sqlite 需要 Node 24）
+for f in tests/*.mjs; do node "$f" || exit 1; done
+```
+
+- 测试全部在内存 SQLite 中建表，不访问云；`node:sqlite` 的 ExperimentalWarning 正常。
+- 测试直接 import `dist/server/*.js`；改 dist 后才会反映到测试。
+
+### 7.2 本地 Worker（在临时副本验证过，当前仓库尚未添加）
+
+1. 在仓库根添加 `package.json`（固定 Wrangler 4.177.0，避免版本漂移）：
+
+   ```json
+   {
+     "name": "hupan-digital-dining",
+     "private": true,
+     "type": "module",
+     "scripts": {
+       "test": "for f in tests/*.mjs; do node \"$f\" || exit 1; done",
+       "db:migrate:local": "wrangler d1 migrations apply hupan --local --config dist/server/wrangler.json",
+       "dev": "wrangler dev --local --config dist/server/wrangler.json",
+       "deploy:dry": "wrangler deploy --dry-run --config dist/server/wrangler.json"
+     },
+     "devDependencies": { "wrangler": "4.177.0" }
+   }
+   ```
+
+   `npm install` 后生成 lockfile。若本机 npm 缓存目录权限异常，可临时用 `npm_config_cache=/tmp/hupan-npm-cache`。
+
+2. 给 `dist/server/wrangler.json` 补：
+
+   ```jsonc
+   {
+     "name": "hupan-local",
+     "main": "index.js",
+     "compatibility_date": "2026-12-01",
+     "assets": { "directory": "../client", "binding": "ASSETS", "run_worker_first": true },
+     "d1_databases": [{
+       "binding": "DB",
+       "database_name": "hupan",
+       "database_id": "00000000-0000-4000-8000-000000000000",
+       "migrations_dir": "../../drizzle"
+     }],
+     "r2_buckets": [{ "binding": "KB_FILES", "bucket_name": "hupan-knowledge" }]
+   }
+   ```
+
+   生产/预发必须换成真实 D1 id，并为每个环境独立 Bot/频道/DB/R2。Wrangler dry-run 已验证：缺 `name` 会直接失败；补上后能读 269 个静态资产并绑定 DB/R2/ASSETS。
+
+3. 在 `dist/server/.dev.vars` 放本地变量（已被 `.gitignore` 忽略，不要提交）：`TELEGRAM_BOT_TOKEN`、`TELEGRAM_BOT_USERNAME`、`TELEGRAM_WEBHOOK_SECRET`、`TELEGRAM_SETUP_SECRET`、`TELEGRAM_CHANNEL`、`QING_AI_BASE_URL`、`QING_AI_MODEL`、`QING_AI_KEY`；可选 `QING_AI_PROBE`。本地可以填假值；AI key 不配则 AI 走 `ai_unavailable` 降级。  
+   **当前没有 `SITE`/`APP_ORIGIN` 环境变量**；完成 P0-2 改造后新增。
+
+4. 一次性建本地库（全新库可一次应用 0000–0010；**不要重跑 0008–0010**）：
+
+   ```bash
+   npm run db:migrate:local
+   npm run dev
+   ```
+
+   已验证：`/`、`/operations` 200；`/api/commerce/catalog` 能读 D1；`.dev.vars` 生效；本地状态在 `dist/server/.wrangler/state/v3/`（已忽略）。
+
+5. **本地交互限制**：当前 `SITE` 写死，`localhost` 浏览器的 POST 会被 `403 origin` 拒绝。临时验证可以在副本中改 `SITE` 为本地 origin；正确做法是先做 `APP_ORIGIN` 参数化。本地测试 Bot 登录仍需要真实 Telegram（或测试 Bot）。
+6. 不要提交 `.dev.vars`、`.wrangler/`；不要用生产 Bot 做 staging（一个 Bot 只能有一个 webhook，会抢生产流量）。
+
+### 7.3 staging / Telegram 端到端
+
+- 建**独立测试 Bot**（BotFather）/测试频道；让 Bot 成为频道管理员（发帖、编辑/置顶）；在 BotFather 配置 Main Mini App（需要时）。
+- 部署 staging Worker 后，带 `Authorization: Bearer <TELEGRAM_SETUP_SECRET>` POST `/api/telegram/setup`，核对 `getWebhookInfo` 指向 staging 域名；然后验证 Bot 菜单/命令与 webhook。
+- 首任 owner 需“尚无 owner + 频道 creator”；测试环境用测试频道 creator 的 Telegram 账号完成。之后由 owner 在 `/staff` 添加员工；员工私聊 Bot `/whoami` 取数字 ID。
+- 先用测试频道验证营销发布/导航；发送结果不确定时状态是 `review`，**不要自动重试**，人工到频道确认后再处理（目前缺恢复入口，需补工具）。
+- AI 供应商通过 `QING_AI_BASE_URL` 配置 HTTPS API 根地址，模型与密钥分别使用 `QING_AI_MODEL`、`QING_AI_KEY`。更换供应商无需修改代码，需确认接口兼容、配额和数据条款。`QING_AI_PROBE` 仅短时使用后移除。
+- 验证完 staging 再谈生产；生产切换前完成备份、迁移基线和回滚演练，详见[数据审计 §3.5/§5.3/§5.4](docs/audit/data-deployment.md)。
+
+### 7.4 开发约定（避免再次踩坑）
+
+- **迁移**：只新增 `drizzle/00NN_*.sql`；不要改已应用的 0000–0010；`CREATE TRIGGER IF NOT EXISTS` 不会更新已有定义，改触发器需新迁移 drop+create；每次新迁移先在恢复副本/临时库演练并补测试。
+- **金额/时间**：金额用整数 fils/cents；时间存迪拜本地时间字符串；不要引入浮点金额；若扩展多时区先抽常量。
+- **信任边界**：客户端价格/会员/库存一律服务端重算；所有写操作检查员工角色/Origin；新增面向浏览器的 POST 记得走统一 Origin 校验。
+- **测试**：新增业务规则必须同时加“成功 + 拒绝 + 幂等/竞态”测试；认证/路由改动必须有 Worker 入口测试；别只测 stub 身份。
+- **防泄漏**：日志/通知不记录 token、initData、完整手机号/地址；R2 原件保持私有；知识库发布前人工检查 PII/密钥。
+- **素材**：所有 `real-*` 文件当前是占位；替换时同步检查 `credit()`、首页文案、Marketing 模板与 `assets/README.md`。
+- **文档**：产品口径（cashier、退款、库存、USDT、配送、地址）变化时同步 README/LAUNCH/TELEGRAM 与测试；不要让旧文档继续误导验收。
+
+---
+
+## 8. 后续产品路线建议
+
+### 先做（0–30 天，地基 + 体验）
+
+- 完成 §6 的 P0/P1；修顾客 UX（预约输入、返回栈、catalog 错误、评价表单、live 标签）；替换素材/关闭占位营销；后台移动端；补隐私/条款。
+- 做一次“真实员工走查”：老板、店长、收银、后厨各用自己的角色走完一次真实班次（trial 亦可）；记录高频卡点。
+- 为 live 上线准备操作手册：开门/切 trial/切 live、接单、收款、退款、取消、库存异常、通知失败、频道发布失败的处理。
+
+### 1–3 个月（围绕真实经营价值）
+
+- **订单/财务**：日期筛选与导出、收据/发票、POS/打印机对接评估、日结/对账；若做真实在线支付，选择持牌 provider 并做签名回调、对账、退款、失败恢复——USDT 真实收款在阿联酋有监管限制，需法务先行。
+- **配送**：若商业上要做，接真实配送伙伴/地址校验/配送费/起送价；当前 delivery 仅 trial 演示。
+- **会员/营销**：积分流水/兑换、顾客券包、同意历史与分群、评价表单与审核；WhatsApp Business API 与模板审核；消息自动化仍应先合规后做。
+- **CRM/数据**：客户搜索/导出、DSR、保留期；把“AI 关联订单”保持为非因果指标；补更严谨的报表。
+- **AI/知识**：知识库 OCR/向量或 FTS、回答引用、供应商可替换、成本上限与审计；不要把 AI 变成自动下单/付款代理。
+- **体验**：阿拉伯语/RTL 评估；无障碍（对比度、ARIA、键盘）；性能（真实图片/视频、CDN、懒加载）。
+
+### 暂不建议先做
+
+- 大规模前端重写（React/Next 等）：先稳定源码/构建/E2E，当前原生实现可继续演进。
+- 真实链上 USDT/钱包、自动交易、多租户 SaaS、复杂会计/ERP、无授权的图片/视频替换、自动化营销群发。
+- 在没有数据或老板签字前，不要新增/调整积分、退款、库存回补、评价等业务规则。
+
+---
+
+## 9. 需要店主/原团队确认的问题
+
+**必须优先（会阻塞接手/上线）**
+
+1. 原始完整源码、构建脚本、依赖锁、CI、设计/评审记录在哪里？能否交付私有仓库与版本校验和？`vic-web3` 与 `bvibsIACUSBCIU` 哪个是 canonical？谁有权推送/部署？
+2. Cloudflare 账号、D1、R2、域名/DNS、Telegram Bot/频道、AI key 的 owner 是谁？如何正式移交并轮换密钥？旧站点 `hupan-dining-vic.eth87666.chatgpt.site` 是保留、重定向还是停用？旧 webhook/旧 D1/R2 如何处理？
+3. 代码、文案、品牌、照片、视频、字体、第三方引用（Dubairen/Visit Beijing/Met 等）的授权范围是什么？是否允许以 HU PAN 名义继续运营/商用？哪些素材不能公开？
+4. 当前线上实际是否已切 live？已应用了哪些迁移？有没有真实订单、收款、客户 PII 在 D1/R2？仓库与生产 schema 是否完全一致？有没有手工改过的表/触发器/密钥？
+5. 现在或近期是否会使用 live 模式？真实经营依赖哪些流程（接单、收银、退款、厨房、通知）？谁负责日常运营与故障响应？
+
+**业务规则（需要老板签字）**
+
+6. cashier 是否允许收款/退款、是否允许查看完整姓名/电话/地址？退款是否需要 manager/owner 二次确认？渠道管理员是否应自动获得营销权限，还是只允许 owner 授权员工？
+7. trial delivery 是否必须采集真实地址？请修正 `LAUNCH.md` 的“No real address”，或改成不采集；真实配送何时做？
+8. 支付：真实卡/现金/POS/在线支付/USDT 的规划与合规边界？是否接受“live 无在线支付、无配送”？USDT 仅模拟的说明是否足够？
+9. 库存：preparing 后取消是否回补？如何记录损耗/补偿？优惠券取消后是否释放名额？积分按含折扣/含服务费的总额计算吗？等级/退款/评价/生日权益规则？
+10. 会员权益是否可兑换？是否需要券包、积分流水、评价审核/回复、CRM 导出与营销自动化？中英双语是否也要求覆盖员工后台？是否要阿拉伯语？
+
+**运营/合规/预算**
+
+11. 隐私政策、数据保留期、DSR、营销同意、AI 数据出境供应商 DPA、增值税/会计口径、数据控制人是谁？谁做 DPO/合规负责人？UAE PDPL 与支付监管意见请专业顾问确认。
+12. 员工名单/角色、通知订阅、测试 Bot/测试频道是否可准备？谁做 owner、谁备份 owner？离职账号如何撤销？预算（Cloudflare 套餐、AI token、监控、备份）与维护 SLA 如何安排？
+
+---
+
+## 10. 证据与边界
+
+- **本次实际验证**：Node 测试 6/6；迁移 fresh/replay；本地 Wrangler 4.177.0 在临时副本的 dev/迁移/dry-run；线上只读探测；合成 initData 登录与 Cookie/Origin 探针；文件哈希/引用计数。
+- **只读判断（代码推导）**：权限矩阵、触发器/状态机、风险与缺陷；大多数已由子审计逐行核对。
+- **未验证**：生产 D1/R2、真实 Telegram/Bot/频道、真实 AI、真实浏览器/手机、生产部署/回滚、素材与法律授权。
+- **子报告复核说明**：三份子审计由独立成员完成，Lead 复核并修正了两处会误导决策的结论——(1) PDF.js 的 `cmaps/` 与 `standard_fonts/` 实际存在（169 + 16 个文件），不是缺资源；(2) cashier 的财务 POST 服务端实际允许（测试断言 200），不是“仅 UI 展示、服务端拒绝”。本报告采用修正后的结论。
+- **详细证据**：
+  - [后端/安全审计](docs/audit/backend-security.md)：路由/API 清单、鉴权模型、权限矩阵、P0/P1/P2、测试缺口、修复顺序。
+  - [前端/产品审计](docs/audit/frontend-product.md)：页面/旅程、功能矩阵、声明差异、UX/无障碍/i18n、实测缺陷。
+  - [数据/部署/测试审计](docs/audit/data-deployment.md)：26 表逐项、迁移/基线/备份方案、本地 Wrangler 步骤、仓库/许可以及需要确认的问题。
+
+---
+
+**最终建议**：把这次接手当作“接手一家正在试运营的餐厅的数字系统”，而不是“接一个代码作业”。先确保生产数据、账号、素材和源码边界安全，再建立可复现的 staging 与测试，最后按老板签字的业务规则推进 live 与功能。按 §6 的阶段推进，预计一名熟悉 Cloudflare/JS 的开发者 3–4 周可达到“可安全迭代 + 可演练上线”的基础状态；真实支付、配送、WhatsApp、OCR 等新增能力另行估算，不应混入交接期的必做项。
