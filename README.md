@@ -32,10 +32,21 @@ Sign-in is Telegram-only. Guests sign in automatically inside the Mini App and w
 
 ## Development/deployment
 Run tests: `for f in tests/*.mjs; do node "$f" || exit 1; done`.
-Local development: `tools/migrate.sh` applies migrations to the local database only, then `tools/dev.sh` serves the Worker at `http://127.0.0.1:8788`. Staging and production are migrated and deployed only with an explicit Wrangler command.
+Local development: `tools/migrate.sh` applies migrations to the local database only, then `tools/dev.sh` serves the Worker at `http://127.0.0.1:8788`.
 Provision a Cloudflare-compatible Workers runtime with D1 and private R2, replace placeholder resource identifiers in `dist/server/wrangler.json`, apply numbered SQL migrations to the new database, and configure secrets according to `.env.example` and `TELEGRAM.md`. Review deployment-specific origin, webhook and channel settings before deploying independently. Keep secrets in the hosting provider's secret store, not Git. The new menu and venue media are indexed in `dist/client/assets/manifest.json`. Build from the repository root so Wrangler can include `docs/menu/menu-2026.json`. This repo does not contain live customer data, runtime credentials or hosting metadata.
 
-> **Cloudflare deployment:** the Wrangler configuration targets `https://hupan.getlantis.ai` and references the provisioned `hupan` D1 database and `hupan-knowledge` R2 bucket. Apply migrations with Wrangler before deploying changes. Runtime secrets belong in Cloudflare Worker secrets and are not stored in Git. The repository is a public release snapshot without the original `src/`, build pipeline or CI. Production accepts real orders. See [HANDOVER.md](HANDOVER.md) for migration and production-readiness risks.
+### Production deployments
+
+Pushing to GitHub `main` triggers Cloudflare Workers Builds for `hupan-digital-dining`. Check the build result and active version in the Cloudflare Deployments tab.
+
+| Cloudflare production build setting | Value |
+| --- | --- |
+| Production branch | `main` |
+| Root directory | `/` |
+| Build command | Empty |
+| Deploy command | `npx wrangler deploy --config dist/server/wrangler.json --keep-vars` |
+
+The deployment targets `https://hupan.getlantis.ai` and uses the existing `hupan` D1 database and `hupan-knowledge` R2 bucket. Keep runtime secrets in Cloudflare Worker secrets. Database migrations are a separate, explicitly authorized operation. When a release needs a schema change, coordinate the migration before pushing code that depends on it. Production accepts real orders. See [HANDOVER.md](HANDOVER.md) for migration and production-readiness risks.
 
 ## Qingci AI configuration
 Both Mini App chat and private Telegram messages use `QING_AI_BASE_URL`, `QING_AI_MODEL` and `QING_AI_KEY` from Worker secrets. Set `QING_AI_BASE_URL` to the HTTPS API root, currently `https://modelflare.dev/v1`. The server appends `/chat/completions` and has no hardcoded provider hostname. Changes to the API root require updating the Worker secret, with no code change.
