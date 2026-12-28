@@ -81,24 +81,34 @@ function catalogNotice(){
  if(catalogError)return '<div class="panel error-state" role="alert"><p>'+T('Menu could not be loaded.','菜单暂时无法加载。')+'</p>'+btn(T('Try again','重新加载'),'refreshCatalog()','outline')+contactLinks()+'</div>';
  return '';
 }
+function applyCatalog(c){
+ if(!Array.isArray(c.items))throw Error();
+ if(c.live!==launchCfg.live||c.policyEn!==launchCfg.policyEn||c.policyZh!==launchCfg.policyZh){delete orderDraft.terms;delete S.bookingDraft.terms}
+ launchCfg=c;
+ menu.splice(0,menu.length,...c.items.map(d=>({...d,name:d.name||d.nameZh,price:d.priceFils/100,available:d.active&&!d.inquiry&&d.stock!==0})));
+ catalogReady=true;catalogError=false;
+}
 async function refreshCatalog(){
  const request=++catalogRequest;
- catalogLoading=true;catalogError=false;
+ // Stale-while-revalidate: show the last good menu instantly, refresh behind it.
+ // Prices/stock are re-checked server-side at submit (expected_total_fils).
+ if(!catalogReady)try{const cached=JSON.parse(localStorage.getItem('hp-catalog')||'null');if(cached&&Date.now()-cached.at<86400000)applyCatalog(cached.data)}catch{}
+ catalogLoading=!catalogReady;if(!catalogReady)catalogError=false;
  if(['menu','cart','checkout','home','reserve','detail'].includes(S.page))render();
- try{
-  const c=await commerce('catalog');
-  if(!Array.isArray(c.items))throw Error();
-  if(request!==catalogRequest)return;
-  if(c.live!==launchCfg.live||c.policyEn!==launchCfg.policyEn||c.policyZh!==launchCfg.policyZh){delete orderDraft.terms;delete S.bookingDraft.terms}
-  launchCfg=c;
-  menu.splice(0,menu.length,...c.items.map(d=>({...d,name:d.name||d.nameZh,price:d.priceFils/100,available:d.active&&!d.inquiry&&d.stock!==0})));
-  catalogReady=true;catalogError=false;
- }catch{if(request===catalogRequest){catalogReady=false;catalogError=true}}
- finally{
-  if(request!==catalogRequest)return;
-  catalogLoading=false;
-  if(['menu','cart','checkout','home','reserve','detail'].includes(S.page))render();
+ let lastError;
+ for(let attempt=0;attempt<3;attempt++){
+  try{
+   const c=await commerce('catalog');
+   if(request!==catalogRequest)return;
+   applyCatalog(c);
+   try{localStorage.setItem('hp-catalog',JSON.stringify({at:Date.now(),data:c}))}catch{}
+   lastError=null;break;
+  }catch(e){lastError=e;if(request!==catalogRequest)return;if(attempt<2)await new Promise(r=>setTimeout(r,600*(attempt+1)))}
  }
+ if(lastError&&request===catalogRequest&&!catalogReady){catalogReady=false;catalogError=true}
+ if(request!==catalogRequest)return;
+ catalogLoading=false;
+ if(['menu','cart','checkout','home','reserve','detail'].includes(S.page))render();
 }
 function channel(fulfil){
  if(working||(!identityReady&&!manual))return;

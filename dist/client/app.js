@@ -120,7 +120,8 @@ async function signedIn({user}){
 let commerceMeta={sid:null,source:'web',campaign:null},commerceReady=false,orderKey=null,reserveKey=null,activityLoaded=false,activityBusy=false;
 function commerceId(){return crypto.randomUUID()}
 function commerceError(code){return ({telegram_login_required:T('Open Hu Pan from Telegram and sign in.','请在 Telegram 中打开湖畔并登录。'),stock_or_price_changed:T('Menu or stock changed. Refresh the menu and try again.','菜单或库存已更新，请刷新菜单后重试。'),coupon_unavailable:T('Coupon unavailable or already used.','优惠券不可用或已使用。'),review_unavailable:T('Only completed paid orders can be reviewed once.','仅已付款且完成的正式订单可评价一次。'),invalid_reservation_link:T('Booking link is no longer valid.','关联预约已失效。'),invalid_preorder:T('Preselected dishes changed. Check your basket.','预选菜品已变更，请检查购物车。'),delivery_not_available:T('Delivery payment is not yet available.','外卖支付暂未开放。'),invalid_payment_method:T('Select the correct fulfilment payment method.','请选择正确的支付方式。'),outside_hours:T('Choose a time within opening hours.','请选择营业时间内的时段。'),slot_unavailable:T('This slot or party size is unavailable.','该时段或人数暂不可预约。'),minimum_order:T('Minimum delivery order not met.','未达到起送金额。'),invalid_order:T('Check contact number, quantities, preferred time and trial confirmation.','请检查联系电话、数量、时间及试运营确认。'),invalid_reservation:T('Check your reservation date, time and contact details.','请检查预约日期、时段和联系方式。'),not_cancellable:T('Only pending requests can be cancelled.','仅待审核申请可取消。')})[code]||T('Could not complete the request. Please retry.','请求未完成，请重试。')}
-async function commerce(path,data){const r=await fetch('/api/commerce/'+path,data===undefined?{}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)});const j=await r.json();if(!r.ok){if(r.status===401&&S.user){const page=S.page;resetGuest();loginPage(page)}throw Error(j.error||'request_failed')}return j}
+async function fetchTimeout(url,opts={},ms=8000){const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),ms);try{return await fetch(url,{...opts,signal:ctl.signal})}finally{clearTimeout(timer)}}
+async function commerce(path,data){const r=await fetchTimeout('/api/commerce/'+path,data===undefined?{}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)},data===undefined?8000:15000);const j=await r.json();if(!r.ok){if(r.status===401&&S.user){const page=S.page;resetGuest();loginPage(page)}throw Error(j.error||'request_failed')}return j}
 function trackPage(page){if(!commerceReady)return;const stage={menu:'menu',detail:'menu',cart:'cart',checkout:'checkout',ai:'concierge',reserve:'reserve'}[page];if(stage)commerce('event',{...commerceMeta,event:stage}).catch(()=>{})}
 async function loadMyActivity(){
  if(!S.user||activityBusy)return;activityBusy=true;const user=S.user;
@@ -155,13 +156,13 @@ async function initTelegram(){
  }catch{}
  const catalog=refreshCatalog();
  try{
-  const [c,s]=await Promise.all([fetch('/api/telegram/config').then(r=>r.json()),fetch('/api/telegram/session').then(r=>r.json())]);
+  const [c,s]=await Promise.all([fetchTimeout('/api/telegram/config',{},6000).then(r=>r.json()),fetchTimeout('/api/telegram/session',{},6000).then(r=>r.json())]);
   tgConfig=c;
   if(web?.initData&&c.configured){
    // A shared device can switch Telegram accounts while retaining its cookies.
    const current=web.initDataUnsafe?.user?.id;
    if(!s.user||!current||String(current)!==String(s.user.id)){
-    const r=await fetch('/api/telegram/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({initData:web.initData})});
+    const r=await fetchTimeout('/api/telegram/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({initData:web.initData})},8000);
     if(!r.ok)throw Error('telegram');
     s.user=(await r.json()).user;
    }
