@@ -15,7 +15,7 @@ function preferredLanguage(){
 }
 const savedLanguage=preferredLanguage();
 const initialLanguage=['zh','en'].includes(savedLanguage)?savedLanguage:/^zh(?:[-_]|$)/i.test(telegramLaunch().user?.language_code||'')?'zh':'en';
-const S={lang:initialLanguage,page:'home',filter:'all',query:'',cart:{},orders:[],reservations:[],user:null,member:false,consent:false,item:0,qty:1,itemNote:'',fulfil:'pickup',time:'19:00',guests:2,occasion:'casual',bookingDate:'',bookingDraft:{},context:null,story:'porcelain',pay:'cash',messages:[],chatType:'menu',planGuests:2,planBudget:500,lastPlan:[],profileReturn:'member'};
+const S={lang:initialLanguage,page:'home',filter:'all',query:'',cart:{},orders:[],reservations:[],user:null,member:false,consent:false,item:0,qty:1,itemNote:'',fulfil:'dinein',time:'19:00',guests:2,occasion:'casual',bookingDate:'',bookingDraft:{},context:null,story:'porcelain',pay:'cash',messages:[],chatType:'menu',planGuests:2,planBudget:500,lastPlan:[],profileReturn:'member'};
 const T=(en,zh)=>S.lang==='zh'?zh:en;
 const tm=(obj,k)=>T(obj[k],obj[k+'Zh']);
 const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -33,6 +33,7 @@ spark:'<path d="M12 2 14.7 9.3 22 12l-7.3 2.7L12 22l-2.7-7.3L2 12l7.3-2.7L12 2Z"
 back:'<path d="m14 6-6 6 6 6"/>',
 plus:'<path d="M12 5v14M5 12h14"/>',
 minus:'<path d="M5 12h14"/>',
+chevron:'<path d="m6 15 6-6 6 6"/>',
 search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
 gift:'<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v9h14v-9M12 8v13M12 8c-9 0-7-7-3-5l3 5Zm0 0c9 0 7-7 3-5l-3 5Z"/>',
 send:'<path d="m3 11 18-7-5 17-5-6-8-4Zm8 4 10-11"/>',
@@ -42,7 +43,8 @@ clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',
 close:'<path d="m6 6 12 12M18 6 6 18"/>'
 };
 const icon=k=>'<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">'+(I[k]||I.spark)+'</svg>';
-const btn=(txt,call,kind='primary',wide=false)=>'<button type="button" class="btn '+kind+(wide?' wide':'')+'" onclick="'+call+'">'+txt+'</button>';
+const actionAttrs=action=>'data-action="'+E(JSON.stringify(Array.isArray(action)?action:[action]))+'"';
+const btn=(txt,action,kind='primary',wide=false)=>'<button type="button" class="btn '+kind+(wide?' wide':'')+'" '+actionAttrs(action)+'>'+txt+'</button>';
 function pageHref(page){
  const url=new URL(location.href);
  url.searchParams.delete('tgWebAppStartParam');
@@ -58,8 +60,8 @@ const pageState=()=>({hupan:true,depth:navigationDepth,page:S.page,item:S.item,s
 function scrollPageTop(){appRoot.scrollTop=0;window.scrollTo(0,0)}
 function syncTelegramBackButton(){
  try{
-  const back=window.Telegram?.WebApp?.BackButton;
-  if(!back)return;
+  const web=window.Telegram?.WebApp,back=web?.BackButton;
+  if(!back||web.isVersionAtLeast?.('6.1')===false)return;
   if(!telegramBackBound){back.onClick(()=>history.back());telegramBackBound=true}
   if(history.state?.page==='home'||!navigationDepth)back.hide();else back.show();
  }catch{}
@@ -92,13 +94,27 @@ const subtotal=()=>Object.entries(S.cart).reduce((a,[id,x])=>a+(menu.find(m=>m.i
 const persist=()=>{try{sessionStorage.setItem('hp-basket',JSON.stringify({scope:basketScope(),owner:basketOwner(),fulfil:S.fulfil,items:Object.fromEntries(cartLines().map(({id,qty})=>[id,{qty}]))}))}catch{};set('member',S.member);set('consent',S.consent)};
 let timer;
 function toast(msg){const el=document.getElementById('live');el.innerHTML='<div class="toast">'+E(msg)+'</div>';clearTimeout(timer);timer=setTimeout(()=>el.innerHTML='',2100)}
+function confirmAction(message,apply){
+ if(document.getElementById('action-confirm'))return;
+ const dialog=document.createElement('dialog');
+ dialog.id='action-confirm';dialog.className='review-dialog action-confirm';dialog.setAttribute('aria-labelledby','action-confirm-label');
+ dialog.innerHTML='<div class="review-form"><p id="action-confirm-label">'+E(message)+'</p><div class="row">'+
+  '<button type="button" class="btn outline" data-dismiss autofocus>'+T('Keep current','保持当前状态')+'</button>'+
+  '<button type="button" class="btn primary" data-accept>'+T('Confirm','确认')+'</button></div></div>';
+ const close=()=>dialog.remove();
+ dialog.querySelector('[data-dismiss]').addEventListener('click',close);
+ dialog.querySelector('[data-accept]').addEventListener('click',()=>{close();apply()});
+ dialog.addEventListener('cancel',event=>{event.preventDefault();close()});
+ document.body.append(dialog);
+ if(typeof dialog.showModal==='function')dialog.showModal();
+ else{dialog.setAttribute('open','');dialog.setAttribute('role','dialog');dialog.classList.add('fallback-dialog');dialog.querySelector('[data-dismiss]').focus()}
+}
 function add(i,n=1,note=''){
  const dish=menu[i];
  if(!dish||working)return;
  if(n>0){
-  if(orderingBlocked())return;
+  if(selectionBlocked())return toast(T('Ordering is temporarily unavailable.','暂时无法点餐，请稍后重试。'));
   if(!identityReady&&!manual)return toast(T('Checking your sign-in. Please try again in a moment.','正在确认登录状态，请稍后重试。'));
-  if(S.fulfil==='dinein'&&!S.user)return loginPage('menu');
   if(qtyTotal()+n>80)return toast(T('Maximum 80 items per order','每单最多 80 份'));
   if((S.cart[dish.id]?.qty||0)+n>30)return toast(T('Maximum 30 per dish','每道菜最多 30 份'));
   if(!dish.available||!dish[S.fulfil])return toast(T('Unavailable','暂停售卖'));
@@ -247,7 +263,7 @@ function telegramSignInNotice(){
  if(!identityReady)return '<p role="status">'+T('Checking your sign-in…','正在确认登录状态…')+'</p>';
  if(!telegramSignInFailed)return '';
  return '<p role="alert">'+T('Telegram could not sign you in automatically. Retry or use a Hu Pan code.','Telegram 自动登录未完成，请重试或使用湖畔登录码。')+'</p>'+
-  btn(T('Retry Telegram sign-in','重试 Telegram 登录'),'retryTelegramSignIn()','outline');
+  btn(T('Retry Telegram sign-in','重试 Telegram 登录'),"retryTelegramSignIn",'outline');
 }
 function setTelegramLayout(platform){
  if(platform&&platform!=='unknown')document.body.classList.toggle('telegram-apple',platform==='ios'||platform==='macos');
@@ -295,7 +311,7 @@ function loginPage(returnPage='member'){S.profileReturn=returnPage;go('login')}
 function resetGuest(){S.user=null;Q=freshQ();S.cart={};table=null;loyalty=null;S.preference="";S.orders=[];S.reservations=[];activityLoaded=false;S.member=false;S.consent=false;S.bookingDraft={};S.qNote='';focusedOrder=null;reviewedOrders.clear();activityError='';clearOrderDraft();persist()}
 async function logout(){try{const r=await fetch('/api/telegram/logout',{method:'POST'});if(!r.ok)throw Error();resetGuest();go('member')}catch{toast(T('Sign out failed. Try again.','退出失败，请重试。'))}}
 function head(title,sub=''){return '<div class="titlebar"><div><h1>'+title+'</h1>'+(sub?'<p class="sub">'+sub+'</p>':'')+'</div></div>'}
-function back(page){return '<button class="back" onclick="go(\''+page+'\')">'+icon('back')+T('Back','返回')+'</button>'}
+function back(page){return '<button type="button" class="back" '+actionAttrs(['go',page])+'>'+icon('back')+T('Back','返回')+'</button>'}
 const stories=[
 {id:'porcelain',pic:'real-porcelain.jpg',title:'The art of porcelain',titleZh:'青花之美',lead:'A centuries-old dialogue between China and the world.',leadZh:'一场跨越六百余年的东西方美学对话。',body:'By the mid-14th century, Chinese porcelain painters were using cobalt beneath a transparent glaze. The development of blue-and-white ware reflects cultural exchanges across Asia and the Islamic world. The cobalt blue on ivory-white porcelain became a widely admired expression of Chinese craftsmanship. At Hu Pan, the blue-and-white bone china at your table continues that appreciation of beauty in everyday objects.',bodyZh:'在14世纪中叶，中国陶瓷工匠已用钴料在透明釉下绘出青花纹样。青花瓷的发展，也见证了中国与亚洲及伊斯兰世界之间的文化交流。蓝白相间的器物成为广受欣赏的中华工艺。湖畔餐桌上的青花骨瓷，延续了这份对日常器物之美的讲究。',fact:'14th century',factZh:'14 世纪',factLabel:'Yuan-era blue-and-white porcelain',factLabelZh:'元代青花瓷的历史证据',source:'https://www.metmuseum.org/art/collection/search/42494',sourceName:'The Metropolitan Museum of Art'},
 {id:'duck',pic:'real-roast-master.jpg',title:'The craft of Peking duck',titleZh:'古法烤鸭',lead:'Time, heat and the patience of the chef.',leadZh:'时间、火候与匠人的耐心。',body:'Peking duck is a celebration of careful preparation and controlled heat. Traditional Beijing hanging-oven roasting uses fruitwood fire; one published description of Quanjude’s method gives about 45 minutes for roasting alone. Skin preparation, glazing and drying take place before the final roast. In the 2025 Hu Pan opening feature, the restaurant presented duck served in three ways: crisp skin with sugar, duck wrapped in pancakes, and seasoned duck bones.',bodyZh:'北京烤鸭讲究前期准备与对火候的控制。传统北京挂炉烤鸭以果木明火烤制，北京旅游网站介绍的全聚德挂炉工艺，单烤制阶段约需45分钟。烤制之前还有皮肉处理、上色和晾制等环节。湖畔2025年试营业报道介绍了一鸭三吃：鸭皮蘸糖、鸭肉卷饼、鸭架椒盐。',fact:'≈ 45 min',factZh:'约 45 分钟',factLabel:'Published traditional roast time, not Hu Pan’s service time',factLabelZh:'传统挂炉参考烤制时长，非湖畔承诺出餐时长',source:'https://english.visitbeijing.com.cn/article/4JtGFFKRMcx',sourceName:'Visit Beijing'},
@@ -308,10 +324,10 @@ function loginPageHTML(){
  return back(S.profileReturn==='member'?'home':S.profileReturn)+head(T('Your dining account','您的餐饮账户'))+
  (identityReady?telegramSignInNotice():'')+
  '<div class="panel blank" id="guestCode">'+T('Connecting…','正在连接…')+'</div>'+
- btn(T('Continue browsing','继续浏览'),"go('home')",'outline',true)+
+ btn(T('Continue browsing','继续浏览'),['go','home'],'outline',true)+
  '<div class="panel blank"><h2>'+T('No Telegram?','没有 Telegram？')+'</h2>'+contactLinks()+'</div>';
 }
-function memberPage(){return head(T('The Hu Pan Club','湖畔会员'))+(S.user?'<div class="panel row"><div><h3>'+E(S.user.name||S.user.username||T('Guest','宾客'))+'</h3><p class="small">'+T('Verified Telegram account','已验证 Telegram 账号')+'</p></div><button class="textbtn" onclick="logout()">'+T('Sign out','退出登录')+'</button></div>':btn(T('Sign in with Telegram','Telegram 登录'),"loginPage('member')",'primary',true))+'<div class="member-card"><p>HU PAN 湖畔</p><h2>'+T('Your personal dining experience','专属用餐体验')+'</h2><p>'+(loyalty?.enabled?T('Your membership','您的会员权益'):T('Membership tiers and benefits will be announced by Hu Pan.','会员等级与权益待餐厅正式公布。'))+'</p></div>'+(S.user&&loyalty?.enabled?'<div class="panel"><h2>'+T('Loyalty points','会员积分')+'</h2><p>'+E(loyaltyLevel(loyalty.level))+' · '+Number(loyalty.points||0)+' '+T('points','积分')+'</p><p>'+E(T(loyalty.benefitsEn,loyalty.benefitsZh))+'</p><label>'+T('Birthday month (optional)','生日月份（选填）')+'<input id="birthday-month" type="number" min="1" max="12" value="'+E(loyalty.birthday_month??'')+'"></label>'+btn(loyalty.member?T('Leave membership','退出会员'):T('Join membership','加入会员'),"joinLoyalty()",'primary',true)+'</div>':'')+(S.user?'<div class="panel"><h2>'+T('Dining preferences','用餐偏好')+'</h2><textarea id="guest-preference" maxlength="500" placeholder="'+T('Favourite dishes or tastes','喜爱的菜品或口味')+'">'+E(S.preference||'')+'</textarea><label class="row"><span>'+T('I consent to restaurant marketing. Optional; withdraw anytime.','我自愿订阅营销消息，可随时撤回。')+'</span><input id="guest-optin" type="checkbox" '+(S.consent?'checked':'')+' style="width:auto"></label>'+btn(T('Save preferences','保存偏好'),"saveProfile()",'primary',true)+'</div>':'')+btn(T('My orders and reservations','我的订单与预约'),"go('orders')",'outline',true)+'<a class="btn outline wide" href="https://wa.me/?text='+encodeURIComponent('HU PAN 湖畔 '+location.origin+'/?from=whatsapp')+'" target="_blank" rel="noopener">'+T('Share on WhatsApp','分享到 WhatsApp')+'</a>'}
+function memberPage(){return head(T('The Hu Pan Club','湖畔会员'))+(S.user?'<div class="panel row"><div><h3>'+E(S.user.name||S.user.username||T('Guest','宾客'))+'</h3><p class="small">'+T('Verified Telegram account','已验证 Telegram 账号')+'</p></div><button type="button" class="textbtn" '+actionAttrs('logout')+'>'+T('Sign out','退出登录')+'</button></div>':btn(T('Sign in with Telegram','Telegram 登录'),['loginPage','member'],'primary',true))+'<div class="member-card"><p>HU PAN 湖畔</p><h2>'+T('Your personal dining experience','专属用餐体验')+'</h2><p>'+(loyalty?.enabled?T('Your membership','您的会员权益'):T('Membership tiers and benefits will be announced by Hu Pan.','会员等级与权益待餐厅正式公布。'))+'</p></div>'+(S.user&&loyalty?.enabled?'<div class="panel"><h2>'+T('Loyalty points','会员积分')+'</h2><p>'+E(loyaltyLevel(loyalty.level))+' · '+Number(loyalty.points||0)+' '+T('points','积分')+'</p><p>'+E(T(loyalty.benefitsEn,loyalty.benefitsZh))+'</p><label>'+T('Birthday month (optional)','生日月份（选填）')+'<input id="birthday-month" type="number" min="1" max="12" value="'+E(loyalty.birthday_month??'')+'"></label>'+btn(loyalty.member?T('Leave membership','退出会员'):T('Join membership','加入会员'),"joinLoyalty",'primary',true)+'</div>':'')+(S.user?'<div class="panel"><h2>'+T('Dining preferences','用餐偏好')+'</h2><textarea id="guest-preference" maxlength="500" placeholder="'+T('Favourite dishes or tastes','喜爱的菜品或口味')+'">'+E(S.preference||'')+'</textarea><label class="row"><span>'+T('I consent to restaurant marketing. Optional; withdraw anytime.','我自愿订阅营销消息，可随时撤回。')+'</span><input id="guest-optin" type="checkbox" '+(S.consent?'checked':'')+' style="width:auto"></label>'+btn(T('Save preferences','保存偏好'),"saveProfile",'primary',true)+'</div>':'')+btn(T('My orders and reservations','我的订单与预约'),['go','orders'],'outline',true)+'<a class="btn outline wide" href="https://wa.me/?text='+encodeURIComponent('HU PAN 湖畔 '+location.origin+'/?from=whatsapp')+'" target="_blank" rel="noopener">'+T('Share on WhatsApp','分享到 WhatsApp')+'</a>'}
 const nav=[['home','home','Discover','首页'],['menu','menu','Menu','菜单'],['reserve','book','Reserve','订位'],['ai','spark','Qingci','青瓷'],['member','user','Member','会员']];
 // The navigation stays mounted across menu fetches, sign-in and content updates.
 // Links also have real destinations for WebViews which handle taps as native navigation.
@@ -339,14 +355,101 @@ function drawNav(page){
  }
 }
 const appRoot=document.getElementById('app');
-appRoot.addEventListener('click',event=>{
- const node=event.target;
- const link=(node instanceof Element?node:node.parentElement)?.closest('a[data-basket]');
- if(!link||!isPlainClick(event))return;
- go('cart');
- event.preventDefault();
-});
-function render(){document.documentElement.lang=S.lang==='zh'?'zh-CN':'en';let page=S.page;let html=({home,story:journalPage,menu:menuPage,detail:()=>foodPage(S.item),cart:checkout,checkout,reserve:reservePage,orders:ordersPage,order:orderPage,sandbox:demoPage,login:loginPageHTML,member:memberPage,ai}[page]||home)();let narrow=['cart','checkout','sandbox','reserve','login','member','ai','orders','order'].includes(page);appRoot.innerHTML='<div class="shell"><header class="top"><button class="brand" onclick="go(\'home\')"><img class="brand-logo" src="/assets/logo.png" alt="HU PAN 湖畔"></button><div class="tools"><button class="tool lang" onclick="language()" aria-label="Change language">'+T('中文','EN')+'</button><button class="tool" onclick="go(\'orders\')" aria-label="'+T('Orders','订单')+'">'+icon('order')+'</button>'+basketLink(icon('bag')+(qtyTotal()?'<em>'+qtyTotal()+'</em>':''),'tool',T('Basket','购物车'))+'<button class="tool" onclick="'+(S.user?"go('member')":"loginPage('member')")+'" aria-label="'+(S.user?T('Member','会员'):T('Sign in','登录'))+'">'+icon('user')+'</button></div></header><main class="'+(page==='home'?'':'main '+(narrow?'narrow':''))+'">'+html+(page==='home'&&tgConfig.channel?'<section class="channel-join"><div><p>'+T('HU PAN · Official Channel','湖畔 · 官方订阅频道')+'</p><h2>'+T('Stay close to Hu Pan','与湖畔保持联系')+'</h2><span>'+T('Stories, seasonal menus and invitations.','文化故事、时令菜品及专属活动。')+'</span></div><a class="btn primary" href="https://t.me/'+E(tgConfig.channel.slice(1))+'" target="_blank" rel="noopener">'+T('Join our Telegram channel','订阅 Telegram 频道')+'</a></section>':'')+'<div class="status-note">'+(!catalogReady?'':liveMode()?T('HU PAN · Pay at the restaurant or on delivery','湖畔 · 到店或货到付款'):T('Trial only · No actual orders or payments','试运营演练 · 不实际出餐或收款'))+'</div>'+'</main></div>';drawNav(page);
- bindRequestDraft();
- if(page==='login'&&identityReady)mountLogin(document.getElementById('guestCode'),tgConfig,false,S.lang==='zh',signedIn);
+let mountedPage,mountedLanguage,videoObserver;
+function mountApp(){
+ const actions=new Map(Object.entries({
+  go,language,loginPage,logout,openMenu,book,channel,menuCategory,toggleMenuBasket,selectDish,add,reduceLine,refreshTable,
+  retryTelegramSignIn,joinLoyalty,saveProfile,loadMyActivity,locateGuest,demo,updateRequest,reviewForm,showOrder,
+  chooseQTime,askPrompt:i=>askQ(prompts()[i]),restartQ:()=>{Q=freshQ();render();scrollPageTop()},
+  addFromDetail:i=>add(i,1,document.getElementById('item-note')?.value||''),
+  refreshCatalog:()=>refreshCatalog({force:true}),
+ }));
+ function handleAction(event){
+  if(!isPlainClick(event))return;
+  const node=event.target;
+  const control=(node instanceof Element?node:node.parentElement)?.closest('[data-action],a[data-basket]');
+  if(!control||control.disabled)return;
+  if(control.hasAttribute('data-basket')){event.preventDefault();go('cart');return}
+  const [name,...args]=JSON.parse(control.dataset.action);
+  const run=actions.get(name);
+  if(run)run(...(name==='locateGuest'?[control]:args));
+ }
+ appRoot.addEventListener('click',handleAction);
+ document.getElementById('menu-basket').addEventListener('click',handleAction);
+ appRoot.addEventListener('input',({target})=>{
+  if(target.id==='menu-search'){S.query=target.value;renderMenuResults()}
+  if(target.dataset.lineNote!==undefined)lineNote(Number(target.dataset.lineNote),target.value);
+ });
+ appRoot.addEventListener('submit',event=>{
+  if(event.target.id!=='qing-form')return;
+  event.preventDefault();askQ(event.target.elements.query.value);
+ });
+ appRoot.addEventListener('error',({target})=>{
+  if(!(target instanceof HTMLImageElement)||!target.hasAttribute('data-menu-image'))return;
+  target.removeAttribute('data-menu-image');target.src='/assets/logo.png';target.classList.add('missing-image');
+ },true);
+ appRoot.innerHTML='<div class="shell"><header class="top"></header><p id="network-status" class="notice" role="status" hidden></p><main></main><div class="status-note"></div></div>';
+ window.addEventListener('offline',updateNetworkStatus);
+ window.addEventListener('online',()=>{updateNetworkStatus();refreshCatalog({force:true})});
+ window.addEventListener('pageshow',event=>{if(event.persisted){updateNetworkStatus();refreshCatalog()}});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshCatalog()});
+ window.visualViewport?.addEventListener('resize',updateKeyboardViewport);
+ if(typeof IntersectionObserver==='function')videoObserver=new IntersectionObserver(entries=>{
+  for(const {target,isIntersecting} of entries){
+   if(!isIntersecting)continue;
+   videoObserver.unobserve(target);target.poster=target.dataset.poster;target.src=target.dataset.video;
+  }
+ },{rootMargin:'240px'});
+}
+function updateKeyboardViewport(){
+ if(!document.body.classList.contains('telegram-apple'))return;
+ const viewport=window.visualViewport;
+ const editing=document.activeElement?.matches('input:not([type=checkbox]):not([type=radio]),textarea');
+ if(editing&&viewport.scale===1&&viewport.height<window.innerHeight-80)document.body.style.setProperty('--hp-visible-height',Math.floor(viewport.height)+'px');
+ else document.body.style.removeProperty('--hp-visible-height');
+}
+function updateNetworkStatus(){
+ const node=document.getElementById('network-status');
+ node.hidden=navigator.onLine!==false;
+ node.textContent=node.hidden?'':T('You are offline. Check your connection and try again.','网络已断开，请检查连接后重试。');
+}
+function setMarkup(node,html){
+ if(node.lastMarkup===html)return false;
+ node.lastMarkup=html;node.innerHTML=html;return true;
+}
+function render(){
+ const page=S.page,lang=S.lang;
+ document.documentElement.lang=lang==='zh'?'zh-CN':'en';
+ updateNetworkStatus();
+ const header=appRoot.querySelector('header'),main=appRoot.querySelector('main');
+ setMarkup(header,'<button type="button" class="brand" '+actionAttrs(['go','home'])+'><img class="brand-logo" src="/assets/logo.png" alt="HU PAN 湖畔"></button>'+
+  '<div class="tools"><button type="button" class="tool lang" '+actionAttrs('language')+' aria-label="Change language">'+T('中文','EN')+'</button>'+
+  '<button type="button" class="tool" '+actionAttrs(['go','orders'])+' aria-label="'+T('Orders','订单')+'">'+icon('order')+'</button>'+
+  basketLink(icon('bag')+(qtyTotal()?'<em>'+qtyTotal()+'</em>':''),'tool',T('Basket','购物车'))+
+  '<button type="button" class="tool" '+actionAttrs(S.user?['go','member']:['loginPage','member'])+' aria-label="'+(S.user?T('Member','会员'):T('Sign in','登录'))+'">'+icon('user')+'</button></div>');
+ const narrow=['cart','checkout','sandbox','reserve','login','member','ai','orders','order'].includes(page);
+ main.className=page==='home'?'':'main'+(narrow?' narrow':'');
+ if(page==='home'&&mountedPage===page&&mountedLanguage===lang){
+  setMarkup(main.querySelector('.service-links'),homeServiceLinks());
+  setMarkup(main.querySelector('#home-menu-status'),warning());
+  setMarkup(main.querySelector('#home-channel'),homeChannel());
+ }else{
+  const show=({home,story:journalPage,menu:menuPage,detail:()=>foodPage(S.item),cart:checkout,checkout,reserve:reservePage,orders:ordersPage,order:orderPage,sandbox:demoPage,login:loginPageHTML,member:memberPage,ai}[page]||home);
+  if(setMarkup(main,show())){
+   bindRequestDraft();
+   videoObserver?.disconnect();
+   for(const video of main.querySelectorAll('video[data-video]')){
+    if(videoObserver)videoObserver.observe(video);else{video.poster=video.dataset.poster;video.src=video.dataset.video}
+   }
+  }
+ }
+ mountedPage=page;mountedLanguage=lang;
+ if(document.getElementById('menu-intro'))renderMenuPage();
+ renderMenuBasket();
+ appRoot.querySelector('.status-note').textContent=!catalogReady?'':liveMode()?T('HU PAN · Pay at the restaurant or on delivery','湖畔 · 到店或货到付款'):T('Trial only · No actual orders or payments','试运营演练 · 不实际出餐或收款');
+ drawNav(page);
+ if(page==='login'&&identityReady){
+  const node=document.getElementById('guestCode'),key=JSON.stringify([tgConfig.configured,tgConfig.username,lang]);
+  if(node.loginKey!==key){node.loginKey=key;mountLogin(node,tgConfig,false,lang==='zh',signedIn)}
+ }
 }

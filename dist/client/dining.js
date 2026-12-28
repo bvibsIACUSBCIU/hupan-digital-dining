@@ -2,18 +2,20 @@
 let tableCode=new URLSearchParams(location.search).get('table');
 let manual=false,manualId=null,table=null,tableLoading=false,tableEnded=false;
 let catalogReady=false,catalogLoading=false,catalogError=false,catalogRequest=null,working=false,invoice=null;
+let catalogFetchedAt=0,catalogSlow=false;
 let orderDraft={},orderError='',focusedOrder=null;
 const basketOwner=()=>manual?'staff-'+manualId:String(S.user?.id??'');
-const basketScope=()=>[basketOwner(),S.fulfil,S.fulfil==='dinein'?tableCode:null,table?.diningId].join('|');
+const basketScope=()=>[basketOwner(),S.fulfil,table?.open?tableCode:null,table?.open?table.diningId:null].join('|');
 function restoreBasket(allowGuest=false,initial=false){
  try{
   const saved=JSON.parse(sessionStorage.getItem('hp-basket'));
   const sameOwner=saved?.owner===basketOwner(), guest=allowGuest&&saved?.owner===''&&!manual&&!tableCode;
-  if(initial&&!tableCode&&(sameOwner||guest)&&['pickup','delivery'].includes(saved.fulfil))S.fulfil=saved.fulfil;
+  if(initial&&!tableCode&&(sameOwner||guest)&&Object.keys(saved.items||{}).length&&['pickup','delivery'].includes(saved.fulfil))S.fulfil=saved.fulfil;
   const previousDinein=table?.diningId&&saved?.scope===[S.user?.id,table.id,table.diningId].join('|');
+  const unassignedDinein=(sameOwner||allowGuest&&saved?.owner===''&&!manual)&&S.fulfil==='dinein'&&saved?.scope===[saved.owner,'dinein','',''].join('|');
   if(guest&&saved.fulfil===S.fulfil&&qtyTotal()){persist();return}
-  S.cart=saved?.scope===basketScope()||previousDinein||(guest&&saved.fulfil===S.fulfil)?saved.items||{}:{};
-  if(!sameOwner&&guest)persist();
+  S.cart=saved?.scope===basketScope()||previousDinein||unassignedDinein||(guest&&saved.fulfil===S.fulfil)?saved.items||{}:{};
+  if(unassignedDinein||!sameOwner&&guest)persist();
  }catch{S.cart={}}
 }
 function clearOrderDraft(){orderDraft={};orderError='';invoice=null}
@@ -28,6 +30,7 @@ async function readTable(){
   manual=!!staff?.permissions.includes('manage_orders');
   manualId=staff?.staff?.id;
   if(!manual){location.replace('/staff-login');return}
+  if(S.fulfil==='dinein')S.fulfil='pickup';
  }
  if(!tableCode||tableLoading)return;
  const code=tableCode,previous=table?.diningId;
@@ -36,7 +39,10 @@ async function readTable(){
   const current=await commerce('table?code='+encodeURIComponent(code));
   if(code!==tableCode)return;
   if(previous&&current.diningId!==previous){endTable();return}
-  if(!tableEnded)table=current;
+ if(!tableEnded){
+   table=current;
+   if(!previous&&table.open&&qtyTotal())persist();
+  }
  }catch(e){if(code===tableCode&&(!previous||['table_not_found','invalid_table_code'].includes(e.message))){
   if(previous)endTable();else table=null;
  }}
@@ -59,15 +65,17 @@ function tableInfo(){
   T('Current dining visit','当前餐次');
  return '<div class="notice table-context" role="status"><strong>'+fulfilLabel('dinein')+
   (table?' · '+T('Table ','桌号 ')+E(table.id):'')+'</strong><span>'+state+'</span>'+
-  (tableCode&&!tableEnded&&!tableLoading&&!table?.open?btn(T('Refresh table','刷新桌台'),'refreshTable()','outline'):'')+'</div>';
+  (tableCode&&!tableEnded&&!tableLoading&&!table?.open?btn(T('Refresh table','刷新桌台'),"refreshTable",'outline'):'')+'</div>';
 }
 async function refreshTable(){
  const request=readTable();render();await request;render();
 }
-function orderingBlocked(){
+function selectionBlocked(){
  return !catalogReady||catalogLoading||launchCfg.paused||
-  (S.fulfil==='delivery'&&liveMode()&&!launchCfg.deliveryLive)||
-  (S.fulfil==='dinein'&&(!table?.open||tableEnded||tableLoading));
+  (S.fulfil==='delivery'&&liveMode()&&!launchCfg.deliveryLive);
+}
+function orderingBlocked(){
+ return selectionBlocked()||S.fulfil==='dinein'&&(!table?.open||tableEnded||tableLoading);
 }
 function deliveryClosed(){
  return catalogReady&&liveMode()&&!launchCfg.deliveryLive;
@@ -76,8 +84,14 @@ function serviceNotice(){
  return warning()+(S.fulfil==='delivery'&&deliveryClosed()?'<p class="notice" role="status">'+T('Delivery is not open. You can choose pickup instead.','外卖暂未开放，可选择到店自提。')+'</p>':'');
 }
 function catalogNotice(){
- if(catalogLoading||(!catalogReady&&!catalogError))return '<div class="panel blank loading-state" role="status"><span class="loading-dot"></span><p>'+T('Checking today’s menu…','正在确认今日菜单…')+'</p></div>';
- if(catalogError)return '<div class="panel error-state" role="alert"><p>'+T('Menu could not be loaded.','菜单暂时无法加载。')+'</p>'+btn(T('Try again','重新加载'),'refreshCatalog()','outline')+contactLinks()+'</div>';
+ const retry=()=>btn(T('Try again','重新加载'),'refreshCatalog','outline');
+ if(!catalogReady){
+  if(catalogError)return '<div class="panel error-state" role="alert"><p>'+T('Menu could not be loaded.','菜单暂时无法加载。')+'</p>'+retry()+contactLinks()+'</div>';
+  const loading=catalogSlow?T('Connection is slow. Still trying to load the menu…','网络较慢，正在重试加载菜单…'):T('Checking today’s menu…','正在确认今日菜单…');
+  return '<div class="panel blank loading-state" role="status"><span class="loading-dot"></span><p>'+loading+'</p></div>';
+ }
+ if(catalogSlow||catalogError)return '<div class="notice" role="status">'+
+  T('Showing the saved menu. Prices and availability are checked when you submit.','当前显示已缓存的菜单，提交时会核对价格和库存。')+(catalogError?retry():'')+'</div>';
  return '';
 }
 function applyCatalog(c){
@@ -87,28 +101,56 @@ function applyCatalog(c){
  menu.splice(0,menu.length,...c.items.map(d=>({...d,name:d.name||d.nameZh,price:d.priceFils/100,available:d.active&&!d.inquiry&&d.stock!==0})));
  catalogReady=true;catalogError=false;
 }
-function refreshCatalog(initial=false){
- if(!catalogRequest){
-  const deadline=(initial?0:performance.now())+26000;
-  catalogRequest=loadCatalog(deadline).finally(()=>{catalogRequest=null});
- }
+function refreshCatalog({initial=false,force=false}={}){
+ if(catalogRequest)return catalogRequest;
+ if(!force&&catalogReady&&!catalogError&&Date.now()-catalogFetchedAt<90000)return Promise.resolve();
+ const deadline=(initial?0:performance.now())+26000;
+ catalogRequest=loadCatalog(deadline).finally(()=>{catalogRequest=null});
  return catalogRequest;
+}
+function catalogSnapshot(){
+ let newest=null;
+ for(const storage of ['localStorage','sessionStorage'])try{
+  const entry=JSON.parse(window[storage].getItem('hp-catalog'));
+  const age=Date.now()-entry?.at;
+  if(Array.isArray(entry?.data?.items)&&age>=0&&age<86400000&&(!newest||entry.at>newest.at))newest=entry;
+ }catch{}
+ return newest;
+}
+function saveCatalog(c){
+ const snapshot=JSON.stringify({at:Date.now(),data:c});
+ for(const storage of ['localStorage','sessionStorage'])try{window[storage].setItem('hp-catalog',snapshot);break}catch{}
+}
+const menuImage=d=>d.image?'/api/commerce/product-image?key='+encodeURIComponent(d.image):d.photo;
+let menuImagesWarmed=false;
+function warmMenuImages(){
+ if(menuImagesWarmed||navigator.onLine===false||navigator.connection?.saveData||navigator.connection?.effectiveType?.includes('2g'))return;
+ menuImagesWarmed=true;
+ const warm=()=>{
+  if(S.page==='menu'||S.page==='detail')return;
+  for(const src of menu.filter(d=>d.active&&d[S.fulfil]).map(menuImage).filter(p=>p?.startsWith('/assets/menu/')).slice(0,3)){
+   const photo=new Image();photo.fetchPriority='low';photo.src=src;
+  }
+ };
+ if(typeof requestIdleCallback==='function')requestIdleCallback(warm);else setTimeout(warm,1600);
 }
 async function loadCatalog(deadline){
  const update=()=>{if(['menu','cart','checkout','home','reserve','detail'].includes(S.page))render()};
- // Stale-while-revalidate: show the last good menu instantly, refresh behind it.
- // Prices/stock are re-checked server-side at submit (expected_total_fils).
- if(!catalogReady)try{const cached=JSON.parse(localStorage.getItem('hp-catalog')||'null');if(cached&&Date.now()-cached.at<86400000)applyCatalog(cached.data)}catch{}
- catalogLoading=!catalogReady;if(!catalogReady)catalogError=false;
+ // Only the public catalog is saved for offline browsing. The server revalidates orders.
+ if(!catalogReady)try{const saved=catalogSnapshot();if(saved)applyCatalog(saved.data)}catch{}
+ catalogLoading=!catalogReady;catalogError=false;catalogSlow=false;
+ let updated=false;
+ const slowTimer=setTimeout(()=>{catalogSlow=true;update()},3500);
  try{
   update();
+  if(navigator.onLine===false)return;
   for(let attempt=0;attempt<3;attempt++){
    const remaining=deadline-performance.now();
    if(remaining<=0)break;
    try{
     const c=await commerce('catalog',undefined,Math.min(8000,remaining));
     applyCatalog(c);
-    try{localStorage.setItem('hp-catalog',JSON.stringify({at:Date.now(),data:c}))}catch{}
+    updated=true;catalogFetchedAt=Date.now();saveCatalog(c);warmMenuImages();
     return;
    }catch{
     const delay=Math.min(600*(attempt+1),deadline-performance.now());
@@ -116,29 +158,33 @@ async function loadCatalog(deadline){
    }
   }
  }finally{
-  catalogLoading=false;catalogError=!catalogReady;update();
+  clearTimeout(slowTimer);catalogLoading=false;catalogSlow=false;catalogError=!updated;update();
  }
 }
 function channel(fulfil){
- if(working||(!identityReady&&!manual))return;
- if(fulfil!==S.fulfil){
-  if(tableCode||qtyTotal()){
-   const message=tableCode?T('Leave this dining visit and start a new order? The current basket will be cleared.','退出当前餐次并新开一单？本次已选菜品将清空。'):
-    T('Start a new order in this service? The current basket will be cleared.','切换点餐方式并新开一单？本次已选菜品将清空。');
-   if(!confirm(message))return;
-  }
-  if(tableCode){
-   const url=new URL(location.href);url.searchParams.delete('table');
-   history.replaceState(history.state,'',url);
-  }
-  tableCode=null;table=null;tableEnded=false;
-  S.fulfil=fulfil;S.cart={};clearOrderDraft();persist();
+ if(working)return toast(T('Wait for the current request to finish.','请等待当前申请处理完成。'));
+ if(fulfil===S.fulfil)return openMenu();
+ if(!identityReady&&!manual){
+  openMenu();return toast(T('Checking sign-in. Select the service again in a moment.','正在确认登录状态，请稍后选择点餐方式。'));
  }
+ if(tableCode||qtyTotal()){
+  const message=tableCode?T('Leave this dining visit and start a new order? The current basket will be cleared.','退出当前餐次并新开一单？本次已选菜品将清空。'):
+   T('Start a new order in this service? The current basket will be cleared.','切换点餐方式并新开一单？本次已选菜品将清空。');
+  return confirmAction(message,()=>switchService(fulfil));
+ }
+ switchService(fulfil);
+}
+function switchService(fulfil){
+ if(tableCode)try{
+  const url=new URL(location.href);url.searchParams.delete('table');history.replaceState(history.state,'',url);
+ }catch{}
+ tableCode=null;table=null;tableEnded=false;
+ S.fulfil=fulfil;S.cart={};clearOrderDraft();persist();
  openMenu();
 }
 function serviceButton(fulfil){
  const name=fulfilLabel(fulfil)+(fulfil==='delivery'&&deliveryClosed()?T(' · Closed',' · 暂未开放'):'');
- return btn(name,"channel('"+fulfil+"')",S.fulfil===fulfil?'primary':'outline');
+ return btn(name,['channel',fulfil],S.fulfil===fulfil?'primary':'outline');
 }
 function channels(){
  const choices=(manual?['pickup','delivery']:['dinein','pickup','delivery']).map(serviceButton).join('');
@@ -146,8 +192,8 @@ function channels(){
   '<div class="modes">'+choices+'</div>'+tableInfo();
 }
 function picture(d){
- const src=d.image?'/api/commerce/product-image?key='+encodeURIComponent(d.image):d.photo;
- return src?`<img loading="lazy" src="${E(src)}" alt="${E(tm(d,'name'))}" onerror="this.onerror=null;this.src='/assets/logo.png';this.classList.add('missing-image')">`:'';
+ const src=menuImage(d);
+ return src?`<img loading="lazy" decoding="async" src="${E(src)}" alt="${E(tm(d,'name'))}" data-menu-image>`:'';
 }
 function tags(d){
  const w=d.waitMinutes;
@@ -159,37 +205,74 @@ function foodPage(i){
  return back('menu')+serviceNotice()+tableInfo()+`<div class="food-view"><div>${picture(d)}</div><section>
  <small>${E(tags(d))}</small><h1>${E(tm(d,'name'))}</h1><h2>${amount(d.priceFils)}</h2>
  <p>${E(tm(d,'desc'))}</p><p>${E(d.allergens||T('Please tell staff about any allergies or spice preferences.','如有过敏或辣度要求，请告知服务员。'))}</p>
- ${!d.available||!d[S.fulfil]||orderingBlocked()?contactLinks():`<textarea id="item-note" maxlength="300" placeholder="${T('Special requests','做法要求')}"></textarea>${btn(T('Add to basket','加入购物车'),"add("+i+",1,document.getElementById('item-note').value)")}${basketLink(T('View basket','查看购物车'),'btn outline')}`}</section></div>`;
+ ${!d.available||!d[S.fulfil]||selectionBlocked()?contactLinks():`<textarea id="item-note" maxlength="300" placeholder="${T('Special requests','做法要求')}"></textarea>${btn(T('Add to basket','加入购物车'),['addFromDetail',i])}${basketLink(T('View basket','查看购物车'),'btn outline')}`}</section></div>`;
 }
 function menuResults(){
  const rows=menu.map((d,i)=>({d,i})).filter(({d})=>(d[S.fulfil]||d.inquiry)&&d.active&&
  (S.filter==='all'||d.group===S.filter)&&(d.name+d.nameZh).toLowerCase().includes(S.query.trim().toLowerCase()));
  return rows.map(({d,i})=>`<article class="plate-card">
- <button class="plate-photo" onclick="selectDish(${i})" aria-label="${E(tm(d,'name'))}">${picture(d)}</button>
- <div><small>${E(tags(d))}</small><button class="plate-name" onclick="selectDish(${i})">${E(tm(d,'name'))}</button>
- <div class="plate-bottom"><b>${amount(d.priceFils)}</b>${d.inquiry?btn(T('Ask','询价'),'selectDish('+i+')','outline'):!d.available?T('Sold out','售罄'):orderingBlocked()||!identityReady?'':`<button class="plus-dish" aria-label="${T('Add ','加入')}${E(tm(d,'name'))}" onclick="add(${i})">${S.cart[d.id]?.qty||''} +</button>`}</div></div></article>`).join('')||'<p>'+T('No matching dishes','没有匹配的菜品')+'</p>';
+ <button type="button" class="plate-photo" ${actionAttrs(['selectDish',i])} aria-label="${E(tm(d,'name'))}">${picture(d)}</button>
+ <div><small>${E(tags(d))}</small><button type="button" class="plate-name" ${actionAttrs(['selectDish',i])}>${E(tm(d,'name'))}</button>
+ <div class="plate-bottom"><b>${amount(d.priceFils)}</b>${d.inquiry?btn(T('Ask','询价'),['selectDish',i],'outline'):!d.available?T('Sold out','售罄'):selectionBlocked()?'':`<div class="plate-add"><span data-plate-qty="${E(d.id)}" hidden></span><button type="button" class="plus-dish" aria-label="${T('Add ','加入')}${E(tm(d,'name'))}" ${actionAttrs(['add',i])}>${icon('plus')}</button></div>`}</div></div></article>`).join('')||'<p>'+T('No matching dishes','没有匹配的菜品')+'</p>';
+}
+function menuCategory(id){
+ S.filter=id;
+ for(const button of document.querySelectorAll('#menu-categories button'))button.setAttribute('aria-pressed',String(button.dataset.category===id));
+ renderMenuResults();
+}
+function categoryButton(id,label){
+ return `<button type="button" class="menu-category" data-category="${E(id)}" aria-pressed="${String(S.filter===id)}" ${actionAttrs(['menuCategory',id])}>${E(label)}</button>`;
 }
 function menuPage(){
- const canBrowse=catalogReady&&!catalogLoading;
- return (manual?'<a href="/operations">← 员工代录 · 返回核单</a>':'')+head(T('Menu','湖畔菜单'),T('Please tell staff about allergies and spice preferences.','过敏原及辣度要求请告知服务员。'))+channels()+serviceNotice()+catalogNotice()+
- (!S.user&&!manual&&table?.open&&identityReady?signIn('menu'):'')+
- (!canBrowse?'':`
- <div class="lookup"><input type="search" value="${E(S.query)}" placeholder="${T('Search dishes','搜索菜品')}" oninput="S.query=this.value;document.getElementById('plates').innerHTML=menuResults()">
- <select aria-label="${T('Category','分类')}" onchange="S.filter=this.value;render()"><option value="all">${T('All categories','全部分类')}</option>
- ${(launchCfg.categories||[]).map(c=>`<option value="${E(c.id)}" ${S.filter===c.id?'selected':''}>${E(T(c.nameEn||c.name,c.nameZh))}</option>`).join('')}</select></div>
- <div id="plates" aria-live="polite">${menuResults()}</div>`)+
- (qtyTotal()?basketLink(T('Review & submit','查看并提交')+' · '+qtyTotal()+'<b>'+amount(cartTotal())+' →</b>','basket-bar'):'');
+ const search=T('Search dishes','搜索菜品');
+ return `<div id="menu-intro"></div><div id="menu-browser" hidden>
+ <div class="lookup"><input type="search" id="menu-search" aria-label="${search}" placeholder="${search}" autocomplete="off">
+ <div id="menu-categories" role="group" aria-label="${T('Category','分类')}"></div></div>
+ <div id="plates" aria-live="polite"></div></div>`;
 }
-function cartRows(){
+function renderMenuPage(){
+ setMarkup(document.getElementById('menu-intro'),(manual?'<a href="/operations">← 员工代录 · 返回核单</a>':'')+
+  head(T('Menu','湖畔菜单'),T('Please tell staff about allergies and spice preferences.','过敏原及辣度要求请告知服务员。'))+channels()+serviceNotice()+catalogNotice()+
+  (!S.user&&!manual&&table?.open&&identityReady?signIn('menu'):''));
+ document.getElementById('menu-browser').hidden=!catalogReady;
+ if(!catalogReady)return;
+ const search=document.getElementById('menu-search');
+ if(search.value!==S.query)search.value=S.query;
+ setMarkup(document.getElementById('menu-categories'),categoryButton('all',T('All','全部'))+
+  (launchCfg.categories||[]).map(c=>categoryButton(c.id,T(c.nameEn||c.name,c.nameZh)||c.id)).join(''));
+ renderMenuResults();
+}
+function renderMenuResults(){
+ const plates=document.getElementById('plates');
+ setMarkup(plates,menuResults());
+ for(const label of plates.querySelectorAll('[data-plate-qty]')){
+  const qty=S.cart[label.dataset.plateQty]?.qty||0;
+  label.hidden=!qty;label.textContent=qty||'';
+ }
+}
+function cartRows(compact=false){
  return cartLines().map((line,n)=>{
   const i=menu.findIndex(d=>d.id===line.id),dish=menu[i];
   const unavailable=!dish?.available||!dish[S.fulfil]||(dish.stock!=null&&line.qty>dish.stock);
   return `<div class="basket-row"><div><strong>${E(dish?tm(dish,'name'):T('Unavailable dish','已下架菜品'))} × ${line.qty}</strong>
   ${unavailable?'<small>'+T('Quantity or dish unavailable','菜品或所选数量不可用')+'</small>':''}
-  <input maxlength="300" aria-label="${T('Dish notes','做法备注')}" value="${E(line.note)}" placeholder="${T('Dish notes','做法备注')}" oninput="lineNote(${n},this.value)" ${working?'disabled':''}></div>
+  ${compact?'':`<input maxlength="300" aria-label="${T('Dish notes','做法备注')}" value="${E(line.note)}" placeholder="${T('Dish notes','做法备注')}" data-line-note="${n}" ${working?'disabled':''}>`}</div>
   <b>${dish?amount(dish.priceFils*line.qty):'—'}</b>
-  <div class="counter"><button type="button" aria-label="${T('Remove one','减少一份')}" onclick="reduceLine(${n})">−</button><button type="button" aria-label="${T('Add one','增加一份')}" onclick="add(${i})" ${unavailable||orderingBlocked()?'disabled':''}>+</button></div></div>`;
- }).join('')+'<h3>'+T('Food subtotal','菜品小计')+' · '+amount(cartTotal())+'</h3>';
+  <div class="counter"><button type="button" aria-label="${T('Remove one','减少一份')}" ${actionAttrs(['reduceLine',n])}>${icon('minus')}</button><button type="button" aria-label="${T('Add one','增加一份')}" ${actionAttrs(['add',i])} ${unavailable||selectionBlocked()?'disabled':''}>${icon('plus')}</button></div></div>`;
+ }).join('')+(compact?'':'<h3>'+T('Food subtotal','菜品小计')+' · '+amount(cartTotal())+'</h3>');
+}
+let basketExpanded=false;
+function toggleMenuBasket(){basketExpanded=!basketExpanded;renderMenuBasket()}
+function renderMenuBasket(){
+ const dock=document.getElementById('menu-basket'),count=qtyTotal();
+ dock.hidden=S.page!=='menu'||!count||!catalogReady;
+ document.body.classList.toggle('menu-has-basket',!dock.hidden);
+ if(dock.hidden){basketExpanded=false;return}
+ const list=dock.querySelector('#menu-basket-items'),bar=dock.querySelector('.menu-basket-bar');
+ list.hidden=!basketExpanded;
+ if(basketExpanded)setMarkup(list,cartRows(true));
+ const items=T(count+(count===1?' item':' items'),count+' 份');
+ setMarkup(bar,`<button type="button" class="menu-basket-toggle" aria-expanded="${basketExpanded}" aria-controls="menu-basket-items" ${actionAttrs('toggleMenuBasket')}>${icon('bag')}<span><span>${items}</span><strong>${amount(cartTotal())}</strong></span>${icon('chevron')}</button>${basketLink(T('Checkout','结算'),'btn primary menu-checkout')}`);
 }
 function lineNote(n,v){const k=cartLines()[n]?.id;if(k)S.cart[k].note=v}
 function reduceLine(n){
@@ -198,7 +281,7 @@ function reduceLine(n){
  persist();render();
 }
 function validCart(){return catalogReady&&qtyTotal()>0&&cartLines().every(l=>menu.some(d=>d.id===l.id&&d.available&&d[S.fulfil]&&(d.stock==null||l.qty<=d.stock)))}
-const signIn=p=>btn(T('Sign in with Telegram','使用 Telegram 登录'),"loginPage('"+p+"')",'primary',true)+contactLinks();
+const signIn=p=>btn(T('Sign in with Telegram','使用 Telegram 登录'),['loginPage',p],'primary',true)+contactLinks();
 const field=(key,label,type='text',extra='',value='')=>`<label>${label}<input required name="${key}" type="${type}" value="${E(value)}" maxlength="90" ${extra}></label>`;
 const contactFields=draft=>field('name',T('Name','称呼'),'text','autocomplete="name"',draft.name??(manual?'':String(S.user?.name||'').slice(0,90)))+
  field('phone',T('Contact phone · unverified','联系电话 · 未验证，仅供联系'),'tel','autocomplete="tel" inputmode="tel"',draft.phone);
@@ -212,7 +295,7 @@ function submitButton(label,draft){
 function checkout(){
  const delivery=S.fulfil==='delivery',dine=S.fulfil==='dinein',d=orderDraft;
  const intro=head(T('Review & submit','核对并提交'),fulfilLabel(S.fulfil))+tableInfo()+serviceNotice()+catalogNotice()+
- btn(T('Continue choosing dishes','继续选菜'),"go('menu')",'outline')+
+ btn(T('Continue choosing dishes','继续选菜'),['go','menu'],'outline')+
  (qtyTotal()&&catalogReady?'<section class="panel">'+cartRows()+'</section>':catalogReady&&!qtyTotal()?'<p>'+T('Your basket is empty.','购物车为空。')+'</p>':'')+
  '<p class="notice order-error" role="alert" tabindex="-1" '+(orderError?'':'hidden')+'>'+E(orderError)+'</p>';
  if(!qtyTotal())return intro;
@@ -226,14 +309,14 @@ function checkout(){
   <p>${T('Delivery up to 20 km. Minimum food subtotal ','配送上限 20 公里。起送金额 ')}${amount(launchCfg.minDeliveryFils||0)}.</p>
   ${launchCfg.deliveryArea?'<p>'+E(launchCfg.deliveryArea)+'</p>':''}</div>`:'';
  if(login||delivery&&cartTotal()<launchCfg.minDeliveryFils)return intro+fee+login;
- return intro+fee+`<form class="order-form" id="checkout-form" onsubmit="sendRequest(event,false)">
+ return intro+fee+`<form class="order-form" id="checkout-form">
  ${manual?`<label>代录来源<select name="source"><option value="phone">电话</option><option value="whatsapp" ${d.source==='whatsapp'?'selected':''}>WhatsApp</option></select></label>`:''}
  ${dine?'':contactFields(d)+whenField(0,d.date)+field('time',T('Requested time · Dubai (staff confirms)','期望时间 · 迪拜（由员工确认）'),'time','',d.time)}
  ${delivery?`<fieldset class="delivery-fields"><legend>${T('Delivery address','配送地址')}</legend>
  ${field('area',T('Community','区域或小区'),'text','',d.area)}${field('building',T('Building','楼栋'),'text','',d.building)}
  ${field('floor',T('Floor','楼层'),'text','',d.floor)}${field('unit',T('Unit','房号'),'text','',d.unit)}</fieldset>
  <label>${T('Payment preference','付款偏好')}<select name="pay"><option value="cash">${T('Cash on delivery','货到付现金')}</option><option value="card" ${d.pay==='card'?'selected':''}>${T('Card on delivery','货到刷卡')}</option></select></label>`:''}
- ${delivery&&!manual&&launchCfg.locationEnabled?btn(d.coords?T('Location attached for calculation only','已附定位，仅用于算距'):T('Optional · use current location for distance only','可选 · 仅用当前位置估算距离'),'locateGuest(this)','outline'):''}
+ ${delivery&&!manual&&launchCfg.locationEnabled?btn(d.coords?T('Location attached for calculation only','已附定位，仅用于算距'):T('Optional · use current location for distance only','可选 · 仅用当前位置估算距离'),'locateGuest','outline'):''}
  ${notesField(d)}${submitButton(T('Submit for staff review','提交给服务员核单'),d)}</form>`;
 }
 function bindRequestDraft(){
@@ -241,6 +324,7 @@ function bindRequestDraft(){
  const form=order||booking;
  if(!form)return;
  const draft=order?orderDraft:S.bookingDraft;
+ form.addEventListener('submit',event=>sendRequest(event,!!booking));
  form.addEventListener('input',event=>{
   const field=event.target;
   if(!field.name)return;
@@ -255,8 +339,8 @@ function bindRequestDraft(){
 function demoPage(){
  return back('home')+head(T('USDT simulation','USDT 模拟'),T('No order or actual payment','不生成订单，不发生真实付款'))+
   (!S.user?signIn('sandbox'):S.fulfil==='delivery'&&validCart()?
-   btn(T('Create a demo invoice','生成模拟账单'),'demo()')+'<div id="demo"></div>':
-   btn(T('Choose delivery items','选择配送菜品'),"channel('delivery')",'outline'));
+   btn(T('Create a demo invoice','生成模拟账单'),"demo")+'<div id="demo"></div>':
+   btn(T('Choose delivery items','选择配送菜品'),['channel','delivery'],'outline'));
 }
 function locateGuest(button){
  if(!navigator.geolocation)return toast(T('Staff will check distance','由员工核实距离'));
@@ -276,7 +360,7 @@ async function demo(confirm=false){
   const node=document.getElementById('demo');
   if(node)node.innerHTML=`<section class="panel"><h2>USDT · ${T('Simulation','模拟')}</h2><p>${amount(invoice.amount_aed_fils)} · ${(invoice.amount_usdt_cents/100).toFixed(2)} USDT</p>
   <p>${T('Fixed demo rate 3.6725 · 15 minutes · No money transferred','固定演示汇率 3.6725 · 有效 15 分钟 · 无资金转移')}</p>
-  ${confirm?T('Simulated receipt · No order','已模拟到账 · 未生成订单'):btn(T('Simulate receipt','模拟到账'),'demo(true)')}</section>`;
+  ${confirm?T('Simulated receipt · No order','已模拟到账 · 未生成订单'):btn(T('Simulate receipt','模拟到账'),['demo',true])}</section>`;
  }catch{toast(T('Check basket or start a new demo.','请检查购物车或重新开始演示。'))}finally{working=false}
 }
 function book(occasion='casual',suggestion=null){
@@ -287,7 +371,7 @@ function book(occasion='casual',suggestion=null){
 function reservePage(){
  const d=S.bookingDraft;
  return head(T('Reservations','预订餐桌'),T('Request 1–7 days ahead. Staff confirmation required.','可提前 1–7 天申请，须经员工确认。'))+warning()+catalogNotice()+
- (!catalogReady?'':launchCfg.paused?contactLinks():!identityReady?'':!S.user?signIn('reserve'):`<form class="order-form" id="booking" onsubmit="sendRequest(event,true)">
+ (!catalogReady?'':launchCfg.paused?contactLinks():!identityReady?telegramSignInNotice():!S.user?telegramSignInNotice()+signIn('reserve'):`<form class="order-form" id="booking">
  ${whenField(1,d.date)}${field('guests',T('Guests','人数'),'number','min="1" max="30"',d.guests??S.guests)}
  <label>${T('Dubai time','迪拜时间')}<select name="time" required><option value="">…</option></select></label>
  ${contactFields(d)}${notesField(d)}${qtyTotal()?'<label><input style="width:auto" type="checkbox" name="preorder" '+(d.preorder?'checked':'')+'>'+T('Share basket as preferences only','将购物车作为偏好，不预留库存')+'</label>':''}
@@ -389,9 +473,14 @@ async function sendRequest(event,booking){
  }
 }
 let updatingRequest=false,activityError='';
-async function updateRequest(type,i,accept=false,decline=false){
+function updateRequest(type,i,accept=false,decline=false){
  const o=(type==='order'?S.orders:S.reservations)[i];
- if(!o||updatingRequest||(!accept&&!confirm(T('Cancel this request?','确认撤销申请？'))))return;
+ if(!o||updatingRequest)return;
+ const change=()=>applyRequestChange(o,type,accept,decline);
+ if(accept)change();else confirmAction(T('Cancel this request?','确认撤销申请？'),change);
+}
+async function applyRequestChange(o,type,accept,decline){
+ if(updatingRequest)return;
  const button=document.activeElement;
  if(button instanceof HTMLButtonElement)button.disabled=true;
  updatingRequest=true;activityError='';
@@ -419,11 +508,11 @@ function requestCard(o,i,type,detail){
  ${o.fulfil?(o.feePending?'':'<b>'+T('Total','总额')+' · '+amount(o.total_fils)+'</b>'):'<b>'+Number(o.guests)+T(' guests',' 位')+'</b>'}
  ${o.mode==='live'&&o.fulfil?({collected:T(' · Receipt recorded',' · 已登记收款'),refunded:T(' · Refunded',' · 已退款')})[o.payment_status]||'':''}
  ${o.staff_note?'<p>'+E(o.staff_note)+'</p>':''}
- ${o.status==='submitted'?btn(T('Cancel request','撤销申请'),"updateRequest('"+type+"',"+i+")",'outline'):''}
- ${acceptsFee?btn(T('Accept ','同意 ')+amount(o.total_fils)+T(' & start preparation',' 并开始备餐'),"updateRequest('order',"+i+",true)")+
-  btn(T('Decline & cancel','不同意并撤单'),"updateRequest('order',"+i+",false,true)",'outline'):''}
- ${o.fulfil&&o.mode==='live'&&o.status==='completed'&&o.payment_status==='collected'&&!reviewedOrders.has(o.id)?btn(T('Leave feedback','评价'),"reviewForm(S.orders["+i+"].id)",'outline'):''}
- ${o.fulfil&&!detail?btn(T('View order','查看订单'),"showOrder(S.orders["+i+"].id)",'outline'):''}</article>`;
+ ${o.status==='submitted'?btn(T('Cancel request','撤销申请'),['updateRequest',type,i],'outline'):''}
+ ${acceptsFee?btn(T('Accept ','同意 ')+amount(o.total_fils)+T(' & start preparation',' 并开始备餐'),['updateRequest','order',i,true])+
+  btn(T('Decline & cancel','不同意并撤单'),['updateRequest','order',i,false,true],'outline'):''}
+ ${o.fulfil&&o.mode==='live'&&o.status==='completed'&&o.payment_status==='collected'&&!reviewedOrders.has(o.id)?btn(T('Leave feedback','评价'),['reviewForm',o.id],'outline'):''}
+ ${o.fulfil&&!detail?btn(T('View order','查看订单'),['showOrder',o.id],'outline'):''}</article>`;
 }
 function orderPage(){
  if(!S.user)return signIn('orders');
@@ -431,11 +520,11 @@ function orderPage(){
  return back('orders')+head(T('Order status','订单状态'))+
   (activityError?'<p role="alert">'+activityError+'</p>':'')+
   (o?requestCard(o,i,'order',true):'<p>'+T('Order not available in this visit.','本餐次暂无该订单。')+'</p>')+
-  btn(T('Refresh status','刷新状态'),'loadMyActivity()','outline')+btn(T('Choose more dishes','继续选菜'),"openMenu()");
+  btn(T('Refresh status','刷新状态'),"loadMyActivity",'outline')+btn(T('Choose more dishes','继续选菜'),"openMenu");
 }
 function ordersPage(){
  if(!S.user)return signIn('orders');
- return head(T('My orders & bookings','我的订单与预约'))+btn(T('Refresh','刷新'),'loadMyActivity()','outline')+btn(T('Order more','加菜'),"openMenu()")+
+ return head(T('My orders & bookings','我的订单与预约'))+btn(T('Refresh','刷新'),"loadMyActivity",'outline')+btn(T('Order more','加菜'),"openMenu")+
   (activityError?'<p role="alert">'+activityError+'</p>':'')+
   S.orders.map((o,i)=>requestCard(o,i,'order',false)).join('')+
   S.reservations.map((o,i)=>requestCard(o,i,'reservation',false)).join('')+
@@ -456,5 +545,6 @@ setInterval(resumeDining,20000);
 setTelegramLayout(telegramLaunch().platform);
 if(tableCode)S.fulfil='dinein';
 try{history.replaceState(pageState(),'')}catch{}
-refreshCatalog(true);
+mountApp();
+refreshCatalog({initial:true});
 initTelegram();

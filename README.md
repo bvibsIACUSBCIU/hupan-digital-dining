@@ -4,6 +4,7 @@ AI-powered digital dining and restaurant operations platform · Phase 1 in produ
 Chinese/English Telegram Mini App, customer menu and reservations, owner/employee operations dashboard, Qingci AI concierge and published knowledge center, marketing, membership and loyalty, trial USDT invoice flow. The production domain is live. Submit simulated orders only to an isolated local or staging database. **USDT is an isolated cart demo. It never creates an order or records a payment.** In-person checkout records staff-confirmed receipts, not card or blockchain collection.
 
 Sign-in is Telegram-only. Guests sign in automatically inside the Mini App and with a private bot code (/login) in a browser. Staff request a separate /stafflogin code from their authorized Telegram account. Signed-out visitors can browse, but cannot order, reserve or use Qingci.
+Guest orders start in dine-in mode. Guests can choose dishes before scanning a table QR code. Submitting a dine-in order requires a valid open table and a signed-in guest.
 
 ## 首批营业流程
 

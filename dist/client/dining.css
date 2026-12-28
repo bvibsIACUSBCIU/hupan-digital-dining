@@ -3,23 +3,51 @@ body{background:#e5e7df;color:#223a31}.brand-logo{width:112px;height:46px;object
 @media(max-width:650px){.brand-logo{width:86px;height:38px}.waterfront{min-height:435px}.waterfront .btn,.modes .btn,.service-links .btn{padding-inline:10px;font-size:14px}.service-links,.modes{gap:4px}.creek,.food-view{grid-template-columns:1fr;gap:18px}.creek{padding:28px 20px}#plates{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.plate-card>div{padding:10px}.plate-name{font-size:17px}.plus-dish{min-width:34px}.plate-bottom{gap:3px;font-size:12px}.plate-bottom .btn{padding:4px}.counter{gap:4px}.waterfront h1{font-size:44px}}
 .nav a.active{color:var(--green)}.waterfront h1,.waterfront p,.waterfront small{text-shadow:0 2px 8px #0007}.waterfront:before{background:linear-gradient(40deg,#10271fe8,#162c2340)}
 
-#main-nav{left:0;right:0;transform:none;margin-inline:auto;z-index:80;padding-bottom:max(8px,env(safe-area-inset-bottom),var(--tg-content-safe-area-inset-bottom,0px))}
+#app-controls{position:fixed;inset:auto 0 0;z-index:80;max-width:1240px;margin-inline:auto}
+#main-nav{position:static;transform:none;margin-inline:auto;padding-bottom:max(8px,env(safe-area-inset-bottom,0px),var(--tg-content-safe-area-inset-bottom,0px),var(--tg-safe-area-inset-bottom,0px))}
+#main-nav:empty{display:none}
 #main-nav a{touch-action:manipulation;-webkit-tap-highlight-color:#37564524;text-decoration:none;cursor:pointer;align-content:center}
 #main-nav svg{pointer-events:none}
 
 /* Keep controls in the stable viewport when Telegram resizes its Apple WebView. */
 body.telegram-apple{
  display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden;
- height:100vh;height:min(100dvh,var(--tg-viewport-stable-height,100dvh));
- padding-top:max(env(safe-area-inset-top,0px),var(--tg-content-safe-area-inset-top,0px));
+ height:100vh;height:min(100dvh,var(--tg-viewport-stable-height,100dvh),var(--hp-visible-height,100dvh));
+ padding-top:max(env(safe-area-inset-top,0px),var(--tg-content-safe-area-inset-top,0px),var(--tg-safe-area-inset-top,0px));
+ padding-left:max(env(safe-area-inset-left,0px),var(--tg-content-safe-area-inset-left,0px),var(--tg-safe-area-inset-left,0px));
+ padding-right:max(env(safe-area-inset-right,0px),var(--tg-content-safe-area-inset-right,0px),var(--tg-safe-area-inset-right,0px));
 }
 .telegram-apple #app{min-height:0;overflow:auto;overscroll-behavior-y:contain}
 .telegram-apple .shell{min-height:100%;padding-bottom:16px}
-.telegram-apple #main-nav{position:static}
-.telegram-apple #main-nav:empty{display:none}
+.telegram-apple #app-controls{position:static;width:100%}
 .telegram-apple #live{position:absolute;pointer-events:none}
-.telegram-apple .basket-bar{bottom:12px}
-.telegram-apple #app :is(a,button,summary){touch-action:manipulation}
+.telegram-apple :is(a,button,summary){touch-action:manipulation}
+.menu-has-basket:not(.telegram-apple) .shell{padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))}
+.lookup{display:grid;gap:12px}
+#menu-search{width:100%;font-size:16px}
+#menu-categories{display:flex;flex-wrap:wrap;gap:6px}
+.menu-category{min-height:44px;padding:6px 11px;border:1px solid var(--line);border-radius:6px;background:var(--paper);text-align:left}
+.menu-category[aria-pressed="true"]{background:var(--green);border-color:var(--green);color:white}
+.plate-add{display:flex;align-items:center;gap:4px;flex:none}
+.plate-add .plus-dish{display:grid;place-items:center;min-width:44px;min-height:44px;padding:0}
+#menu-basket{background:var(--paper);border:1px solid var(--line);border-radius:8px 8px 0 0;color:var(--ink)}
+#menu-basket-items{max-height:36vh;max-height:min(36dvh,20rem);overflow:auto;overscroll-behavior:contain;padding:0 14px}
+#menu-basket-items .basket-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;padding-block:8px}
+#menu-basket-items .basket-row strong{overflow-wrap:anywhere}
+.menu-basket-bar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding:7px 12px}
+.menu-basket-toggle{display:flex;align-items:center;gap:10px;min-height:44px;padding:2px 4px;text-align:left;width:100%}
+.menu-basket-toggle span span{display:block;font-size:12px}
+.menu-basket-toggle .icon:last-child{margin-left:auto}
+.menu-basket-toggle[aria-expanded="true"] .icon:last-child{transform:rotate(180deg)}
+.menu-basket-bar .menu-checkout{min-height:44px;margin:0}
+.counter button{display:grid;place-items:center;padding:0}
+.home-journal{padding:24px 16px}
+.home-journal h2{margin-bottom:16px}
+.home-journal article h3{margin:10px 0 4px}
+#network-status{margin:10px 16px}
+.action-confirm[open]{position:fixed;inset:0;margin:auto;max-height:90vh;overflow:auto;z-index:120}
+.action-confirm.fallback-dialog{box-shadow:0 0 0 100vmax #14231f99}
+.action-confirm .row{justify-content:flex-end;flex-wrap:wrap}
 
 .table-context{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;position:sticky;top:0;z-index:4}
 .new-order{margin-block:10px 15px}.new-order summary,.checkout-terms summary{cursor:pointer;min-height:44px;padding-block:10px}

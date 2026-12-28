@@ -21,8 +21,7 @@ async function askQ(value){
  state.history=[...state.history.slice(-5),item];
  state.busy=true;render();
  try{
-  const response=await fetch('/api/qingci/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({message,history})});
-  const data=await response.json();
+  const {response,data}=await fetchTimeout('/api/qingci/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({message,history})},32000,async response=>({response,data:await response.json()}));
   if(state!==Q)return;
   if(response.status===401){
    resetGuest();
@@ -32,7 +31,7 @@ async function askQ(value){
   if(!response.ok)throw Error(data.error);
   item.reply=data.reply;item.sources=data.sources;item.booking=data.booking;
   item.handoff=data.handoff;item.lookup=data.kind==='lookup';
- }catch(e){item.error=e.message||'unavailable'}
+ }catch(e){item.error=e.name==='AbortError'?'timeout':e.message||'unavailable'}
  finally{
   state.busy=false;
   if(Q===state&&S.page==='ai'){
@@ -49,13 +48,14 @@ function chooseQTime(index){
 function qAnswer(item,current){
  const waiting=current&&Q.busy;
  const error=item.error==='ai_limit'?T('Daily AI limit reached. You can still look up dishes and booking times.','今日模型额度已用完，仍可查询菜品和预约时段。'):
+  item.error==='timeout'?T('The connection is taking too long. Please try again.','网络响应超时，请重试。'):
   T('Unable to check now. Please contact the restaurant.','暂时无法查询，请直接联系餐厅。');
  const times=current&&item.booking?.times;
  return `<article class="q-turn" ${current?'id="qreply" aria-live="polite"':''}>
   <div class="qq">${E(item.message)}</div>
   <div class="q-model-reply">${waiting?T('Checking…','正在查询…'):E(item.reply||error)}</div>
   ${item.sources?.length?'<small class="q-source">'+T('References · ','参考资料 · ')+item.sources.map(E).join(' / ')+'</small>':''}
-  ${times?.length?`<div class="qs q-times">${times.map((time,i)=>btn(E(time),'chooseQTime('+i+')','outline')).join('')}</div>
+  ${times?.length?`<div class="qs q-times">${times.map((time,i)=>btn(E(time),['chooseQTime',i],'outline')).join('')}</div>
     <small>${T('Select a time to review your request.','点选时间，进入订位页核对。')}</small>`:''}
   ${current&&(item.handoff||item.error)?contactLinks():''}
  </article>`;
@@ -66,20 +66,20 @@ function ai(){
  if(!S.user)return `<section class="qing">${intro}<div class="qbody" id="qsignin">
   <h2>${T('Sign in to chat with Qingci','登录后与青瓷对话')}</h2>
   <p>${T('Browse the menu without signing in, or contact our team.','无需登录即可浏览菜单，也可直接联系餐厅。')}</p>
-  ${btn(T('Sign in with Telegram','使用 Telegram 登录'),"loginPage('ai')",'primary',true)}${contactLinks()}</div></section>`;
+  ${btn(T('Sign in with Telegram','使用 Telegram 登录'),['loginPage','ai'],'primary',true)}${contactLinks()}</div></section>`;
  return `<section class="qing">${intro}<div class="qbody">
   <div class="row"><b>${T('How can I help?','想了解什么？')}</b>
-   <button class="textbtn" onclick="Q=freshQ();render();scrollPageTop()">${T('Start over','重新开始')}</button></div>
+   <button type="button" class="textbtn" ${actionAttrs('restartQ')}>${T('Start over','重新开始')}</button></div>
   <p>${T('Ask about a dish, opening hours or a table. Include your date and party size for availability.',
    '可以查菜价、营业时间和可预约时段。订位请告诉我日期和人数。')}</p>
-  <div class="qs">${prompts().map((x,i)=>'<button type="button" '+(Q.busy?'disabled':'')+' onclick="askQ(prompts()['+i+'])">'+E(x)+'</button>').join('')}</div>
+  <div class="qs">${prompts().map((x,i)=>'<button type="button" '+(Q.busy?'disabled ':'')+actionAttrs(['askPrompt',i])+'>'+E(x)+'</button>').join('')}</div>
   ${Q.history.map((item,i)=>qAnswer(item,i===Q.history.length-1)).join('')}
-  <form onsubmit="event.preventDefault();askQ(this.elements.query.value)">
+  <form id="qing-form">
    <input required ${Q.busy?'disabled':''} maxlength="600" name="query" autocomplete="off" aria-label="${T('Ask Qingci','问青瓷')}" placeholder="${T('Ask Qingci…','问问青瓷…')}">
    <button ${Q.busy?'disabled':''}>${T('Send','发送')}</button>
   </form>
   <small>${T('Confirm allergies with staff. Please leave private details out of chat.','过敏及饮食限制请与店员核实。请勿在对话中填写个人隐私信息。')}</small>
-  <div class="qs q-links">${btn(T('Menu','菜单'),'openMenu()','outline')}${btn(T('Reserve','订位'),'book()','outline')}
+  <div class="qs q-links">${btn(T('Menu','菜单'),"openMenu",'outline')}${btn(T('Reserve','订位'),"book",'outline')}
    <a class="btn outline" href="https://wa.me/971585886266" target="_blank" rel="noopener">${T('Contact staff','联系店员')}</a>
   </div></div></section>`;
 }
