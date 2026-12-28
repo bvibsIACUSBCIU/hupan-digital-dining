@@ -215,13 +215,22 @@ function menuResults(){
  <div><small>${E(tags(d))}</small><button type="button" class="plate-name" ${actionAttrs(['selectDish',i])}>${E(tm(d,'name'))}</button>
  <div class="plate-bottom"><b>${amount(d.priceFils)}</b>${d.inquiry?btn(T('Ask','询价'),['selectDish',i],'outline'):!d.available?T('Sold out','售罄'):selectionBlocked()?'':`<div class="plate-add"><span data-plate-qty="${E(d.id)}" hidden></span><button type="button" class="plus-dish" aria-label="${T('Add ','加入')}${E(tm(d,'name'))}" ${actionAttrs(['add',i])}>${icon('plus')}</button></div>`}</div></div></article>`).join('')||'<p>'+T('No matching dishes','没有匹配的菜品')+'</p>';
 }
+const menuCategoryOrder=new Map([
+ 'cold-appetizers','cantonese-soups','dim-sum',
+ 'sashimi','nigiri-sushi','rolls-gunkan','tempura-specialties',
+ 'cantonese-roasts','live-seafood','crab-shellfish','fresh-fish','wok-specialties','vegetables',
+ 'rice-noodles','noodles','desserts','signature-drinks','fresh-refreshing','tea-refreshments',
+].map((id,index)=>[id,index]));
+function syncMenuCategory(){
+ for(const button of document.querySelectorAll('#menu-categories button'))button.setAttribute('aria-pressed',String(button.dataset.category===S.filter));
+}
 function menuCategory(id){
  S.filter=id;
- for(const button of document.querySelectorAll('#menu-categories button'))button.setAttribute('aria-pressed',String(button.dataset.category===id));
+ syncMenuCategory();
  renderMenuResults();
 }
 function categoryButton(id,label){
- return `<button type="button" class="menu-category" data-category="${E(id)}" aria-pressed="${String(S.filter===id)}" ${actionAttrs(['menuCategory',id])}>${E(label)}</button>`;
+ return `<button type="button" class="menu-category" data-category="${E(id)}" ${actionAttrs(['menuCategory',id])}>${E(label)}</button>`;
 }
 function menuPage(){
  const search=T('Search dishes','搜索菜品');
@@ -238,8 +247,11 @@ function renderMenuPage(){
  if(!catalogReady)return;
  const search=document.getElementById('menu-search');
  if(search.value!==S.query)search.value=S.query;
+ const rank=({id})=>menuCategoryOrder.get(id)??menuCategoryOrder.size;
+ const categories=[...(launchCfg.categories||[])].sort((a,b)=>rank(a)-rank(b));
  setMarkup(document.getElementById('menu-categories'),categoryButton('all',T('All','全部'))+
-  (launchCfg.categories||[]).map(c=>categoryButton(c.id,T(c.nameEn||c.name,c.nameZh)||c.id)).join(''));
+  categories.map(c=>categoryButton(c.id,T(c.nameEn||c.name,c.nameZh)||c.id)).join(''));
+ syncMenuCategory();
  renderMenuResults();
 }
 function renderMenuResults(){

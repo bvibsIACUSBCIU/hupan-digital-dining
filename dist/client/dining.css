@@ -23,10 +23,11 @@ body.telegram-apple{
 .telegram-apple #live{position:absolute;pointer-events:none}
 .telegram-apple :is(a,button,summary){touch-action:manipulation}
 .menu-has-basket:not(.telegram-apple) .shell{padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))}
-.lookup{display:grid;gap:12px}
+.lookup{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 #menu-search{width:100%;font-size:16px}
-#menu-categories{display:flex;flex-wrap:wrap;gap:6px}
-.menu-category{min-height:44px;padding:6px 11px;border:1px solid var(--line);border-radius:6px;background:var(--paper);text-align:left}
+#menu-categories{display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;padding-bottom:4px}
+.menu-category{flex:none;white-space:nowrap;min-height:44px;padding:6px 11px;border:1px solid var(--line);border-radius:6px;background:var(--paper);text-align:left}
+.menu-category:focus-visible{outline-offset:-3px}
 .menu-category[aria-pressed="true"]{background:var(--green);border-color:var(--green);color:white}
 .plate-add{display:flex;align-items:center;gap:4px;flex:none}
 .plate-add .plus-dish{display:grid;place-items:center;min-width:44px;min-height:44px;padding:0}

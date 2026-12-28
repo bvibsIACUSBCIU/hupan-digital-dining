@@ -355,6 +355,14 @@ function drawNav(page){
  }
 }
 const appRoot=document.getElementById('app');
+function handlePrimaryNavigation(event){
+ const node=event.target;
+ const control=(node instanceof Element?node:node?.parentElement)?.closest('[data-menu-entry],a[data-basket]');
+ if(!control||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+ event.preventDefault();
+ if(control.hasAttribute('data-menu-entry'))openMenu();
+ else go('cart');
+}
 let mountedPage,mountedLanguage,videoObserver;
 function mountApp(){
  const actions=new Map(Object.entries({
@@ -374,6 +382,7 @@ function mountApp(){
   const run=actions.get(name);
   if(run)run(...(name==='locateGuest'?[control]:args));
  }
+ appRoot.addEventListener('click',handlePrimaryNavigation,true);
  appRoot.addEventListener('click',handleAction);
  document.getElementById('menu-basket').addEventListener('click',handleAction);
  appRoot.addEventListener('input',({target})=>{
