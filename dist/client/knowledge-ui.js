@@ -4,7 +4,11 @@ const kbCats={menu:['菜品与菜单','Menu & dishes'],culture:['东方文化','
 const kbCategoryName=x=>kbCats[x]?.[lang==='zh'?0:1]||x;
 const kbState=d=>d.published_revision==null?t('草稿','Draft'):d.revision===d.published_revision?t('已发布','Published'):t('有未发布更改','Unpublished edits');
 function kbMessage(x){$('kbStatus').textContent=x}
-function kbError(x){return ({revision_conflict:t('资料已被更新，请重新打开后再编辑。','Document changed; reopen it before editing.'),empty_knowledge:t('请先补充可检索文字。','Add searchable text before publishing.'),invalid_file:t('文件格式不支持或超过8 MB。','Unsupported file or exceeds 8 MB.'),knowledge_limit:t('资料数量已达到上限。','Document limit reached.'),storage_unavailable:t('原始文件存储暂不可用。','Original file storage unavailable.')})[x]||reason(x)}
+function kbError(x){return ({
+ private_email:t('标题或正文疑似包含邮箱，请移除后再发布。','Remove possible email addresses from the title or text before publishing.'),
+ private_phone:t('标题或正文疑似包含私人号码，请移除后再发布。','Remove possible private numbers before publishing.'),
+ private_identifier:t('标题或正文疑似包含订单或客户编号，请移除后再发布。','Remove order or guest identifiers before publishing.'),
+ revision_conflict:t('资料已被更新，请重新打开后再编辑。','Document changed; reopen it before editing.'),empty_knowledge:t('请先补充可检索文字。','Add searchable text before publishing.'),invalid_file:t('文件格式不支持或超过8 MB。','Unsupported file or exceeds 8 MB.'),knowledge_limit:t('资料数量已达到上限。','Document limit reached.'),storage_unavailable:t('原始文件存储暂不可用。','Original file storage unavailable.')})[x]||reason(x)}
 function kbButtons(){const lock=kbBusy||kbExtracting;$('kbSave').disabled=lock;$('kbPublish').disabled=lock||!kbCurrent||kbDirty||!$('kbBody').value.trim();$('kbUnpublish').disabled=lock||!kbCurrent||kbCurrent.published_revision==null}
 function kbUpdateCount(){$('kbCount').textContent=$('kbBody').value.length.toLocaleString()+' / 18,000';kbButtons()}
 window.kbRender=()=>{
@@ -29,7 +33,7 @@ $('kbRefresh').onclick=window.kbLoad;
 $('kbFile').onchange=async()=>{
  const f=$('kbFile').files[0];if(!f)return;const token=++kbExtraction;
  if(f.size>8*1024*1024){$('kbFile').value='';kbMessage(t('文件超过8 MB。','File exceeds 8 MB.'));return}
- kbDirty=true;kbExtracting=true;kbButtons();if(!$('kbTitle').value)$('kbTitle').value=f.name.replace(/\.[^.]+$/,'').slice(0,120);
+ kbDirty=true;kbExtracting=true;kbButtons();
  $('kbFileNote').textContent=t('正在提取文字：','Extracting text: ')+f.name;
  try{let extracted=await extractKnowledgeFile(f);if(token!==kbExtraction)return;if(extracted.length>18000)throw Error('too_long');if(extracted.trim()){if(!$('kbBody').value.trim()||confirm(t('替换编辑区现有文字？','Replace current editor text?')))$('kbBody').value=extracted.trim();$('kbFileNote').textContent=t('已提取文字，请核对后保存草稿。','Text extracted. Review before saving.')}else $('kbFileNote').textContent=t('未识别到文字，原件可保存；请手动录入可检索内容。','No readable text. Save original and enter searchable text manually.')}
  catch(err){if(token===kbExtraction)$('kbFileNote').textContent=err.message==='too_long'?t('文档过长，请分成多份或摘录关键内容。原件仍可保存。','Document too long. Split it or extract key points. Original can still be saved.'):t('未能提取文字，原件仍可保存；请手动补充内容。','Text extraction failed. Original can still be saved; add text manually.')}

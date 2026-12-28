@@ -19,10 +19,39 @@ assert.equal((await req('/file?id='+s.id,'cashier')).status,403);const download=
 assert.equal((await req('/publish','owner',{id:s.id,revision:1})).status,200);
 let hits=await retrieveKnowledge(e,'青花瓷是什么');assert.ok(hits[0].excerpt.includes('蓝白餐具'));
 let mock=async(url,o)=>{const body=JSON.parse(o.body);assert.ok(body.messages[0].content.includes('蓝白餐具'));return Response.json({choices:[{message:{content:'Hello'}}],usage:{total_tokens:45}})};
-assert.equal((await qingAsk(e,{id:'guest'},'mini_app','青花瓷是什么',[],'kb-check',mock)).reply,'Hello');
+const response=await qingAsk(e,{id:'guest'},'mini_app','青花瓷是什么',[],'kb-check',mock);
+assert.equal(response.reply,'Hello');
+assert.ok(response.sources.includes('青花瓷文化'));
+assert.ok(!JSON.stringify(response).includes('文化.txt'));
+assert.ok(!JSON.stringify(response).includes('蓝白餐具'));
 const edit=new FormData();edit.set('id',s.id);edit.set('revision','1');edit.set('title','青花瓷文化');edit.set('category','culture');edit.set('body','新草稿：未发布内容。');
 assert.equal((await req('/save','owner',edit)).status,200);assert.ok((await retrieveKnowledge(e,'青花瓷')).some(x=>x.excerpt.includes('蓝白餐具')));assert.ok(!(await retrieveKnowledge(e,'未发布内容')).some(x=>x.excerpt.includes('新草稿')));
 assert.equal((await req('/publish','owner',{id:s.id,revision:1})).status,409);const history=await req('/history?id='+s.id,'owner');assert.equal(history.status,200);assert.ok((await history.json()).revisions.some(v=>v.revision===1&&v.body.includes('蓝白餐具')));
 assert.equal((await req('/publish','owner',{id:s.id,revision:2})).status,200);assert.ok((await retrieveKnowledge(e,'未发布内容')).some(x=>x.excerpt.includes('新草稿')));
 assert.equal((await req('/unpublish','owner',{id:s.id,revision:2})).status,200);assert.equal((await retrieveKnowledge(e,'青花瓷')).length,0);
+const after=await qingAsk(e,{id:'guest'},'mini_app','青花瓷是什么',[{role:'assistant',content:'蓝白餐具'}],'after-unpublish',async(url,o)=>{
+ assert.doesNotMatch(o.body,/青花瓷文化|蓝白餐具|新草稿/);
+ return Response.json({choices:[{message:{content:'Hello'}}]});
+});
+assert.equal(after.reply,'Hello');
+assert.ok(!after.sources.includes('青花瓷文化'));
+const publicDoc=new FormData();
+publicDoc.set('title','门店联系方式');publicDoc.set('category','service');
+publicDoc.set('body','2027-01-02 12:00 订位请致电 +971 58 588 6266 或 +971 4 576 1932');
+const publicSaved=await (await req('/save','owner',publicDoc)).json();
+assert.equal((await req('/publish','owner',publicSaved)).status,200);
+for(const [title,body,issue] of [
+ ['Sample contact','sample@example.invalid','private_email'],
+ ['+000 123 456 789','Test only','private_phone'],
+ ['Test only','+971 58 588 6266 / +000 123 456 789','private_phone'],
+ ['Sample','订单号：TEST-1234','private_identifier']
+]){
+ const draft=new FormData();
+ draft.set('title',title);draft.set('category','service');draft.set('body',body);
+ const saved=await (await req('/save','owner',draft)).json();
+ const rejected=await req('/publish','owner',saved);
+ assert.equal(rejected.status,422);
+ assert.deepEqual(await rejected.json(),{error:issue});
+ assert.equal((await retrieveKnowledge(e,'Sample contact')).length,0);
+}
 console.log('PASS owner-only original upload/download, draft/publish isolation, stale revision rejection, published retrieval injected into model, unpublish');

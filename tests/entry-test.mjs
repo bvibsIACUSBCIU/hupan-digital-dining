@@ -177,6 +177,13 @@ try{
   assert.equal((await call(env,'/api/telegram/webhook',{method:'POST',origin:null,headers:{'x-telegram-bot-api-secret-token':WEBHOOK_SECRET},body:{update_id:3,callback_query:{id:'q',data:'hp_allow:not-a-uuid',from:{id:5},message:{chat:{id:5,type:'private'}}}}})).status,200);
   assert.equal(calls.length,before+1,'非私聊和无效回调不应发消息');
   assert.equal((await call(env,'/api/telegram/webhook',{method:'POST',origin:null,headers:{'x-telegram-bot-api-secret-token':WEBHOOK_SECRET},body:'not json'})).status,400);
+  const question=()=>call(env,'/api/telegram/webhook',{method:'POST',origin:null,
+    headers:{'x-telegram-bot-api-secret-token':WEBHOOK_SECRET},
+    body:{update_id:77,message:{chat:{id:5,type:'private'},from:{id:5},text:'明天营业时间'}}});
+  assert.equal((await question()).status,200);
+  assert.match(JSON.parse(calls.at(-1).init.body).text,/门店营业日历/);
+  assert.equal((await question()).status,200);
+  assert.equal(calls.length,before+2,'同一私聊更新只回复一次');
   assert.ok(calls.every(c=>c.url.startsWith('https://api.telegram.org/bot'+TOKEN+'/')),'只应调用模拟机器人');
 
   // 9 初始化接口与未知路由

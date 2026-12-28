@@ -17,6 +17,14 @@ Only authorized staff can enter the staff portal via /admin. Channel posting rig
 顾客可通过 /menu、/reserve、/orders、/qingci、/help 打开菜单、预约、个人订单、青瓷或人工帮助。小程序与网页共用登录账号和服务端价格。正式频道发布、修改 webhook 或更新 Bot 命令菜单均须另行核准。
 桌码链接由 /tables 生成，默认进入对应桌的堂食菜单。员工使用 /admin 或 /staff-login。顾客私聊状态通知失败时，以后台为准并人工跟进。
 
+## 阶段二青瓷私聊
+
+在机器人私聊中发送 `/qingci` 可查看指引，也可以直接发送“明天营业时间”“北京烤鸭多少钱？”或“Table for 2 tomorrow at 19:00”。普通文字查询与网页、小程序共用同一套菜单和订位规则。群聊或频道消息不参与问答。
+
+私聊以文字列出可申请的时间和参考来源。请顾客打开小程序自行申请订位。网页和小程序中的时段按钮会带入订位页并复查。资料不足时给出餐厅联系方式。查询不会自动代订或向员工转发内容。
+
+在本地运行 `node tests/entry-test.mjs` 可模拟机器人回调和重复更新。验收无需改动线上 webhook 或发送真实消息。
+
 ## Independent staff access
 Browser login at /staff-login checks a one-use staff code, looks the account up in the staff table and issues a separate opaque 12-hour staff session (hashed at rest). The earlier browser-challenge and bot-approval flow is removed; callback queries are ignored. The first owner can claim once only when Telegram confirms their official channel creator status; posting admins are not automatically staff. Afterwards only an owner can authorize employee IDs, change roles or disable members. Employee /whoami shows only their own Telegram ID. Roles: owner, manager, cashier_waiter, waiter, cashier, kitchen and marketing. Refunds can be recorded only by a manager or owner; a cashier or cashier_waiter may record an actual receipt but not a refund. Waiters can verify order amounts but have no access to receipt entry or financial reports. Kitchen has read-only access to preparing and ready batches recorded in the POS without contact or monetary fields; marketing sees campaigns only. Several owners may exist, and the last active owner cannot be disabled. Changing a role or disabling a member revokes all of that member's sessions. Staff API authorization is independent from guest Telegram sessions and channel administration. Production orders and reservations are live.
 

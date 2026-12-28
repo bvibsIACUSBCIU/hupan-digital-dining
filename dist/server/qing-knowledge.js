@@ -3,6 +3,19 @@ const fileTypes=/\.(pdf|docx|xlsx|txt|md|csv|json|png|jpg|jpeg|webp)$/i;
 const idValid=x=>typeof x==='string'&&/^[0-9a-f-]{36}$/.test(x);
 const maxBody=18000,maxFile=8*1024*1024;
 const text=(x,n)=>typeof x==='string'?x.trim().slice(0,n):'';
+// Check searchable text only. Original uploads stay private to the owner.
+export function publicationIssue(title,body){
+ const s=(title+'\n'+body).normalize('NFKC').replace(/[\u200b-\u200d\ufeff]/g,'');
+ if(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/i.test(s))return 'private_email';
+ // The two public restaurant lines also appear in the guest contact panel.
+ const publicLines=new Set(['971585886266','97145761932']);
+ const numbers=s.replace(/\b\d{4}-\d\d-\d\d(?=\s+\d{1,2}:\d\d\b)/g,'');
+ for(const [hit] of numbers.matchAll(/\+?\d(?:[ ().-]*\d){8,}/g)){
+  if(!publicLines.has(hit.replace(/\D/g,'')))return 'private_phone';
+ }
+ if(/(?:\bHP-[a-f0-9]{8}-[a-f0-9-]{27}\b|(?:telegram\s*(?:user\s*)?id|订单号|顾客编号|客户编号|会员编号|order\s*(?:no\.?|id))\s*[:#]?\s*[a-z0-9-]{4,})/i.test(s))return 'private_identifier';
+ return null;
+}
 function chunks(body){
  const out=[];let rest=body.trim();
  while(rest&&out.length<30){let n=Math.min(rest.length,850);if(n<rest.length){const k=rest.lastIndexOf('\n',n);if(k>400)n=k}
@@ -21,7 +34,7 @@ export async function retrieveKnowledge(e,question){
  const clauses=ts.map(()=>"(instr(lower(title),?)>0 OR instr(lower(body),?)>0)").join(' OR ');
  const binds=ts.flatMap(x=>[x,x]);
  const rows=(await e.DB.prepare('SELECT doc_id,seq,title,category,body FROM qing_knowledge_chunks WHERE '+clauses+' LIMIT 300').bind(...binds).all()).results||[];
- const rank=rows.map(r=>({r,score:ts.reduce((n,t)=>n+(r.title.toLowerCase().includes(t)?4:0)+(r.body.toLowerCase().includes(t)?1:0),0)})).sort((a,b)=>b.score-a.score);
+ const rank=rows.filter(r=>!publicationIssue(r.title,r.body)).map(r=>({r,score:ts.reduce((n,t)=>n+(r.title.toLowerCase().includes(t)?4:0)+(r.body.toLowerCase().includes(t)?1:0),0)})).sort((a,b)=>b.score-a.score);
  return rank.slice(0,4).map(x=>({title:x.r.title,category:x.r.category,excerpt:x.r.body}))
 }
 export async function knowledgeApi(r,e,ctx){
@@ -80,6 +93,10 @@ export async function knowledgeApi(r,e,ctx){
   const d=await e.DB.prepare('SELECT * FROM qing_knowledge WHERE id=?').bind(x.id).first();
   if(!d)return ctx.bad('not_found',404);if(d.revision!==x.revision)return ctx.bad('revision_conflict',409);
   const on=p.endsWith('/publish');if(on&&!d.body.trim())return ctx.bad('empty_knowledge',400);
+  if(on){
+   const issue=publicationIssue(d.title,d.body);
+   if(issue)return ctx.bad(issue,422);
+  }
   const db=e.DB,ss=[];
   // Every operation checks the revision inside the transaction to avoid publishing a stale edit.
   ss.push(db.prepare('DELETE FROM qing_knowledge_chunks WHERE doc_id=? AND EXISTS(SELECT 1 FROM qing_knowledge WHERE id=? AND revision=?)').bind(d.id,d.id,d.revision));

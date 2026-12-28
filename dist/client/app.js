@@ -114,7 +114,8 @@ async function initTelegram(){
  await catalog;
 }
 function loginPage(returnPage='member'){S.profileReturn=returnPage;go('login')}
-async function logout(){try{const r=await fetch('/api/telegram/logout',{method:'POST'});if(!r.ok)throw Error();S.user=null;Q=freshQ();S.cart={};table=null;loyalty=null;S.preference="";S.orders=[];S.reservations=[];activityLoaded=false;S.member=false;S.consent=false;persist();go('member')}catch{toast(T('Sign out failed. Try again.','退出失败，请重试。'))}}
+function resetGuest(){S.user=null;Q=freshQ();S.cart={};table=null;loyalty=null;S.preference="";S.orders=[];S.reservations=[];activityLoaded=false;S.member=false;S.consent=false;persist();suggestedBooking=null}
+async function logout(){try{const r=await fetch('/api/telegram/logout',{method:'POST'});if(!r.ok)throw Error();resetGuest();go('member')}catch{toast(T('Sign out failed. Try again.','退出失败，请重试。'))}}
 function head(title,sub=''){return '<div class="titlebar"><div><h1>'+title+'</h1>'+(sub?'<p class="sub">'+sub+'</p>':'')+'</div></div>'}
 function back(page){return '<button class="back" onclick="go(\''+page+'\')">'+icon('back')+T('Back','返回')+'</button>'}
 const stories=[

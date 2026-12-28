@@ -9,6 +9,23 @@
 - WhatsApp 仅人工联系。Telegram 用户与员工均须真机验证，不使用营业群做测试。
 - 升级前核对 D1 备份、已执行迁移、正式员工和菜单。未核准的测试桌不可启用。暂停接单仍允许处理已有订单和预约。
 
+## 阶段二首批本地验收
+
+仅在隔离的本地环境中使用虚构数据。此批不需要新增数据库迁移。
+
+| 角色 | 操作 | 预期结果 |
+|---|---|---|
+| 未登录顾客 | 打开青瓷 | 只显示登录和人工联系入口 |
+| 已登录顾客 | 问“北京烤鸭可以外卖吗？”和“明天营业时间” | 显示菜单渠道、预计等待时间和指定营业日的营业或休息安排，标出来源 |
+| 已登录顾客 | 问“明天 2 位，19:00 有位吗？”并点选时段 | 进入订位页，带入日期、人数和时间。若余位变化，时间留空并提示重选。未提交时后台没有预约 |
+| 店长 | 设售罄、改价、重新审核后分别查询 | 先显示售罄，待审核时查不到菜品，重新上架后显示新价 |
+| 老板 | 进入接单后台的知识中心，保存含 sample@example.invalid 的草稿，再发布 | 阻止发布。改为公开内容后可发布，新问题能检索到该资料，撤下后停止检索 |
+| 老板或店长 | 刷新青瓷 AI 运营中心 | 可查看当日模型请求和余量，使用达 80% 时显示提醒 |
+
+- 直接查菜、营业时间和订位不占模型额度。按迪拜自然日，每位顾客最多 20 次模型请求，全店最多 150 次。失败和系统探测都占用总额，顾客报表排除系统探测。默认在第 120 次提示。费用上限待核定。
+- 发布前逐条核对标题和文字是否可公开，尤其需复查旧资料中从文件名生成的标题。自动检查只覆盖常见文本格式，图片及扫描件仍需手工录入。撤下后不会清除顾客已看到的回复。
+- 遇到过敏、清真等问题，请顾客直接联系店员确认。人工入口提供联系方式，系统不会替顾客发消息。
+
 ## Identity upgrade (phase 1B)
 - Guest sign-in is Telegram-only: automatic inside the Mini App, private bot code in a browser. Use /login for guests and /stafflogin for staff.
 - Guest sessions are server-side, last 7 days and are revoked on sign-out. Signed-out visitors can browse only: no ordering, reservation, pickup or Qingci replies. Guests without Telegram see WhatsApp and phone contact entries.

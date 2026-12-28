@@ -6,7 +6,7 @@ const db=new DatabaseSync(':memory:');
 for(const f of fs.readdirSync('drizzle').filter(x=>x.endsWith('.sql')).sort())db.exec(fs.readFileSync('drizzle/'+f,'utf8'));
 const DB={prepare(sql){let args=[];const s={bind(...a){args=a;return s},async first(){return db.prepare(sql).get(...args)||null},async all(){return{results:db.prepare(sql).all(...args)}},async run(){return{meta:db.prepare(sql).run(...args)}}};return s}};
 const e={DB,QING_AI_BASE_URL:'https://modelflare.dev/v1',QING_AI_MODEL:'test-model',QING_AI_KEY:'test-only-secret'};
-let calls=0;const mock=async(url,o)=>{calls++;assert.equal(url,'https://modelflare.dev/v1/chat/completions');assert.equal(o.redirect,'manual');assert.equal(o.headers.authorization,'Bearer test-only-secret');const body=JSON.parse(o.body);assert.equal(body.model,'test-model');assert.equal(body.messages[0].role,'system');assert.ok(body.messages[0].content.includes('Peking duck'));assert.equal(body.max_tokens,700);return Response.json({choices:[{message:{content:'Welcome to Hu Pan'}}],usage:{prompt_tokens:320,completion_tokens:20,total_tokens:340}})};
+let calls=0;const mock=async(url,o)=>{calls++;assert.equal(url,'https://modelflare.dev/v1/chat/completions');assert.equal(o.redirect,'manual');assert.equal(o.headers.authorization,'Bearer test-only-secret');const body=JSON.parse(o.body);assert.equal(body.model,'test-model');assert.equal(body.messages[0].role,'system');assert.ok(body.messages[0].content.includes('Peking Duck'));assert.equal(body.max_tokens,700);return Response.json({choices:[{message:{content:'Welcome to Hu Pan'}}],usage:{prompt_tokens:320,completion_tokens:20,total_tokens:340}})};
 const u={id:'100'};
 const a=await qingAsk(e,u,'mini_app','What is Peking duck?',[],'one',mock);assert.equal(a.reply,'Welcome to Hu Pan');assert.equal(a.usage_reported,true);
 assert.equal((await qingAsk(e,u,'telegram','duplicate',[],'one',mock)).error,'ai_duplicate');assert.equal(calls,1);
@@ -64,4 +64,23 @@ try{
  assert.equal(result.usage_reported,true);
  assert.equal(defaultCalls,1);
 }finally{globalThis.fetch=originalFetch}
+const help=await qingAsk(e,{id:'guest'},'mini_app','有包间吗',[],'help',async()=>
+ Response.json({choices:[{message:{content:'[STAFF]'}}]}));
+assert.equal(help.handoff,true);
+assert.match(help.reply,/联系餐厅/);
+assert.doesNotMatch(help.reply,/STAFF/);
+const report=async()=>await (await qingApi(req('/api/operations/qing-usage','owner'),e,ctx)).json();
+const fill=db.prepare('INSERT INTO qing_usage(id,user_id,source,created_at,day) VALUES(?,?,?,?,?)');
+for(let j=(await report()).summary.calls;j<119;j++)fill.run('usage-'+j,'sample-'+j,'mini_app',Date.now(),m.day);
+const at119=await report();
+assert.equal(at119.remaining,31);
+assert.equal(at119.near_limit,false);
+fill.run('check','system-probe','probe',Date.now(),m.day);
+const at120=await report();
+assert.equal(at120.summary.calls,119);
+assert.equal(at120.near_limit,true);
+assert.equal(at120.remaining,30);
+for(let j=120;j<150;j++)fill.run('usage-'+j,'sample-'+j,'mini_app',Date.now(),m.day);
+assert.equal((await report()).remaining,0);
+assert.equal((await qingAsk(e,{id:'new'},'telegram','Hi',[],'blocked',mock)).error,'ai_limit');
 console.log('PASS: protected model calls, bounded usage, shared quota, deduplication, provider failure, actual reported tokens, staff-only metrics, configurable HTTPS endpoints, no redirect following, authenticated chat with default fetch');

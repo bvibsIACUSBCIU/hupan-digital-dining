@@ -98,7 +98,7 @@ function cartPage(){
 const signIn=p=>btn(T('Sign in with Telegram','使用 Telegram 登录'),"loginPage('"+p+"')",'primary',true)+contactLinks();
 const field=(key,label,type='text',extra='')=>`<label>${label}<input required name="${key}" type="${type}" maxlength="90" ${extra}></label>`;
 const contactFields=()=>field('name',T('Name','称呼'))+field('phone',T('Contact phone · unverified','联系电话 · 未验证，仅供联系'),'tel');
-const whenField=(offset=0)=>field('date',T('Dubai date','迪拜日期'),'date',`value="${dateDubai(offset)}" min="${dateDubai(offset)}" max="${dateDubai(7)}" ${offset?'onchange="checkAvailability()"':''}`);
+const whenField=(offset=0,date=dateDubai(offset))=>field('date',T('Dubai date','迪拜日期'),'date',`value="${E(date)}" min="${dateDubai(offset)}" max="${dateDubai(7)}" ${offset?'onchange="checkAvailability()"':''}`);
 const notesField=()=>`<label>${T('Allergies or requests','过敏提示或其他要求')}<textarea name="note" maxlength="800">${E(S.qNote||'')}</textarea></label>`;
 const submitButton=label=>`<label class="row"><input type="checkbox" required style="width:auto"> ${liveMode()?T('I agree to the service terms below. Staff will confirm.','我同意下方服务条款，申请须经员工确认。'):T('I understand this is a trial.','我知道这是演练。')}</label><button class="btn primary wide" type="submit">${label}</button>`;
 function checkout(){
@@ -137,12 +137,17 @@ async function demo(confirm=false){
   ${confirm?T('Simulated receipt · No order','已模拟到账 · 未生成订单'):btn(T('Simulate receipt','模拟到账'),'demo(true)')}</section>`;
  }catch{toast(T('Check basket or start a new demo.','请检查购物车或重新开始演示。'))}finally{working=false}
 }
-function book(occasion='casual'){S.occasion=occasion;S.qNote='';go('reserve')}
+let suggestedBooking=null;
+function book(occasion='casual',suggestion=null){
+ suggestedBooking=suggestion;
+ if(suggestion)S.guests=suggestion.guests;
+ S.occasion=occasion;S.qNote='';go('reserve');
+}
 function reservePage(){
  if(!catalogReady)return head(T('Reservations','预订餐桌'))+btn(T('Reload','重新加载'),'refreshCatalog()');
  return head(T('Reservations','预订餐桌'),T('Request 1–7 days ahead. Staff confirmation required.','可提前 1–7 天申请，须经员工确认。'))+warning()+
  (!S.user?signIn('reserve'):`<form class="order-form" id="booking" onsubmit="sendRequest(event,true)">
- ${whenField(1)}${field('guests',T('Guests','人数'),'number','min="1" max="30" value="'+S.guests+'" onchange="checkAvailability()"')}
+ ${whenField(1,suggestedBooking?.date)}${field('guests',T('Guests','人数'),'number','min="1" max="30" value="'+S.guests+'" onchange="checkAvailability()"')}
  <label>${T('Dubai time','迪拜时间')}<select name="time" required></select></label>
  ${contactFields()}${notesField()}${qtyTotal()?'<label><input style="width:auto" type="checkbox" name="preorder">'+T('Share basket as preferences only','将购物车作为偏好，不预留库存')+'</label>':''}
  ${submitButton(T('Request a table','提交预约申请'))}</form>${contactLinks()}`);
@@ -153,8 +158,17 @@ async function checkAvailability(){
  select.innerHTML='<option value="">…</option>';
  try{
   const x=await commerce('availability?date='+encodeURIComponent(f.elements.date.value)+'&guests='+Number(f.elements.guests.value));
-  if(seq!==availabilitySeq)return;
+  if(seq!==availabilitySeq||!f.isConnected)return;
+  const preferred=suggestedBooking;
+  suggestedBooking=null;
   select.innerHTML=x.slots.filter(s=>s.available).map(s=>'<option>'+E(s.time)+'</option>').join('')||'<option value="">'+T('No tables available','暂无可用桌位')+'</option>';
+  if(preferred&&preferred.date===f.elements.date.value&&preferred.guests===Number(f.elements.guests.value)){
+   if(x.slots.some(s=>s.available&&s.time===preferred.time))select.value=preferred.time;
+   else{
+    select.prepend(new Option(T('Time changed. Choose again.','该时段已不可选，请重选。'),''));
+    select.value='';
+   }
+  }
  }catch{if(seq===availabilitySeq)select.innerHTML='<option value="">'+T('Please check date and party size','请检查日期和人数')+'</option>'}
 }
 async function sendRequest(event,booking){

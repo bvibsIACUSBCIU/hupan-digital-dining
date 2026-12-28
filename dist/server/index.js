@@ -7,7 +7,7 @@ import {settlementApi} from './settlement.js';
 import {loyaltyApi} from './loyalty.js';
 import {launchApi} from './launch.js';
 import {knowledgeApi} from './qing-knowledge.js';
-import {qingApi,qingAsk} from './qing-ai.js';
+import {qingApi,consult,telegramReply} from './qing-ai.js';
 import {sandboxPayments} from './sandbox-payments.js';
 import {staffApi,staffSession,mayOpenStaff,permitted} from './staff.js';
 import {operations} from './operations.js';
@@ -122,7 +122,7 @@ async function handler(r,e,execution){
    return sent?json({ok:true}):bad('delivery_failed',502);
   }
   if(!cmd.startsWith('/')&&m.from?.id){
-   const work=async()=>{const a=await qingAsk(e,m.from,'telegram',m.text,[],'tg-'+String(payload.update_id));if(a.error==='ai_duplicate')return;await tg(e,'sendMessage',{chat_id:m.chat.id,text:a.reply||(a.error==='ai_limit'?'今日智能问答额度已用完，请明日再试或使用菜单。 / Daily AI limit reached. Please try tomorrow or open the menu.':'青瓷暂时无法连接，请稍后再试。 / Qingci is temporarily unavailable. Please try again later.'),reply_markup:{inline_keyboard:menuButtons}})};
+   const work=async()=>{const a=await consult(e,m.from,'telegram',m.text,[],'tg-'+String(payload.update_id));if(a.error==='ai_duplicate')return;await tg(e,'sendMessage',{chat_id:m.chat.id,text:telegramReply(a),reply_markup:{inline_keyboard:menuButtons}})};
    if(execution?.waitUntil){execution.waitUntil(work());return json({ok:true})}await work();return json({ok:true});
   }
   if(!['/start','/menu','/reserve','/qingci','/orders','/help'].includes(cmd))return json({ok:true});

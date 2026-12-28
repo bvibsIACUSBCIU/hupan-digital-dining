@@ -103,7 +103,13 @@ const tables = async e => (await e.DB.prepare(
   'SELECT id,area,capacity FROM dining_tables WHERE enabled=1 ORDER BY capacity,id').all()).results;
 async function availability(e,ctx,url){
   const date=url.searchParams.get('date'), guests=Number(url.searchParams.get('guests'));
-  if(!validDate(date)||!party(guests)) return ctx.bad('invalid_request');
+  const result=await bookingAvailability(e,date,guests);
+  return result?ctx.json({live:result.live,slots:result.slots}):ctx.bad('invalid_request');
+}
+
+// Guest-facing summary. Never pass table identifiers, reservations or operator details to chat.
+export async function bookingAvailability(e,date,guests){
+  if(!validDate(date)||!party(guests))return null;
   const eligible=inWindow(date,dubaiNow().date);
   const [cfg,days,seats]=await Promise.all([settings(e),calendar(e,date),tables(e)]);
   const busy=new Map();
@@ -123,11 +129,18 @@ async function availability(e,ctx,url){
     for(let n=minute(cfg.opening);n<DAY;n+=cfg.slotMinutes) times.add(n);
   const slots=[...times].sort((a,b)=>a-b).map(n=>{
     const time=clock(n);
-    const available=eligible && !!serviceDay(days,time,STAY) &&
+    const available=eligible && !cfg.paused && !!serviceDay(days,time,STAY) &&
       seats.some(t=>t.capacity>=guests && !busy.get(t.id)?.some(m=>Math.abs(n-m)<STAY));
     return {time,available};
   });
-  return ctx.json({live:cfg.live,slots});
+  return {live:cfg.live,paused:cfg.paused,eligible,slots};
+}
+
+export async function publicHours(e,date){
+  if(!validDate(date))return null;
+  const [,h]=await calendar(e,date);
+  if(h.closed)return {closed:true};
+  return {closed:false,opening:h.opening,cutoff:h.cutoff,closing:h.closing};
 }
 
 function customer(row){

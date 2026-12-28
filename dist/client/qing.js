@@ -1,81 +1,85 @@
 'use strict';
-const freshQ=()=>({n:2,b:500,omit:new Set(),kind:'all',occasion:'casual',turn:0,history:[],plan:[],blocked:false});
+const freshQ=()=>({history:[],busy:false});
 let Q=freshQ();
-const examples={
-duck:'北京烤鸭怎么吃|烤鸭为什么特别|鸭皮蘸糖|烤鸭工艺|why is peking duck special|how to eat duck|roast duck history|duck pancakes',
-porcelain:'青花瓷|青花餐具|瓷器文化|青瓷和青花|blue and white porcelain|tell me about the tableware|ceramics',
-tea:'下午茶|茶道|喝茶|茶点|afternoon tea|tea ceremony|tea time',
-japan:'日料文化|刺身和寿司区别|what is sashimi|sushi tradition',
-book:'订位|预订|订座|预约|reserve|book a table|reservation',
-plan:'推荐|怎么点|菜单|预算|搭配|招牌菜|吃什么|晚餐|约会|宴请|日料|换菜|中餐|带孩子|suggest|recommend|dinner|plan a menu|budget|what should we order|family|lunch|japanese|chinese|birthday|business|anniversary|signature dishes'
-};
-// Character bigrams and words, nearest example by cosine similarity.
-function tokens(s){return new Set([...(s.match(/[a-z]+/g)||[]),...Array.from(s.matchAll(/(?=([\u3400-\u9fff]{2}))/gu),m=>m[1])])}
-const samples=Object.entries(examples).flatMap(([id,str])=>str.split('|').map(x=>[id,tokens(x)]));
-function intent(s){let best=.16,tag='help',f=tokens(s);for(const [key,t] of samples){let score=[...t].filter(x=>f.has(x)).length/Math.sqrt(t.size*f.size);if(score>best){best=score;tag=key}}return tag}
-const dishWords=[/鸭|duck/,/点心|dim sum/,/牛|beef/,/刺身|sashimi/,/寿司|sushi|nigiri/,/鳕鱼|cod/,/甜品|慕斯|mousse|dessert/,/蟹|crab/,/石斑|grouper/,/炒饭|rice/];
-function choose(q,want){
- let list=q.kind==='jp'?[3,5,4]:[0,1,5,9,2,3,8,7,4,6];
- if(q.kind==='cn')list=list.filter(i=>menu[i].available!==false&&menu[i].group==='chinese');
- list=list.filter(i=>!q.omit.has(i));if(q.turn&&list.length)list.push(...list.splice(0,q.turn%list.length));
- list.sort((a,b)=>Number(want.includes(b))-Number(want.includes(a)));
- let best=-1,out=[],qty=Math.ceil(q.n/5),target=Math.min(6,q.n+1);
- for(let m=1;m<1<<list.length;m++){
- let arr=list.filter((_,k)=>m>>k&1);if(arr.length>target||arr.every(i=>i===6))continue;
- if(arr.some(i=>menu[i].available===false))continue;let total=arr.reduce((v,i)=>v+menu[i].price*qty,0);if(total>q.b)continue;
- let score=arr.reduce((v,i)=>v+14-list.indexOf(i)+(want.includes(i)?100:0),0);
- if(score>best){out=arr.map(i=>({i,q:qty}));best=score}
- }return out
-}
-function answer(input){
- let s=input.toLowerCase().normalize('NFKC').replace(/(\d),(?=\d{3})/g,'$1').replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten)\b/g,w=>1+'one two three four five six seven eight nine ten'.split(' ').indexOf(w)).replace(/[一二两三四五六七八九十](?=个?[位人名])/g,w=>' 一二三四五六七八九十'.indexOf(w==='两'?'二':w)+'');
- let n=s.match(/(\d+)\s*(?:个?[位人名]|people|guests|pax|persons|adults|diners|of us)|(?:for|party of|we are|我们)\s*(\d{1,2})\b/);
- let b=s.replace(n?.[0]||'',' ').match(/(?:预算|aed|budget|under|以内|不超过|换成|改成|降到|控制在)\D{0,9}(\d+)|(\d{2,})\s*(?:迪|元|块|以内|aed|dhs|dirhams)|(\d{3,})/);
- let guests=Number(n?.[1]||n?.[2]||Q.n),budget=Number(b?.[1]||b?.[2]||b?.[3]||Q.b);
- if(guests<1||guests>30||!budget||budget>999999)return {key:'limit'};
- Q.n=guests;if(b)Q.b=budget*(/人均|per person|each/.test(s)?guests:1);
- if(/生日|纪念|求婚|庆祝|birthday|anniversary|proposal/.test(s))Q.occasion='celebration';
- if(/商务|宴请|包间|business|private room/.test(s))Q.occasion='business';
- if(/日落|靠窗|sunset|waterfront/.test(s))Q.occasion='sunset';
- if(/过敏|忌口|清真|素食|乳糖|麸质|坚果|allerg|halal|vegan|vegetarian|gluten|intoleran|nuts|海鲜|seafood|shellfish|不吃肉/.test(s))Q.blocked=true;
- if(Q.blocked){Q.plan=[];return {key:'safe'}}
- if(/不要日料|no japanese/.test(s))Q.kind='cn';else if(/日料|日式|japanese/.test(s))Q.kind='jp';
- if(/中餐|中式|chinese/.test(s))Q.kind='cn';
- if(/都可以|不限|mixed|either/.test(s))Q.kind='all';
- let prev=Q.omit.size;
- if(/不辣|不要辣|不吃辣|清淡|mild|not spicy|no chil|non.spicy|no spicy/.test(s))[2,7,8].forEach(i=>Q.omit.add(i));
- if(/生食|不吃生|no raw|cooked only/.test(s))[3,4].forEach(i=>Q.omit.add(i));
- let want=[];
- for(let part of s.split(/[,，。;；]|but /))dishWords.forEach((re,i)=>{if(re.test(part)){if(/不吃|去掉|不要|不想|换掉|without|skip|remove|no |avoid/.test(part))Q.omit.add(i);else want.push(i)}});
- const swap=/换一|换个|换几|换菜|another|different|swap/.test(s);if(swap)Q.turn++;
- let key=intent(s);
- if(/订位|订座|预订|预约|book |reserv/.test(s)&&!/茶|tea/.test(s))key='book';
- else if(/下午茶|茶道|afternoon tea/.test(s))key='tea';
- else if(n||b||swap||prev!==Q.omit.size||/推荐|搭配|预算|recommend|suggest|menu|宴请|生日|日落|包间|纪念|求婚/.test(s))key='plan';
- if(key==='plan'){Q.plan=choose(Q,want);if(!Q.plan.length)key='low'}
- return {key,missing:key==='plan'&&want.some(i=>!Q.plan.some(x=>x.i===i))}
-}
-const prompts=()=>[T('Dinner for 4, AED 1,500','四位，预算 1500 迪拉姆'),T('How do I eat Peking duck?','北京烤鸭怎么吃？'),T('Afternoon tea','下午茶'),T('Blue and white porcelain','青花瓷的故事'),T('Birthday for 2, AED 600','两人生日晚餐，预算 600'),T('Japanese for 2, AED 400','两位日料，预算 400')];
-async function askQ(v){
- v=String(v||'').trim();if(!v||Q.busy)return;
- if(/[一-鿿]/.test(v))S.lang='zh';else if(/[a-z]{3,}/i.test(v.replace(/aed/ig,'')))S.lang='en';
- const state=Q,prior=Q.history.filter(x=>x.aiReply).slice(-2).flatMap(x=>[{role:'user',content:x.v},{role:'assistant',content:x.aiReply}]);
- // 未登录：青瓷不回答，只提示先登录。
- if(!S.user){render();document.getElementById('qsignin')?.scrollIntoView({block:'nearest'});return}
- const item={v,key:'chat'};Q.history.push(item);Q.history=Q.history.slice(-6);
+
+const prompts=()=>[
+ T('Table for 2 tomorrow at 19:00','明天 2 位，19:00 有位吗？'),
+ T('Opening hours today','今天的营业时间'),
+ T('How much is Peking duck?','北京烤鸭多少钱？'),
+ T('Dinner for 4, AED 1,500','四位晚餐，预算 1500 迪拉姆'),
+ T('Blue and white porcelain','青花瓷的故事')
+];
+
+async function askQ(value){
+ const message=String(value||'').trim();
+ if(!message||Q.busy)return;
+ if(!S.user){render();return}
+ const state=Q;
+ const history=state.history.filter(x=>x.reply&&!x.lookup&&!x.handoff).slice(-2)
+  .map(x=>({role:'user',content:x.message}));
+ const item={message};
+ state.history=[...state.history.slice(-5),item];
  state.busy=true;render();
- try{const a=await fetch('/api/qingci/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({message:v,history:prior})});const j=await a.json();if(!a.ok)throw Error(j.error);item.aiReply=j.reply}
- catch(e){item.aiError=e.message||'ai_unavailable'}
- finally{state.busy=false;if(Q===state&&S.page==='ai'){render();document.getElementById('qreply')?.scrollIntoView({block:'nearest'})}}
+ try{
+  const response=await fetch('/api/qingci/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({message,history})});
+  const data=await response.json();
+  if(state!==Q)return;
+  if(response.status===401){
+   resetGuest();
+   if(S.page==='ai')loginPage('ai');else render();
+   return;
+  }
+  if(!response.ok)throw Error(data.error);
+  item.reply=data.reply;item.sources=data.sources;item.booking=data.booking;
+  item.handoff=data.handoff;item.lookup=data.kind==='lookup';
+ }catch(e){item.error=e.message||'unavailable'}
+ finally{
+  state.busy=false;
+  if(Q===state&&S.page==='ai'){
+   render();document.getElementById('qreply')?.scrollIntoView({block:'nearest'});
+  }
+ }
 }
-function qBook(tea=false){
- S.guests=Q.n;book(tea?'tea':Q.occasion);
- S.qNote=tea?T('Afternoon tea enquiry','下午茶咨询'):Q.blocked?T('Please contact me about dietary requirements.','请联系我核对饮食限制。'):Q.plan.map(x=>tm(menu[x.i],'name')+' × '+x.q).join(' · ');
- render()
+
+function chooseQTime(index){
+ const query=Q.history.at(-1)?.booking,time=query?.times[index];
+ if(!time||!S.user||Q.busy)return;
+ book('casual',{date:query.date,guests:query.guests,time});
+}
+function qAnswer(item,current){
+ const waiting=current&&Q.busy;
+ const error=item.error==='ai_limit'?T('Daily AI limit reached. You can still look up dishes and booking times.','今日模型额度已用完，仍可查询菜品和预约时段。'):
+  T('Unable to check now. Please contact the restaurant.','暂时无法查询，请直接联系餐厅。');
+ const times=current&&item.booking?.times;
+ return `<article class="q-turn" ${current?'id="qreply" aria-live="polite"':''}>
+  <div class="qq">${E(item.message)}</div>
+  <div class="q-model-reply">${waiting?T('Checking…','正在查询…'):E(item.reply||error)}</div>
+  ${item.sources?.length?'<small class="q-source">'+T('References · ','参考资料 · ')+item.sources.map(E).join(' / ')+'</small>':''}
+  ${times?.length?`<div class="qs q-times">${times.map((time,i)=>btn(E(time),'chooseQTime('+i+')','outline')).join('')}</div>
+    <small>${T('Select a time to review your request.','点选时间，进入订位页核对。')}</small>`:''}
+  ${current&&(item.handoff||item.error)?contactLinks():''}
+ </article>`;
 }
 function ai(){
- const t=T,l=Q.history.at(-1)||{},key=l.key;
- if(!S.user)return '<section class="qing"><div class="qhero"><small>HU PAN &nbsp; / &nbsp; AI CONCIERGE</small><h1>'+t('Qingci · 青瓷','青瓷 · Qingci')+'</h1><div>'+t('Your dining concierge','湖畔专属宾客管家')+'</div></div><div class="qbody"><div class="panel blank" id="qsignin"><div class="avatar">'+icon('spark')+'</div><h2>'+t('Sign in to chat with Qingci','登录后与青瓷对话')+'</h2><p class="small">'+t('Qingci answers only for signed-in guests. You can browse the menu without signing in.','青瓷只为已登录的宾客解答。不登录也可以浏览菜单。')+'</p>'+btn(t('Sign in with Telegram','使用 Telegram 登录'),"loginPage('ai')",'tg',true)+'<p class="small">'+t('No Telegram? Our team can help you directly.','没有 Telegram？也可以直接联系餐厅：')+'</p>'+contactLinks()+'</div></div></section>';
- const buttons=btn(t('Menu','菜单'),'openMenu()')+btn(t('Reserve','预约'),'book()','outline');
- return '<section class="qing"><div class="qhero"><small>HU PAN &nbsp; / &nbsp; AI CONCIERGE</small><h1>'+t('Qingci · 青瓷','青瓷 · Qingci')+'</h1><div>'+t('Your dining concierge','湖畔专属宾客管家')+'</div></div><div class="qbody"><div class="row"><b>'+t('Welcome to Hu Pan','欢迎来到湖畔')+'</b><button class="textbtn" onclick="Q=freshQ();render();window.scrollTo(0,0)">'+t('Start over','重新开始')+'</button></div><p>'+t('What brings you to our table? Tell me your party size, budget and tastes, or ask about a tradition.','您好，我是青瓷。今晚有几位贵宾？告诉我预算和口味，我来配一桌菜。您也可以问我一道菜的故事。')+'</p><div class="qs">'+prompts().map((x,i)=>'<button onclick="askQ(prompts()['+i+'])">'+x+'</button>').join('')+'</div>'+(key?'<div id="qreply" aria-live="polite"><div class="qq">'+E(l.v)+'</div>'+(Q.busy?'<p>'+t('Qingci is thinking…','青瓷正在为您思考…')+'</p>':l.aiReply?'<div class="q-model-reply">'+E(l.aiReply)+'</div>':l.aiError?'<p class="small">'+(l.aiError==='ai_limit'?t('Daily AI limit reached. Contact our team below.','今日智能问答次数已达上限，请联系餐厅。'):t('The AI service is unavailable. Contact our team below.','智能服务暂时不可用，请联系餐厅。'))+'</p>':'')+(l.aiError?contactLinks():'')+'<div class="qs">'+buttons+'</div></div>':'')+'<form onsubmit="event.preventDefault();askQ(this.elements.query.value)"><input required maxlength="600" name="query" aria-label="'+t('Ask Qingci','问青瓷')+'" placeholder="'+t('Ask Qingci…','问问青瓷…')+'"><button '+(Q.busy?'disabled':'')+'>'+t('Send','发送')+'</button></form><small>'+t('AI concierge for signed-in guests · Sample prices · Confirm allergens with staff.','登录后使用 AI 管家 · 图价仅供参考 · 过敏原请向餐厅核实。')+'</small></div></section>'
+ const intro=`<div class="qhero"><small>HU PAN　 /　 DUBAI</small><h1>${T('Qingci · 青瓷','青瓷 · Qingci')}</h1>
+  <div>${T('Your dining concierge','湖畔用餐管家')}</div></div>`;
+ if(!S.user)return `<section class="qing">${intro}<div class="qbody" id="qsignin">
+  <h2>${T('Sign in to chat with Qingci','登录后与青瓷对话')}</h2>
+  <p>${T('Browse the menu without signing in, or contact our team.','无需登录即可浏览菜单，也可直接联系餐厅。')}</p>
+  ${btn(T('Sign in with Telegram','使用 Telegram 登录'),"loginPage('ai')",'primary',true)}${contactLinks()}</div></section>`;
+ return `<section class="qing">${intro}<div class="qbody">
+  <div class="row"><b>${T('How can I help?','想了解什么？')}</b>
+   <button class="textbtn" onclick="Q=freshQ();render();window.scrollTo(0,0)">${T('Start over','重新开始')}</button></div>
+  <p>${T('Ask about a dish, opening hours or a table. Include your date and party size for availability.',
+   '可以查菜价、营业时间和可预约时段。订位请告诉我日期和人数。')}</p>
+  <div class="qs">${prompts().map((x,i)=>'<button type="button" '+(Q.busy?'disabled':'')+' onclick="askQ(prompts()['+i+'])">'+E(x)+'</button>').join('')}</div>
+  ${Q.history.map((item,i)=>qAnswer(item,i===Q.history.length-1)).join('')}
+  <form onsubmit="event.preventDefault();askQ(this.elements.query.value)">
+   <input required ${Q.busy?'disabled':''} maxlength="600" name="query" autocomplete="off" aria-label="${T('Ask Qingci','问青瓷')}" placeholder="${T('Ask Qingci…','问问青瓷…')}">
+   <button ${Q.busy?'disabled':''}>${T('Send','发送')}</button>
+  </form>
+  <small>${T('Confirm allergies with staff. Please leave private details out of chat.','过敏及饮食限制请与店员核实。请勿在对话中填写个人隐私信息。')}</small>
+  <div class="qs q-links">${btn(T('Menu','菜单'),'openMenu()','outline')}${btn(T('Reserve','订位'),'book()','outline')}
+   <a class="btn outline" href="https://wa.me/971585886266" target="_blank" rel="noopener">${T('Contact staff','联系店员')}</a>
+  </div></div></section>`;
 }
