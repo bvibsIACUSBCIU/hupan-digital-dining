@@ -1,7 +1,7 @@
 'use strict';
 let tableCode=new URLSearchParams(location.search).get('table');
 let manual=false,manualId=null,table=null,tableLoading=false,tableEnded=false;
-let catalogReady=false,catalogLoading=false,catalogError=false,catalogRequest=null,working=false,invoice=null;
+let catalogReady=false,catalogLoading=false,catalogError=false,catalogRequest=null,catalogErrorDetail='',working=false,invoice=null;
 let catalogFetchedAt=0,catalogSlow=false;
 let orderDraft={},orderError='',focusedOrder=null;
 const basketOwner=()=>manual?'staff-'+manualId:String(S.user?.id??'');
@@ -85,13 +85,14 @@ function serviceNotice(){
 }
 function catalogNotice(){
  const retry=()=>S.page==='menu'?'<button type="button" class="btn outline" data-menu-retry>'+T('Try again','重新加载')+'</button>':btn(T('Try again','重新加载'),'refreshCatalog','outline');
+ const result=catalogErrorDetail?'<p class="small catalog-request-result">GET /api/commerce/catalog · '+E(catalogErrorDetail.slice(0,300))+'</p>':'';
  if(!catalogReady){
-  if(catalogError)return '<div class="panel error-state" role="alert"><p>'+T('Menu could not be loaded.','菜单暂时无法加载。')+'</p>'+retry()+contactLinks()+'</div>';
+  if(catalogError)return '<div class="panel error-state" role="alert"><p>'+T('Menu could not be loaded.','菜单暂时无法加载。')+'</p>'+result+retry()+contactLinks()+'</div>';
   const loading=catalogSlow?T('Connection is slow. Still trying to load the menu…','网络较慢，正在重试加载菜单…'):T('Checking today’s menu…','正在确认今日菜单…');
   return '<div class="panel blank loading-state" role="status"><span class="loading-dot"></span><p>'+loading+'</p></div>';
  }
  if(catalogSlow||catalogError)return '<div class="notice" role="status">'+
-  T('Showing the saved menu. Prices and availability are checked when you submit.','当前显示已缓存的菜单，提交时会核对价格和库存。')+(catalogError?retry():'')+'</div>';
+  T('Showing the saved menu. Prices and availability are checked when you submit.','当前显示已缓存的菜单，提交时会核对价格和库存。')+(catalogError?result+retry():'')+'</div>';
  return '';
 }
 function applyCatalog(c){
@@ -168,26 +169,31 @@ async function loadCatalog(deadline){
  const update=()=>{if(['menu','cart','checkout','home','reserve','detail'].includes(S.page))render()};
  // Only the public catalog is saved for offline browsing. The server revalidates orders.
  if(!catalogReady)try{const saved=catalogSnapshot();if(saved)applyCatalog(saved.data)}catch{}
- catalogLoading=!catalogReady;catalogError=false;catalogSlow=false;
+ catalogLoading=!catalogReady;catalogError=false;catalogSlow=false;catalogErrorDetail='';
  let updated=false;
  const slowTimer=setTimeout(()=>{catalogSlow=true;update()},3500);
  try{
   update();
-  if(navigator.onLine===false)return;
+  if(navigator.onLine===false){catalogErrorDetail='OFFLINE · Request was not sent';return}
   for(let attempt=0;attempt<3;attempt++){
    const remaining=deadline-performance.now();
    if(remaining<=0)break;
+   let responseResult='No HTTP response received';
    try{
-    const c=await commerce('catalog',undefined,Math.min(8000,remaining));
+    const c=await commerce('catalog',undefined,Math.min(8000,remaining),result=>{
+     responseResult='HTTP '+result.status+(result.ok?' · OK':' · error');
+    });
     applyCatalog(c);
-    updated=true;catalogFetchedAt=Date.now();saveCatalog(c);warmMenuImages();
+    updated=true;catalogErrorDetail='';catalogFetchedAt=Date.now();saveCatalog(c);warmMenuImages();
     return;
-   }catch{
+   }catch(error){
+    catalogErrorDetail='Attempt '+(attempt+1)+'/3 · '+responseResult+' · '+String(error?.name||'Error')+': '+String(error?.message||error);
     const delay=Math.min(600*(attempt+1),deadline-performance.now());
     if(attempt<2&&delay>0)await new Promise(resolve=>setTimeout(resolve,delay));
    }
   }
  }finally{
+  if(!updated&&!catalogErrorDetail)catalogErrorDetail='TIMEOUT · No catalog response within 26 seconds';
   clearTimeout(slowTimer);catalogLoading=false;catalogSlow=false;catalogError=!updated;update();
  }
 }

@@ -35,7 +35,12 @@ export function secure(res,pathname,requestId){
   h.set('referrer-policy','strict-origin-when-cross-origin');
   h.set('permissions-policy','geolocation=(self),camera=(),microphone=(),payment=()');
   if((h.get('content-type')||'').startsWith('text/html')){
-    if(pathname==='/'||pathname==='/index.html')h.set('cache-control','no-store');
+    if(pathname==='/'||pathname==='/index.html'){
+      h.set('cache-control','no-store, no-cache, max-age=0, must-revalidate');
+      h.set('cloudflare-cdn-cache-control','no-store');
+      h.set('pragma','no-cache');
+      h.set('expires','0');
+    }
     const staff=STAFF_PAGE.test(pathname);
     h.set('content-security-policy',CSP+(staff?"'none'":"'self' https://web.telegram.org https://*.telegram.org"));
     if(staff)h.set('x-frame-options','DENY');
