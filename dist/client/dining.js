@@ -97,8 +97,38 @@ function catalogNotice(){
 function applyCatalog(c){
  if(!Array.isArray(c.items))throw Error();
  if(c.live!==launchCfg.live||c.policyEn!==launchCfg.policyEn||c.policyZh!==launchCfg.policyZh){delete orderDraft.terms;delete S.bookingDraft.terms}
- launchCfg=c;
- menu.splice(0,menu.length,...c.items.map(d=>({...d,name:d.name||d.nameZh,price:d.priceFils/100,available:d.active&&!d.inquiry&&d.stock!==0})));
+ const categories=Array.isArray(c.categories)?c.categories.filter(category=>category&&typeof category==='object'&&typeof category.id==='string').map(category=>({...category,
+  name:typeof category.name==='string'?category.name:'',
+  nameEn:typeof category.nameEn==='string'?category.nameEn:'',
+  nameZh:typeof category.nameZh==='string'?category.nameZh:''
+ })):[];
+ const items=[];
+ for(const dish of c.items){
+  if(!dish||typeof dish!=='object'||Array.isArray(dish)||typeof dish.id!=='string'||!dish.id||!Number.isSafeInteger(dish.priceFils)||dish.priceFils<0)continue;
+  const wait=dish.waitMinutes;
+  items.push({...dish,
+   name:typeof dish.name==='string'?dish.name:typeof dish.nameZh==='string'?dish.nameZh:'',
+   nameZh:typeof dish.nameZh==='string'?dish.nameZh:'',
+   desc:typeof dish.desc==='string'?dish.desc:'',
+   descZh:typeof dish.descZh==='string'?dish.descZh:'',
+   allergens:typeof dish.allergens==='string'?dish.allergens:'',
+   image:typeof dish.image==='string'?dish.image:'',
+   photo:typeof dish.photo==='string'?dish.photo:'',
+   group:typeof dish.group==='string'?dish.group:'',
+   tags:Array.isArray(dish.tags)?dish.tags.filter(tag=>typeof tag==='string'):[],
+   waitMinutes:wait&&typeof wait==='object'&&Number.isFinite(wait.min)&&Number.isFinite(wait.max)?{min:wait.min,max:wait.max}:null,
+   active:dish.active===true,
+   inquiry:dish.inquiry===true,
+   dinein:dish.dinein===true,
+   pickup:dish.pickup===true,
+   delivery:dish.delivery===true,
+   price:dish.priceFils/100,
+   available:dish.active===true&&!dish.inquiry&&dish.stock!==0
+  });
+ }
+ if(!items.length)throw Error('catalog_items_invalid');
+ launchCfg={...c,categories,items};
+ menu.splice(0,menu.length,...items);
  catalogReady=true;catalogError=false;
 }
 function refreshCatalog({initial=false,force=false}={}){
