@@ -1,7 +1,7 @@
 'use strict';
 let tableCode=new URLSearchParams(location.search).get('table');
 let manual=false,manualId=null,table=null,tableLoading=false,tableEnded=false;
-let catalogReady=false,catalogLoading=false,catalogError=false,catalogRequest=0,working=false,invoice=null;
+let catalogReady=false,catalogLoading=false,catalogError=false,catalogRequest=null,working=false,invoice=null;
 let orderDraft={},orderError='',focusedOrder=null;
 const basketOwner=()=>manual?'staff-'+manualId:String(S.user?.id??'');
 const basketScope=()=>[basketOwner(),S.fulfil,S.fulfil==='dinein'?tableCode:null,table?.diningId].join('|');
@@ -24,8 +24,7 @@ const cartTotal=()=>cartLines().reduce((s,l)=>s+(menu.find(d=>d.id===l.id)?.pric
 const warning=()=>!catalogReady?'':launchCfg.paused?'<p class="notice">'+T('Requests are paused. Please contact the restaurant.','新申请已暂停，请联系餐厅。')+'</p>':liveMode()?'':'<p class="notice">'+T('Trial only. No food will be prepared and no payment taken.','试运营演练，不实际出餐或收款。')+'</p>';
 async function readTable(){
  if(new URLSearchParams(location.search).get('staff')==='1'&&!tableCode){
-  const res=await fetch('/api/staff/me');
-  const staff=res.ok?await res.json():null;
+  const staff=await fetchTimeout('/api/staff/me',{},8000,r=>r.ok?r.json():null);
   manual=!!staff?.permissions.includes('manage_orders');
   manualId=staff?.staff?.id;
   if(!manual){location.replace('/staff-login');return}
@@ -88,27 +87,37 @@ function applyCatalog(c){
  menu.splice(0,menu.length,...c.items.map(d=>({...d,name:d.name||d.nameZh,price:d.priceFils/100,available:d.active&&!d.inquiry&&d.stock!==0})));
  catalogReady=true;catalogError=false;
 }
-async function refreshCatalog(){
- const request=++catalogRequest;
+function refreshCatalog(initial=false){
+ if(!catalogRequest){
+  const deadline=(initial?0:performance.now())+26000;
+  catalogRequest=loadCatalog(deadline).finally(()=>{catalogRequest=null});
+ }
+ return catalogRequest;
+}
+async function loadCatalog(deadline){
+ const update=()=>{if(['menu','cart','checkout','home','reserve','detail'].includes(S.page))render()};
  // Stale-while-revalidate: show the last good menu instantly, refresh behind it.
  // Prices/stock are re-checked server-side at submit (expected_total_fils).
  if(!catalogReady)try{const cached=JSON.parse(localStorage.getItem('hp-catalog')||'null');if(cached&&Date.now()-cached.at<86400000)applyCatalog(cached.data)}catch{}
  catalogLoading=!catalogReady;if(!catalogReady)catalogError=false;
- if(['menu','cart','checkout','home','reserve','detail'].includes(S.page))render();
- let lastError;
- for(let attempt=0;attempt<3;attempt++){
-  try{
-   const c=await commerce('catalog');
-   if(request!==catalogRequest)return;
-   applyCatalog(c);
-   try{localStorage.setItem('hp-catalog',JSON.stringify({at:Date.now(),data:c}))}catch{}
-   lastError=null;break;
-  }catch(e){lastError=e;if(request!==catalogRequest)return;if(attempt<2)await new Promise(r=>setTimeout(r,600*(attempt+1)))}
+ try{
+  update();
+  for(let attempt=0;attempt<3;attempt++){
+   const remaining=deadline-performance.now();
+   if(remaining<=0)break;
+   try{
+    const c=await commerce('catalog',undefined,Math.min(8000,remaining));
+    applyCatalog(c);
+    try{localStorage.setItem('hp-catalog',JSON.stringify({at:Date.now(),data:c}))}catch{}
+    return;
+   }catch{
+    const delay=Math.min(600*(attempt+1),deadline-performance.now());
+    if(attempt<2&&delay>0)await new Promise(resolve=>setTimeout(resolve,delay));
+   }
+  }
+ }finally{
+  catalogLoading=false;catalogError=!catalogReady;update();
  }
- if(lastError&&request===catalogRequest&&!catalogReady){catalogReady=false;catalogError=true}
- if(request!==catalogRequest)return;
- catalogLoading=false;
- if(['menu','cart','checkout','home','reserve','detail'].includes(S.page))render();
 }
 function channel(fulfil){
  if(working||(!identityReady&&!manual))return;
@@ -150,7 +159,7 @@ function foodPage(i){
  return back('menu')+serviceNotice()+tableInfo()+`<div class="food-view"><div>${picture(d)}</div><section>
  <small>${E(tags(d))}</small><h1>${E(tm(d,'name'))}</h1><h2>${amount(d.priceFils)}</h2>
  <p>${E(tm(d,'desc'))}</p><p>${E(d.allergens||T('Please tell staff about any allergies or spice preferences.','如有过敏或辣度要求，请告知服务员。'))}</p>
- ${!d.available||!d[S.fulfil]||orderingBlocked()?contactLinks():`<textarea id="item-note" maxlength="300" placeholder="${T('Special requests','做法要求')}"></textarea>${btn(T('Add to basket','加入购物车'),"add("+i+",1,document.getElementById('item-note').value)")}${btn(T('View basket','查看购物车'),"go('checkout')",'outline')}`}</section></div>`;
+ ${!d.available||!d[S.fulfil]||orderingBlocked()?contactLinks():`<textarea id="item-note" maxlength="300" placeholder="${T('Special requests','做法要求')}"></textarea>${btn(T('Add to basket','加入购物车'),"add("+i+",1,document.getElementById('item-note').value)")}${basketLink(T('View basket','查看购物车'),'btn outline')}`}</section></div>`;
 }
 function menuResults(){
  const rows=menu.map((d,i)=>({d,i})).filter(({d})=>(d[S.fulfil]||d.inquiry)&&d.active&&
@@ -169,7 +178,7 @@ function menuPage(){
  <select aria-label="${T('Category','分类')}" onchange="S.filter=this.value;render()"><option value="all">${T('All categories','全部分类')}</option>
  ${(launchCfg.categories||[]).map(c=>`<option value="${E(c.id)}" ${S.filter===c.id?'selected':''}>${E(T(c.nameEn||c.name,c.nameZh))}</option>`).join('')}</select></div>
  <div id="plates" aria-live="polite">${menuResults()}</div>`)+
- (qtyTotal()?`<button class="basket-bar" onclick="go('checkout')">${T('Review & submit','查看并提交')} · ${qtyTotal()}<b>${amount(cartTotal())} →</b></button>`:'');
+ (qtyTotal()?basketLink(T('Review & submit','查看并提交')+' · '+qtyTotal()+'<b>'+amount(cartTotal())+' →</b>','basket-bar'):'');
 }
 function cartRows(){
  return cartLines().map((line,n)=>{
@@ -206,15 +215,17 @@ function checkout(){
  btn(T('Continue choosing dishes','继续选菜'),"go('menu')",'outline')+
  (qtyTotal()&&catalogReady?'<section class="panel">'+cartRows()+'</section>':catalogReady&&!qtyTotal()?'<p>'+T('Your basket is empty.','购物车为空。')+'</p>':'')+
  '<p class="notice order-error" role="alert" tabindex="-1" '+(orderError?'':'hidden')+'>'+E(orderError)+'</p>';
- if(!qtyTotal()||!identityReady&&!manual||!catalogReady||catalogLoading)return intro;
- if(orderingBlocked())return intro+contactLinks();
- if(!validCart())return intro+'<p>'+T('Adjust or remove unavailable dishes.','请调整数量或移除不可用菜品。')+'</p>';
+ if(!qtyTotal())return intro;
+ if(!identityReady&&!manual)return intro+telegramSignInNotice();
+ const login=!S.user&&!manual?telegramSignInNotice()+'<p>'+T('Sign in to submit. Your basket will be here when you return.','登录后即可提交，已选菜品会保留。')+'</p>'+signIn('cart'):'';
+ if(!catalogReady||catalogLoading)return intro+login;
+ if(orderingBlocked())return intro+(login||contactLinks());
+ if(!validCart())return intro+'<p>'+T('Adjust or remove unavailable dishes.','请调整数量或移除不可用菜品。')+'</p>'+login;
  const fee=delivery?`<div class="notice"><strong>${T('Delivery fee and final total pending','运费与最终总额待核')}</strong>
   <p>${T('Staff will verify your delivery and send the final amount for your approval before preparation.','员工核实配送信息后会发出最终总额，您同意后才开始备餐。')}</p>
   <p>${T('Delivery up to 20 km. Minimum food subtotal ','配送上限 20 公里。起送金额 ')}${amount(launchCfg.minDeliveryFils||0)}.</p>
   ${launchCfg.deliveryArea?'<p>'+E(launchCfg.deliveryArea)+'</p>':''}</div>`:'';
- if(delivery&&cartTotal()<launchCfg.minDeliveryFils)return intro+fee;
- if(!S.user&&!manual)return intro+fee+'<p>'+T('Sign in to submit. Your basket will be here when you return.','登录后即可提交，已选菜品会保留。')+'</p>'+signIn('checkout');
+ if(login||delivery&&cartTotal()<launchCfg.minDeliveryFils)return intro+fee+login;
  return intro+fee+`<form class="order-form" id="checkout-form" onsubmit="sendRequest(event,false)">
  ${manual?`<label>代录来源<select name="source"><option value="phone">电话</option><option value="whatsapp" ${d.source==='whatsapp'?'selected':''}>WhatsApp</option></select></label>`:''}
  ${dine?'':contactFields(d)+whenField(0,d.date)+field('time',T('Requested time · Dubai (staff confirms)','期望时间 · 迪拜（由员工确认）'),'time','',d.time)}
@@ -443,4 +454,6 @@ async function resumeDining(){
 document.addEventListener('visibilitychange',resumeDining);
 setInterval(resumeDining,20000);
 if(tableCode)S.fulfil='dinein';
-render();
+try{history.replaceState(pageState(),'')}catch{}
+refreshCatalog(true);
+initTelegram();

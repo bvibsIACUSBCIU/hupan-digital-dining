@@ -29,6 +29,12 @@ close:'<path d="m6 6 12 12M18 6 6 18"/>'
 };
 const icon=k=>'<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">'+(I[k]||I.spark)+'</svg>';
 const btn=(txt,call,kind='primary',wide=false)=>'<button type="button" class="btn '+kind+(wide?' wide':'')+'" onclick="'+call+'">'+txt+'</button>';
+function basketLink(content,kind,label=''){
+ const url=new URL(location.href);
+ url.searchParams.delete('tgWebAppStartParam');
+ url.searchParams.set('view','cart');
+ return '<a class="'+kind+'" href="'+E(url.pathname+url.search)+'" data-basket'+(label?' aria-label="'+E(label)+'"':'')+'>'+content+'</a>';
+}
 const img=(src,alt='',cls='')=>'<img class="'+cls+'" src="'+pics+src+'" alt="'+E(alt)+'" loading="'+(cls==='hero-pic'?'eager':'lazy')+'">';
 let telegramBackBound=false,navigationDepth=0;
 const pageState=()=>({hupan:true,depth:navigationDepth,page:S.page,item:S.item,story:S.story,profileReturn:S.profileReturn,order:S.page==='order'?focusedOrder:null});
@@ -68,7 +74,8 @@ function add(i,n=1,note=''){
  const dish=menu[i];
  if(!dish||working)return;
  if(n>0){
-  if(orderingBlocked()||(!identityReady&&!manual))return;
+  if(orderingBlocked())return;
+  if(!identityReady&&!manual)return toast(T('Checking your sign-in. Please try again in a moment.','正在确认登录状态，请稍后重试。'));
   if(S.fulfil==='dinein'&&!S.user)return loginPage('menu');
   if(qtyTotal()+n>80)return toast(T('Maximum 80 items per order','每单最多 80 份'));
   if((S.cart[dish.id]?.qty||0)+n>30)return toast(T('Maximum 30 per dish','每道菜最多 30 份'));
@@ -104,7 +111,8 @@ function reviewForm(id){
 }
 let launchCfg={live:false};
 const liveMode=()=>launchCfg.live===true;
-let tgConfig={configured:false},identityReady=false;
+const telegramEntry=new URLSearchParams(location.search).get('from')==='tg'||new URLSearchParams(location.hash.slice(1)).has('tgWebAppData');
+let tgConfig={configured:false},identityReady=false,telegramSignInFailed=false;
 // 没有 Telegram 的顾客：直接联系餐厅（号码来自品牌资料中的预订热线）。
 function contactLinks(){return '<div class="contact-links"><a class="btn outline" href="https://wa.me/971585886266?text=Hello%20HU%20PAN" target="_blank" rel="noopener">'+T('WhatsApp us','WhatsApp 联系')+'</a><a class="btn outline" href="tel:+971585886266">'+T('Call +971 58 588 6266','致电 +971 58 588 6266')+'</a><a class="btn outline" href="tel:+97145761932">'+T('Call +971 4 576 1932','致电 +971 4 576 1932')+'</a></div>'}
 async function signedIn({user}){
@@ -122,15 +130,18 @@ function commerceId(){return crypto.randomUUID()}
 function commerceError(code){return ({telegram_login_required:T('Open Hu Pan from Telegram and sign in.','请在 Telegram 中打开湖畔并登录。'),stock_or_price_changed:T('Menu or stock changed. Refresh the menu and try again.','菜单或库存已更新，请刷新菜单后重试。'),coupon_unavailable:T('Coupon unavailable or already used.','优惠券不可用或已使用。'),review_unavailable:T('Only completed paid orders can be reviewed once.','仅已付款且完成的正式订单可评价一次。'),invalid_reservation_link:T('Booking link is no longer valid.','关联预约已失效。'),invalid_preorder:T('Preselected dishes changed. Check your basket.','预选菜品已变更，请检查购物车。'),delivery_not_available:T('Delivery payment is not yet available.','外卖支付暂未开放。'),invalid_payment_method:T('Select the correct fulfilment payment method.','请选择正确的支付方式。'),outside_hours:T('Choose a time within opening hours.','请选择营业时间内的时段。'),slot_unavailable:T('This slot or party size is unavailable.','该时段或人数暂不可预约。'),minimum_order:T('Minimum delivery order not met.','未达到起送金额。'),invalid_order:T('Check contact number, quantities, preferred time and trial confirmation.','请检查联系电话、数量、时间及试运营确认。'),invalid_reservation:T('Check your reservation date, time and contact details.','请检查预约日期、时段和联系方式。'),not_cancellable:T('Only pending requests can be cancelled.','仅待审核申请可取消。')})[code]||T('Could not complete the request. Please retry.','请求未完成，请重试。')}
 async function fetchTimeout(url,opts={},ms=8000,readResponse=r=>r){
  const ctl=new AbortController();
- const timer=setTimeout(()=>ctl.abort(),ms);
+ let timer;
+ // Reject even if the host WebView does not settle an aborted fetch or body read.
+ const timeout=new Promise((_,reject)=>{
+  timer=setTimeout(()=>{reject(new DOMException('Request timed out','AbortError'));ctl.abort()},ms);
+ });
  try{
-  const r=await fetch(url,{...opts,signal:ctl.signal});
-  return await readResponse(r);
+  return await Promise.race([fetch(url,{...opts,signal:ctl.signal}).then(readResponse),timeout]);
  }finally{clearTimeout(timer)}
 }
-async function commerce(path,data){
+async function commerce(path,data,ms=data===undefined?8000:15000){
  const opts=data===undefined?{}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)};
- return fetchTimeout('/api/commerce/'+path,opts,data===undefined?8000:15000,async r=>{
+ return fetchTimeout('/api/commerce/'+path,opts,ms,async r=>{
   const j=await r.json();
   if(!r.ok){
    if(r.status===401&&S.user){const page=S.page;resetGuest();loginPage(page)}
@@ -152,46 +163,90 @@ function captureMeta(start,cid,params){
 }
 async function loadProfile(){const user=S.user;loadLoyalty();try{const r=await fetch('/api/commerce/profile');if(!r.ok)return;const j=await r.json();if(S.user!==user)return;S.consent=j.profile.marketing_consent===1;S.preference=j.profile.notes||'';if(S.page==='member')render()}catch{}}
 async function saveProfile(){const yes=document.getElementById('guest-optin')?.checked===true,notes=document.getElementById('guest-preference')?.value||'';try{await commerce('profile',{marketing_consent:yes,notes});S.consent=yes;S.preference=notes;toast(T('Preferences saved','偏好已保存'))}catch(e){toast(commerceError(e.message))}}
+function waitForTelegram(){
+ const sdk=document.getElementById('telegram-sdk'),web=window.Telegram?.WebApp;
+ if(web||!sdk)return Promise.resolve(web);
+ return new Promise(resolve=>{
+  const done=()=>{
+   clearTimeout(timer);
+   sdk.removeEventListener('load',done);sdk.removeEventListener('error',done);
+   resolve(window.Telegram?.WebApp);
+  };
+  const timer=setTimeout(done,3500);
+  sdk.addEventListener('load',done);sdk.addEventListener('error',done);
+ });
+}
+function loadTelegramConfig(){
+ return fetchTimeout('/api/telegram/config',{},6000,r=>r.json()).then(c=>{
+  if(!c||typeof c.configured!=='boolean')return;
+  tgConfig=c;
+  if(S.page==='login'||S.page==='home')render();
+ }).catch(()=>{});
+}
+function readTelegramSession(){
+ return fetchTimeout('/api/telegram/session',{},6000,r=>r.json()).catch(()=>null);
+}
+async function resolveIdentity(web,session,initial){
+ try{
+  let user=(await session)?.user||null;
+  if(web?.initData){
+   // A shared device can switch Telegram accounts while retaining its cookies.
+   const current=web.initDataUnsafe?.user?.id;
+   if(!current||String(current)!==String(user?.id)){
+    const login=await fetchTimeout('/api/telegram/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({initData:web.initData})},8000,r=>{
+     if(!r.ok)throw Error('telegram_login_failed');
+     return r.json();
+    });
+    user=login.user;
+   }
+   if(!user)throw Error('telegram_login_failed');
+  }else if(telegramEntry){throw Error('telegram_unavailable')}
+  S.user=user;
+ }catch{telegramSignInFailed=telegramEntry||!!web?.initData}
+ try{await readTable()}catch{}
+ restoreBasket(true,initial);
+ if(S.user)loadProfile();
+ identityReady=true;
+ if(S.page==='login'&&S.user)go(S.profileReturn||'member',{replace:true});
+ else{render();if(S.page==='orders'||S.page==='order')loadMyActivity()}
+}
+async function retryTelegramSignIn(){
+ if(!identityReady||S.user)return;
+ identityReady=false;telegramSignInFailed=false;
+ render();
+ loadTelegramConfig();
+ const session=readTelegramSession();
+ await resolveIdentity(await waitForTelegram(),session,false);
+}
+function telegramSignInNotice(){
+ if(!identityReady)return '<p role="status">'+T('Checking your sign-in…','正在确认登录状态…')+'</p>';
+ if(!telegramSignInFailed)return '';
+ return '<p role="alert">'+T('Telegram could not sign you in automatically. Retry or use a Hu Pan code.','Telegram 自动登录未完成，请重试或使用湖畔登录码。')+'</p>'+
+  btn(T('Retry Telegram sign-in','重试 Telegram 登录'),'retryTelegramSignIn()','outline');
+}
 async function initTelegram(){
- const web=window.Telegram?.WebApp,params=new URLSearchParams(location.search);
+ const params=new URLSearchParams(location.search),depth=navigationDepth;
+ loadTelegramConfig();
+ const session=readTelegramSession(),web=await waitForTelegram();
  try{web?.ready();if(web?.initData)web.expand()}catch{}
  const start=web?.initDataUnsafe?.start_param||params.get('tgWebAppStartParam')||'';
- const targets=['home','menu','reserve','ai','member','tea','orders'];
+ const targets=['home','menu','cart','reserve','ai','member','tea','orders'];
  let dest=params.get('view')||'home',cid=params.get('campaign');
  const campaign=start.match(/^c_([a-f0-9-]{36})_(home|menu|reserve|ai|member|tea)$/);
- if(campaign){cid=campaign[1];dest=campaign[2]}else if(targets.includes(start))dest=start;
+ if(campaign)cid=campaign[1];
+ if(dest!=='cart'){if(campaign)dest=campaign[2];else if(targets.includes(start))dest=start}
  if(tableCode&&!params.has('view'))dest='menu';
  if(!targets.includes(dest))dest='home';
  if(!get('language','')&&web?.initDataUnsafe?.user?.language_code?.startsWith('zh'))S.lang='zh';
  if(tableCode)S.fulfil='dinein';
- try{history.replaceState(pageState(),'')}catch{}
- if(S.page==='home'){if(dest==='tea')book('tea');else if(dest!=='home')go(dest);else render()}
+ if(navigationDepth===depth&&S.page==='home'){if(dest==='tea')book('tea');else if(dest!=='home')go(dest);else render()}
+ syncTelegramBackButton();
  try{captureMeta(start,cid,params)}catch{}
  if(cid&&/^[0-9a-f-]{36}$/.test(cid))try{
   const key='hp-visit-'+cid;
   if(!sessionStorage.getItem(key)){sessionStorage.setItem(key,'1');fetch('/api/marketing/visit',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:cid})}).catch(()=>{})}
  }catch{}
- const catalog=refreshCatalog();
- try{
-  const [c,s]=await Promise.all([fetchTimeout('/api/telegram/config',{},6000).then(r=>r.json()),fetchTimeout('/api/telegram/session',{},6000).then(r=>r.json())]);
-  tgConfig=c;
-  if(web?.initData&&c.configured){
-   // A shared device can switch Telegram accounts while retaining its cookies.
-   const current=web.initDataUnsafe?.user?.id;
-   if(!s.user||!current||String(current)!==String(s.user.id)){
-    const r=await fetchTimeout('/api/telegram/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({initData:web.initData})},8000);
-    if(!r.ok)throw Error('telegram');
-    s.user=(await r.json()).user;
-   }
-  }
-  S.user=s.user||null;
-  await readTable();restoreBasket(true,true);
-  if(S.user)loadProfile();
- }catch{toast(T('Unable to sign in. Use a Hu Pan code in Member.','未能自动登录，请到会员页使用湖畔登录码。'))}
- identityReady=true;
- if(S.page==='login'&&S.user)go(S.profileReturn||'member',{replace:true});
- else{render();if(S.page==='orders'||S.page==='order')loadMyActivity()}
- await catalog;
+ await resolveIdentity(web,session,true);
 }
 function loginPage(returnPage='member'){S.profileReturn=returnPage;go('login')}
 function resetGuest(){S.user=null;Q=freshQ();S.cart={};table=null;loyalty=null;S.preference="";S.orders=[];S.reservations=[];activityLoaded=false;S.member=false;S.consent=false;S.bookingDraft={};S.qNote='';focusedOrder=null;reviewedOrders.clear();activityError='';clearOrderDraft();persist()}
@@ -208,6 +263,7 @@ const stories=[
 ];
 function loginPageHTML(){
  return back(S.profileReturn==='member'?'home':S.profileReturn)+head(T('Your dining account','您的餐饮账户'))+
+ (identityReady?telegramSignInNotice():'')+
  '<div class="panel blank" id="guestCode">'+T('Connecting…','正在连接…')+'</div>'+
  btn(T('Continue browsing','继续浏览'),"go('home')",'outline',true)+
  '<div class="panel blank"><h2>'+T('No Telegram?','没有 Telegram？')+'</h2>'+contactLinks()+'</div>';
@@ -242,8 +298,14 @@ bar.addEventListener('click',event=>{
  else go(target);
  event.preventDefault();
 });
-function render(){document.documentElement.lang=S.lang==='zh'?'zh-CN':'en';let page=S.page;let html=({home,story:journalPage,menu:menuPage,detail:()=>foodPage(S.item),cart:checkout,checkout,reserve:reservePage,orders:ordersPage,order:orderPage,sandbox:demoPage,login:loginPageHTML,member:memberPage,ai}[page]||home)();let narrow=['cart','checkout','sandbox','reserve','login','member','ai','orders','order'].includes(page);document.getElementById('app').innerHTML='<div class="shell"><header class="top"><button class="brand" onclick="go(\'home\')"><img class="brand-logo" src="/assets/logo.png" alt="HU PAN 湖畔"></button><div class="tools"><button class="tool lang" onclick="language()" aria-label="Change language">'+T('中文','EN')+'</button><button class="tool" onclick="go(\'orders\')" aria-label="'+T('Orders','订单')+'">'+icon('order')+'</button><button class="tool" onclick="go(\'cart\')" aria-label="'+T('Basket','购物车')+'">'+icon('bag')+(qtyTotal()?'<em>'+qtyTotal()+'</em>':'')+'</button><button class="tool" onclick="'+(S.user?"go('member')":"loginPage('member')")+'" aria-label="'+T('Sign in','登录')+'">'+icon('user')+'</button></div></header><main class="'+(page==='home'?'':'main '+(narrow?'narrow':''))+'">'+html+(page==='home'&&tgConfig.channel?'<section class="channel-join"><div><p>'+T('HU PAN · Official Channel','湖畔 · 官方订阅频道')+'</p><h2>'+T('Stay close to Hu Pan','与湖畔保持联系')+'</h2><span>'+T('Stories, seasonal menus and invitations.','文化故事、时令菜品及专属活动。')+'</span></div><a class="btn primary" href="https://t.me/'+E(tgConfig.channel.slice(1))+'" target="_blank" rel="noopener">'+T('Join our Telegram channel','订阅 Telegram 频道')+'</a></section>':'')+'<div class="status-note">'+(!catalogReady?'':liveMode()?T('HU PAN · Pay at the restaurant or on delivery','湖畔 · 到店或货到付款'):T('Trial only · No actual orders or payments','试运营演练 · 不实际出餐或收款'))+'</div>'+'</main></div>';drawNav(page);
+const appRoot=document.getElementById('app');
+appRoot.addEventListener('click',event=>{
+ const link=event.target.closest('a[data-basket]');
+ if(!link||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+ go('cart');
+ event.preventDefault();
+});
+function render(){document.documentElement.lang=S.lang==='zh'?'zh-CN':'en';let page=S.page;let html=({home,story:journalPage,menu:menuPage,detail:()=>foodPage(S.item),cart:checkout,checkout,reserve:reservePage,orders:ordersPage,order:orderPage,sandbox:demoPage,login:loginPageHTML,member:memberPage,ai}[page]||home)();let narrow=['cart','checkout','sandbox','reserve','login','member','ai','orders','order'].includes(page);appRoot.innerHTML='<div class="shell"><header class="top"><button class="brand" onclick="go(\'home\')"><img class="brand-logo" src="/assets/logo.png" alt="HU PAN 湖畔"></button><div class="tools"><button class="tool lang" onclick="language()" aria-label="Change language">'+T('中文','EN')+'</button><button class="tool" onclick="go(\'orders\')" aria-label="'+T('Orders','订单')+'">'+icon('order')+'</button>'+basketLink(icon('bag')+(qtyTotal()?'<em>'+qtyTotal()+'</em>':''),'tool',T('Basket','购物车'))+'<button class="tool" onclick="'+(S.user?"go('member')":"loginPage('member')")+'" aria-label="'+(S.user?T('Member','会员'):T('Sign in','登录'))+'">'+icon('user')+'</button></div></header><main class="'+(page==='home'?'':'main '+(narrow?'narrow':''))+'">'+html+(page==='home'&&tgConfig.channel?'<section class="channel-join"><div><p>'+T('HU PAN · Official Channel','湖畔 · 官方订阅频道')+'</p><h2>'+T('Stay close to Hu Pan','与湖畔保持联系')+'</h2><span>'+T('Stories, seasonal menus and invitations.','文化故事、时令菜品及专属活动。')+'</span></div><a class="btn primary" href="https://t.me/'+E(tgConfig.channel.slice(1))+'" target="_blank" rel="noopener">'+T('Join our Telegram channel','订阅 Telegram 频道')+'</a></section>':'')+'<div class="status-note">'+(!catalogReady?'':liveMode()?T('HU PAN · Pay at the restaurant or on delivery','湖畔 · 到店或货到付款'):T('Trial only · No actual orders or payments','试运营演练 · 不实际出餐或收款'))+'</div>'+'</main></div>';drawNav(page);
  bindRequestDraft();
  if(page==='login'&&identityReady)mountLogin(document.getElementById('guestCode'),tgConfig,false,S.lang==='zh',signedIn);
 }
-window.addEventListener('DOMContentLoaded',initTelegram);
