@@ -23,7 +23,7 @@ export async function pruneRateLimits(e,keepMs=86400000){
 }
 
 // Staff pages are never embedded. Guest pages must stay embeddable in Telegram Web (web.telegram.org).
-const STAFF_PAGE=/^\/(operations|launch|marketing|staff|staff-login)(\.html)?$/;
+const STAFF_PAGE=/^\/(operations|tables|settlement|reservations|launch|marketing|staff|staff-login)(\.html)?$/;
 const CSP="default-src 'self'; script-src 'self' 'unsafe-inline' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self'; connect-src 'self' https://oauth.telegram.org; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'self' https://telegram.org https://*.telegram.org; frame-ancestors ";
 // No Cross-Origin-Opener-Policy: the Telegram login widget needs window.opener for its popup.
 export function secure(res,pathname,requestId){

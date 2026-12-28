@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "hupan-local",
+      "runtimeExecutable": "/Users/mark/VSCode/hupan-digital-dining/tools/dev.sh",
+      "runtimeArgs": [],
+      "port": 8788
+    }
+  ]
+}

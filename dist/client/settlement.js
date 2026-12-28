@@ -1,0 +1,267 @@
+'use strict';
+const API='/api/operations/settlement';
+const $=id=>document.getElementById(id);
+let en=false, book=null, correction=null, tab='register', busy=false, refundId=null;
+const t=(zh,english)=>en?english:zh;
+const money=n=>(n/100).toFixed(2);
+const paidBy=m=>m==='cash'?t('现金','Cash'):t('刷卡','Card');
+const writable=()=>book.mode===(book.live?'live':'trial');
+const query=()=>new URLSearchParams({day:$('day').value,mode:$('mode').value});
+const matches=(str,filter)=>str.toLowerCase().includes($(filter).value.trim().toLowerCase());
+function fils(value){
+  const [whole,fraction='']=value.trim().split('.');
+  if(!/^\d{1,8}(\.\d{1,2})?$/.test(value.trim())) return null;
+  const n=Number(whole)*100+Number(fraction.padEnd(2,'0'));
+  return n>0&&n<=1000000000?n:null;
+}
+function el(tag,content='',cls=''){
+  const node=document.createElement(tag);
+  node.textContent=content;
+  node.className=cls;
+  return node;
+}
+function button(label,fn){
+  const node=el('button',label,'link');
+  node.type='button';
+  node.onclick=fn;
+  return node;
+}
+function pair(dl,name,value,cls=''){
+  dl.append(el('dt',name,cls),el('dd',value,cls));
+}
+function notice(msg='',error=false){
+  $('notice').className=error?'error':'';
+  $('notice').textContent=msg;
+}
+function selectTab(name){
+  tab=name;
+  document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===tab)));
+  $('register').hidden=tab!=='register';
+  $('ledger').hidden=!['history','issues'].includes(tab);
+  $('report').hidden=tab!=='report';
+  if(!$('ledger').hidden) renderTickets();
+}
+function reset(ticket=null){
+  correction=ticket;
+  $('register').reset();
+  $('extras').replaceChildren();
+  $('terminal').disabled=$('ticket').disabled=!!ticket;
+  $('reasonRow').hidden=!ticket;
+  $('reason').required=!!ticket;
+  if(ticket){
+    $('terminal').value=ticket.terminal;
+    $('ticket').value=ticket.ticket_no;
+    $('amount').value=money(ticket.amount_fils);
+    $('method').value=ticket.method;
+    ticket.pos_items.forEach(addItem);
+  }
+  renderBatches(new Set(ticket?.allocations.map(x=>x.order_id)));
+}
+function renderBatches(selected){
+  $('batches').replaceChildren();
+  $('editor').textContent=correction?t('更正差异票','Correct discrepancy'):t('收银机小票','POS receipt');
+  for(const order of book.orders){
+    if(order.ticket_id && order.ticket_id!==correction?.id) continue;
+    const label=el('label','','item'),check=el('input'),meta=el('span');
+    check.type='checkbox';
+    check.value=order.id;
+    check.checked=selected.has(order.id);
+    const title=order.fulfil==='dinein'?t('桌 ','Table ')+(order.table_id||'—'):
+      order.fulfil==='pickup'?t('自提','Pickup'):t('外卖','Delivery');
+    meta.append(el('strong',title+' · '+(order.pos_ref||'—')),el('small',order.id));
+    label.append(check,meta,el('b',money(order.total_fils)));
+    $('batches').append(label);
+  }
+  if(!$('batches').children.length) $('batches').append(el('p',t('没有待结批次','No open batches'),'muted'));
+  preview();
+}
+function addItem(item={}){
+  const row=el('div','','extra'),price=el('input'),reason=el('input');
+  price.inputMode='decimal';
+  price.placeholder='AED';
+  price.required=reason.required=true;
+  price.setAttribute('aria-label',t('独有项金额','POS item amount'));
+  reason.placeholder=t('菜名及凭据','Item and evidence');
+  reason.setAttribute('aria-label',reason.placeholder);
+  reason.maxLength=150;
+  if(item.amount_fils) price.value=money(item.amount_fils);
+  reason.value=item.reason||'';
+  const remove=button('×',()=>{row.remove();preview()});
+  remove.setAttribute('aria-label',t('移除此项','Remove item'));
+  row.append(price,reason,remove);
+  $('extras').append(row);
+}
+function draft(){
+  const ids=new Set(Array.from($('batches').querySelectorAll('input:checked'),n=>n.value));
+  const allocations=book.orders.filter(o=>ids.has(o.id)).map(o=>({order_id:o.id,amount_fils:o.total_fils}));
+  const pos_items=Array.from($('extras').children,row=>({
+    amount_fils:fils(row.children[0].value),reason:row.children[1].value.trim()
+  }));
+  return {mode:book.mode,service_day:book.service_day,terminal:$('terminal').value,ticket_no:$('ticket').value,
+    amount_fils:fils($('amount').value),method:$('method').value,allocations,pos_items,
+    ...(correction?{action:'correct',replaces:correction.id,reason:$('reason').value.trim()}:{action:'collect'})};
+}
+function preview(){
+  const x=draft(),dl=$('preview');
+  const selected=book.orders.find(o=>o.id===x.allocations[0]?.order_id);
+  const byId=new Map(book.orders.map(o=>[o.id,o]));
+  for(const label of $('batches').querySelectorAll('label')){
+    const input=label.firstChild,o=byId.get(input.value);
+    input.disabled=!!selected && !input.checked && (!selected.dining_id||selected.dining_id!==o.dining_id);
+    label.hidden=!input.checked && !matches(label.textContent,'search');
+  }
+  $('selected').textContent=x.allocations.length+t(' 批',' selected');
+  const sum=lines=>lines.reduce((n,l)=>n+l.amount_fils,0);
+  const invalid=!x.amount_fils||!x.allocations.length||x.pos_items.some(i=>!i.amount_fils||!i.reason);
+  const diff=x.amount_fils-sum(x.allocations)-sum(x.pos_items);
+  dl.replaceChildren();
+  pair(dl,t('已分配','Allocated'),money(sum(x.allocations)));
+  pair(dl,t('收银机独有项','POS-only'),money(sum(x.pos_items)));
+  pair(dl,t('差额 · AED','Difference · AED'),invalid?'—':money(diff),!invalid&&diff?'alert':'');
+  $('save').disabled=busy||!writable()||invalid||!!(correction&&diff);
+  $('save').textContent=correction?t('核实并更正','Confirm correction'):
+    !invalid&&diff?t('登记差异，暂不结清','Flag discrepancy · leave open'):
+    book.mode==='trial'?t('登记演练小票','Record training receipt'):t('确认登记实收','Record receipt');
+}
+function renderTickets(){
+  $('entries').replaceChildren();
+  $('ledgerTitle').textContent=tab==='issues'?t('待核差异','Discrepancies'):t('收退款明细','Receipts and refunds');
+  for(const x of book.tickets){
+    if(tab==='issues'&&!x.difference_fils) continue;
+    const no=x.terminal+' / '+x.ticket_no;
+    if(!matches(no+' '+x.allocations.map(l=>l.order_id).join(' '),'filter')) continue;
+    const article=el('article'),bar=el('div','','bar'),detail=el('details');
+    const status=x.difference_fils?t('差额 ','Difference ')+money(x.difference_fils):
+      x.refund_day?t('已全退 ','Refunded ')+x.refund_day:t('已平','Balanced');
+    bar.append(el('b',no),el('strong',paidBy(x.method)+' · AED '+money(x.amount_fils)),el('span',status,x.difference_fils?'alert':''));
+    detail.append(el('summary',x.service_day+' · '+x.allocations.length+t(' 批 · 查看依据',' batches · Evidence')));
+    const evidence=(lines,items)=>{
+      lines.forEach(l=>detail.append(el('p',l.order_id+' · '+money(l.amount_fils))));
+      items.forEach(l=>detail.append(el('p','POS · '+l.reason+' · '+money(l.amount_fils))));
+    };
+    evidence(x.allocations,x.pos_items);
+    if(book.manager) detail.append(el('p',t('登记人 ','Recorded by ')+x.actor+' '+x.reason));
+    if(x.replaces){
+      detail.append(el('strong',t('更正前 ','Original ')+paidBy(x.original_method)+' · '+money(x.original_fils)+' · '+x.original_actor));
+      evidence(x.original_allocations,x.original_items);
+    }
+    if(book.manager&&x.refund_day) detail.append(el('p',t('退款 ','Refund ')+x.refund_actor+' · '+x.refund_reference));
+    if(book.manager&&writable()&&!x.refund_day){
+      if(x.difference_fils) bar.append(button(t('核对更正','Correct'),()=>{reset(x);selectTab('register');$('amount').focus()}));
+      else bar.append(button(t('全票退款','Full refund'),()=>{
+        refundId=x.id;
+        $('reference').value='';
+        $('refund').returnValue='';
+        $('refundInfo').textContent=no+' · AED '+money(x.amount_fils)+' · '+(book.mode==='trial'?t('演练','Training'):t('正式','Live'));
+        $('refund').showModal();
+      }));
+    }
+    article.append(bar,detail);
+    $('entries').append(article);
+  }
+  if(!$('entries').children.length) $('entries').append(el('p',t('没有符合条件的小票','No matching receipts'),'muted'));
+}
+function render(){
+  const trial=book.mode==='trial';
+  $('banner').textContent=trial&&book.live?t('历史演练账本，只读。请切换到正式账本登记。','Read only. Switch to the live ledger to record receipts.'):trial?t('演练专用 · 不登记正式实收，不产生积分。','Training only · No live receipts or points.'):
+    book.live?t('正式账本 · 在收银机完成收退款后再登记。','Live ledger · Confirm payments and refunds at the POS first.'):
+    t('正式账本 · 当前只读','Live ledger · Read only');
+  $('banner').className=trial?'':'live';
+  $('issues').textContent=t('差异','Issues')+' ('+book.tickets.filter(x=>x.difference_fils).length+')';
+  $('reports').hidden=!book.manager;
+  if(book.manager){
+    $('download').href=API+'/export?'+query();
+    $('totals').replaceChildren();
+    for(const [k,s] of Object.entries({all:book.total,...book.channels})){
+      const block=el('div'),dl=el('dl');
+      block.append(el('h3',k==='all'?t('合计','Total'):paidBy(k)),dl);
+      pair(dl,t('应收','Due'),money(s.due_fils));
+      pair(dl,t('实收','Received'),money(s.received_fils));
+      pair(dl,t('退款','Refunds'),money(s.refunded_fils));
+      pair(dl,t('批次净额','Batch net'),money(s.allocated_net_fils));
+      pair(dl,t('独有项净额','POS-only net'),money(s.pos_net_fils));
+      if(k==='all') pair(dl,t('未登记','Open'),money(s.open_fils));
+      pair(dl,t('差异票','Disputed')+' × '+s.disputes,money(s.disputed_fils),s.disputes?'alert':'');
+      pair(dl,t('差额','Difference'),money(s.difference_fils),s.disputes?'alert':'');
+      pair(dl,t('净收','Net'),money(s.net_fils));
+      $('totals').append(block);
+    }
+  }
+  selectTab(!book.manager&&tab==='report'?'register':tab);
+}
+async function request(path,body){
+  const r=await fetch(API+path,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});
+  if(r.status===401||r.status===403){
+    $('book').hidden=true;
+    $('login').hidden=r.status!==401;
+    throw Error(t('请登录并确认财务权限。','Sign in and check finance access.'));
+  }
+  if(r.status===409) throw Error(t('票号、订单状态或账本有变化，请刷新核对后再登记。','Check the receipt number, order and mode. Refresh before retrying.'));
+  if(r.status===400) throw Error(t('请核对金额、凭据和票号。机台和票号请用英文字母或数字开头。','Check amounts, evidence and receipt numbers. Start identifiers with a letter or digit.'));
+  if(!r.ok) throw Error();
+  return r.json();
+}
+async function sync(body=null){
+  if(busy) return;
+  busy=true;
+  $('book').inert=true;
+  $('day').disabled=$('mode').disabled=$('refresh').disabled=true;
+  notice(t('正在核对…','Checking…'));
+  try{
+    let result=null;
+    if(body){
+      result=await request('',body);
+      tab=result.status==='difference'?'issues':'history';
+    }
+    $('book').hidden=true;
+    book=await request($('day').value?'?'+query():'');
+    $('day').value=book.service_day;
+    $('mode').value=book.mode;
+    $('filter').value='';
+    $('login').hidden=true;
+    reset();
+    render();
+    $('book').hidden=false;
+    notice(result?result.status==='difference'?t('差异已登记，批次仍未结清。','Flagged. Batches remain open.'):
+      result.status==='refunded'?t('已登记全票退款 · ','Full refund recorded · ')+result.service_day:
+      t('小票已核平。','Receipt balanced.'):'');
+  }catch(err){
+    notice(err instanceof TypeError||!err.message?t('操作结果未确认，请刷新核对后再操作。','Result unknown. Refresh and verify before retrying.'):err.message,true);
+  }finally{
+    busy=false;
+    $('book').inert=false;
+    $('day').disabled=$('mode').disabled=$('refresh').disabled=false;
+    if(book&&!$('book').hidden) preview();
+  }
+}
+$('lang').onclick=()=>{
+  en=!en;
+  $('lang').textContent=t('English','中文');
+  document.documentElement.lang=en?'en':'zh-Hans';
+  document.querySelectorAll('[data-en]').forEach(node=>{
+    const key=node.tagName==='INPUT'?'placeholder':'textContent';
+    node.dataset.zh??=node[key];
+    node[key]=t(node.dataset.zh,node.dataset.en);
+  });
+  if(book&&!$('book').hidden){
+    renderBatches(new Set(draft().allocations.map(l=>l.order_id)));
+    render();
+  }
+};
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>selectTab(b.dataset.tab));
+$('refresh').onclick=$('day').onchange=$('mode').onchange=()=>sync();
+$('register').oninput=preview;
+$('filter').oninput=renderTickets;
+$('clear').onclick=()=>reset();
+$('add').onclick=()=>{addItem();preview();$('extras').lastChild.firstChild.focus()};
+$('register').onsubmit=event=>{
+  event.preventDefault();
+  if(busy||$('save').disabled) return;
+  const x=draft();
+  if(confirm($('save').textContent+' · '+x.terminal+' / '+x.ticket_no+' · AED '+money(x.amount_fils)+'?')) sync(x);
+};
+$('back').onclick=()=>$('refund').close('cancel');
+$('refund').onclose=()=>{
+  if($('refund').returnValue==='confirm') sync({action:'refund',mode:book.mode,ticket_id:refundId,reference:$('reference').value.trim()});
+};
+sync();

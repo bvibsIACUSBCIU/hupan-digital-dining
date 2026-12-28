@@ -1,0 +1,183 @@
+import {menuCatalog} from './launch.js';
+import {dubaiNow,serviceDate} from './schedule.js';
+import {deliveryQuote} from './delivery.js';
+import {checkCoupon} from './loyalty.js';
+import {queueAlert} from './notifications.js';
+import {permitted} from './staff.js';
+
+const text=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
+const dispatch=o=>JSON.parse(o.dispatch_json||'{}');
+const ts=(date,time)=>Date.parse(date+'T'+time+':00+04:00');
+const openOrder="(dining_id IS NULL OR EXISTS (SELECT 1 FROM dining_tables t WHERE t.dining_id=guest_orders.dining_id AND t.enabled=1))";
+export const visibleOrder=openOrder;
+export function guestOrder(o){
+ const {id,status,fulfil,preferred_time,subtotal_fils,fee_fils,total_fils,payment_method,payment_status,created_at,updated_at,staff_note,mode,reservation_id,discount_fils,coupon_code,table_id,pickup_date,delivered_at}=o;
+ const d=dispatch(o);
+ return {id,status,fulfil,preferred_time,subtotal_fils,fee_fils,total_fils,payment_method,payment_status,created_at,updated_at,staff_note,mode,reservation_id,discount_fils,coupon_code,table_id,pickup_date,delivered_at,
+ items:JSON.parse(o.items_json),feePending:!!d.pending,confirmFee:!!d.confirmFee,enRoute:!!d.driver&&!delivered_at};
+}
+async function notify(e,ctx,o,event){
+ const label={reviewed:'已核单 / Reviewed',preparing:'已录入收银机 / Entered in POS',ready:'已备妥 / Ready',completed:'已完成 / Completed',cancelled:'已撤销 / Cancelled',rejected:'未接受 / Declined',dispatch:'配送中 / On the way',deliver:'已交付 / Handed over'};
+ if(o.mode!=='live'||o.entered_by||!label[event])return;
+ const task=async()=>{
+  let ok=false;
+  try{
+   const sent=await ctx.tg(e,'sendMessage',{chat_id:Number(o.user_id),text:'HU PAN 湖畔 · '+label[event]+'\n'+o.id+'\n'+o.preferred_time+(dispatch(o).confirmFee?' · 请确认运费 / Confirm delivery fee':''),reply_markup:{inline_keyboard:[[{text:'我的订单 / My orders',url:ctx.SITE+'/?view=orders'}]]}});
+   ok=!!sent?.message_id;
+  }catch{}
+  await e.DB.prepare('UPDATE guest_orders SET guest_notice=? WHERE id=? AND updated_at=?').bind(ok?'sent':'failed',o.id,o.updated_at).run();
+ };
+ const job=task().catch(()=>{});
+ if(ctx.waitUntil)ctx.waitUntil(job);else await job;
+}
+
+export async function submit(e,ctx,user,x,helpers,manual){
+ const {json,bad}=ctx,{quoteItems,idOk,contact,meta,putFunnel}=helpers;
+ if(!x||!idOk(x.key))return bad('invalid_request');
+ if(manual&&!permitted(user,'manage_orders'))return bad('staff_permission_denied',403);
+ const uid=manual?'staff:'+user.id:user.id;
+ const lookup=()=>e.DB.prepare('SELECT * FROM guest_orders WHERE user_id=? AND client_key=? AND '+openOrder).bind(uid,x.key).first();
+ const old=await lookup();
+ if(old)return json({order:guestOrder(old),reused:true});
+ const {cfg,items:available}=await menuCatalog(e),mode=cfg.live?'live':'trial',f=x.fulfil;
+ if(cfg.paused)return bad('paused',409);
+ if(cfg.live&&f==='delivery'&&!cfg.deliveryApproved)return bad('delivery_not_available',409);
+ if(!['pickup','delivery','dinein'].includes(f)||!(cfg.live?x.acceptLive===true:x.acceptTrial===true))return bad('invalid_order');
+ if(x.pay!=='cash'&&!(f==='delivery'&&x.pay==='card'))return bad('invalid_payment_method');
+ const dine=f==='dinein',delivery=f==='delivery',c=dine?{name:'',phone:''}:contact(x);
+ if(manual&&dine)return bad('table_scan_required',409);
+ const lines=quoteItems(x.items,available,f);
+ if(!c||!lines)return bad('invalid_order');
+ const local=dubaiNow(),day=dine?local.date:x.date,time=dine?local.time:x.time;
+ const serviceDay=await serviceDate(e,day,time);
+ if(!serviceDay)return bad('outside_hours',409);
+ const when=ts(day,time),days=(Date.parse(day)-Date.parse(local.date))/86400000;
+ if(!Number.isInteger(days)||days<0||days>7||!Number.isFinite(when)||(!dine&&when<Date.now()))return bad('outside_hours',409);
+ let table=null;
+ if(dine){
+  table=await e.DB.prepare('SELECT id,dining_id FROM dining_tables WHERE code=? AND dining_id=? AND enabled=1').bind(text(x.code,120),text(x.diningId,80)).first();
+  if(!table)return bad('table_closed',409);
+ }
+ let reservationId=null;
+ if(x.reservation_id){
+  const b=await e.DB.prepare("SELECT id,table_id,date FROM guest_reservations WHERE id=? AND user_id=? AND status='reviewed' AND mode=?").bind(text(x.reservation_id,80),uid,mode).first();
+  if(!b||!dine||b.table_id!==table.id||b.date!==day)return bad('invalid_reservation_link',409);
+  reservationId=b.id;
+ }
+ const sub=lines.reduce((s,i)=>s+i.lineFils,0);
+ let discount=0,coupon=null;
+ if(x.coupon_code){
+  const offer=cfg.live&&!manual&&await checkCoupon(e,x.coupon_code,uid,sub);
+  if(!offer)return bad('coupon_unavailable',409);
+  discount=offer.discount;coupon=offer.code;
+ }
+ let fee=0,address='',details=null;
+ if(delivery){
+  if(sub<cfg.minDeliveryFils)return bad('minimum_order',409);
+  const a=x.address,parts=['area','building','floor','unit'].map(k=>text(a?.[k],90));
+  if(!parts.every(Boolean))return bad('invalid_address');
+  const q=deliveryQuote(a,sub,false,cfg.origin);
+  if(!q)return bad('outside_delivery_area',409);
+  // Only keep the distance and address. The coordinates never enter the database.
+  address=parts.join(' · ');fee=q.feeFils??0;
+  details=JSON.stringify({km:q.km??null,pending:q.feeFils==null});
+ }
+ if(x.expected_total_fils!==sub+fee-discount)return bad('stock_or_price_changed',409);
+ const m=meta(x),id='HP-'+crypto.randomUUID().toUpperCase(),now=Date.now();
+ const record={id,user_id:uid,client_key:x.key,telegram_name:manual?'':text(user.name,120),telegram_username:manual?'':text(user.username,64),
+ contact_name:c.name,phone:c.phone,fulfil:f,address,preferred_time:time,notes:text(x.note,800),items_json:JSON.stringify(lines),subtotal_fils:sub,fee_fils:fee,total_fils:sub+fee-discount,payment_method:x.pay,
+ source:manual?(x.source==='whatsapp'?'whatsapp':'phone'):m.source,campaign:m.campaign,session_id:m.sid,created_at:now,updated_at:now,mode,reservation_id:reservationId,discount_fils:discount,coupon_code:coupon,
+ dining_id:table?.dining_id??null,table_id:table?.id??null,pickup_date:dine?null:day,dispatch_json:details,service_day:serviceDay,entered_by:manual?user.id:null};
+ const keys=Object.keys(record);
+ const tableGuard=dine?' AND EXISTS (SELECT 1 FROM dining_tables WHERE code=? AND dining_id=? AND enabled=1)':'';
+ const tableArgs=dine?[text(x.code,120),table.dining_id]:[];
+ const intakeGuard=` AND COALESCE((SELECT json_extract(body,'$.paused') FROM restaurant_settings WHERE id=1),0)=0
+  AND COALESCE((SELECT json_extract(body,'$.live') FROM restaurant_settings WHERE id=1),0)=?
+  AND (?=0 OR EXISTS (SELECT 1 FROM restaurant_settings WHERE id=1 AND json_extract(body,'$.deliveryApproved')=1))`;
+ try{
+  // Check for duplicates before inventory triggers, even for simultaneous retries of the last portion.
+  await e.DB.prepare('INSERT INTO guest_orders('+keys.join(',')+') SELECT '+keys.map(()=>'?').join(',')+' WHERE NOT EXISTS (SELECT 1 FROM guest_orders WHERE user_id=? AND client_key=?)'+tableGuard+intakeGuard).bind(...Object.values(record),uid,x.key,...tableArgs,Number(cfg.live),Number(cfg.live&&delivery)).run();
+ }catch(err){
+  for(const name of ['table_closed','coupon_unavailable','stock_or_price_changed'])if(String(err).includes(name))return bad(name,409);
+  throw err;
+ }
+ const o=await lookup();
+ if(!o)return bad(dine?'table_closed':'intake_changed',409);
+ if(o.id!==id)return json({order:guestOrder(o),reused:true});
+ await putFunnel(e,m,'order_submitted').catch(()=>{});
+ await queueAlert(e,ctx,'order',id,'submitted');
+ return json({order:guestOrder(o)},201);
+}
+
+export async function changeOrder(e,ctx,user,x,guest=false){
+ const {bad,json}=ctx;
+ if(!guest&&!permitted(user,'manage_orders'))return bad('staff_permission_denied',403);
+ if(!x||typeof x.id!=='string')return bad('invalid_request');
+ const o=await e.DB.prepare('SELECT * FROM guest_orders WHERE id=?'+(guest?' AND user_id=? AND '+openOrder:'')).bind(x.id,...(guest?[user.id]:[])).first();
+ if(!o)return bad('not_found',404);
+ const d=dispatch(o),action=x.status,manager=['owner','manager'].includes(user.role);
+ const set={updated_at:Math.max(Date.now(),o.updated_at+1),last_actor:guest?'guest':'staff:'+user.id,last_action:action};
+ if(guest){
+  if(action==='decline_fee'&&o.status==='reviewed'&&d.confirmFee){
+   set.status='cancelled';set.dispatch_json=JSON.stringify({...d,confirmFee:false});
+  }else{
+  if(action!=='accept_fee'||o.status!=='reviewed'||!d.confirmFee||x.total!==o.total_fils)return bad('conflict',409);
+  d.confirmFee=false;set.dispatch_json=JSON.stringify(d);
+  }
+ }else{
+  const next={submitted:['reviewed','rejected'],reviewed:['preparing','rejected','release'],preparing:['ready','cancelled'],ready:['dispatch','deliver','completed','cancelled']};
+  if(!next[o.status]?.includes(action)||o.payment_method==='usdt')return bad('invalid_transition',409);
+  if(o.status==='reviewed'&&o.claimed_by!==user.id&&!(manager&&action==='release'))return bad('claimed',409);
+  if(['rejected','cancelled'].includes(action)){
+   if(o.payment_status==='collected'||await e.DB.prepare("SELECT 1 FROM settlement_order_state WHERE order_id=? AND status<>'refunded'").bind(o.id).first())return bad('refund_required',409);
+   if(o.delivered_at&&!await e.DB.prepare("SELECT 1 FROM settlement_order_state WHERE order_id=? AND status='refunded'").bind(o.id).first())return bad('refund_required',409);
+   if(!manager&&o.pos_ref)return bad('staff_permission_denied',403);
+   if(!text(x.note,500))return bad('reason_required');
+  }
+  if(action==='release'){
+   set.status='submitted';set.claimed_by=null;
+   if(o.fulfil==='delivery')set.dispatch_json=JSON.stringify({km:d.km,pending:true});
+  }else if(action==='reviewed'){
+   set.claimed_by=user.id;
+   if(o.fulfil!=='dinein'){
+    if(await serviceDate(e,o.pickup_date,x.time)!==o.service_day||ts(o.pickup_date,x.time)<Date.now())return bad('outside_hours',409);
+    set.preferred_time=x.time;
+   }
+   if(o.fulfil==='delivery'){
+    const q=deliveryQuote({km:x.km,creek:x.creek===true,city:x.city===true,area:'verified',building:'verified',floor:'verified',unit:'verified'},o.subtotal_fils,true);
+    if(q?.feeFils==null)return bad('outside_delivery_area',409);
+    set.fee_fils=q.feeFils;set.total_fils=o.subtotal_fils-o.discount_fils+q.feeFils;
+    set.dispatch_json=JSON.stringify({km:q.km,creek:x.creek===true,city:x.city===true,confirmFee:!o.entered_by&&(d.pending||o.fee_fils!==q.feeFils)});
+   }
+  }else if(action==='preparing'){
+   if(d.confirmFee||d.pending)return bad('fee_pending',409);
+   if(!text(x.pos_ref,80)||x.verified!==true)return bad('pos_required',409);
+   set.pos_ref=text(x.pos_ref,80);
+  }else if(action==='dispatch'){
+   if(o.fulfil!=='delivery'||d.driver||!text(x.driver,80))return bad('invalid_transition',409);
+   set.dispatch_json=JSON.stringify({...d,driver:text(x.driver,80),startedAt:set.updated_at});
+  }else if(action==='deliver'){
+   if(o.delivered_at||(o.fulfil==='delivery'&&(!d.driver||!text(x.proof,100))))return bad('invalid_transition',409);
+   if(o.fulfil==='pickup'&&text(x.orderNumber,60).toUpperCase()!==o.id)return bad('order_number_required',409);
+   if(o.fulfil==='delivery')set.dispatch_json=JSON.stringify({...d,proof:text(x.proof,100)});
+   set.delivered_at=set.updated_at;
+  }else if(action==='completed'){
+   if(!o.delivered_at)return bad('handover_required',409);
+   if(!await e.DB.prepare('SELECT 1 FROM settlement_order_state WHERE order_id=? AND settled=1').bind(o.id).first())return bad('payment_required',409);
+  }
+  if(!['dispatch','deliver','release'].includes(action))set.status=action;
+  if(text(x.note,500))set.staff_note=text(x.note,500);
+ }
+ if(o.mode==='live'&&!guest&&!o.entered_by&&action!=='release')set.guest_notice='pending';
+ let result;try{result=await e.DB.prepare('UPDATE guest_orders SET '+Object.keys(set).map(k=>k+'=?').join(',')+' WHERE id=? AND status=? AND updated_at=? AND payment_status=? AND table_id IS ?').bind(...Object.values(set),o.id,o.status,o.updated_at,o.payment_status,o.table_id).run()}catch(err){
+  for(const name of ['refund_required','payment_required'])if(String(err).includes(name))return bad(name,409);
+  throw err;
+ }
+ if(!result.meta.changes)return bad('conflict',409);
+ if(guest&&o.mode==='live')await queueAlert(e,ctx,'order',o.id,action);
+ if(!guest){
+  if(o.mode==='live'||action==='completed')await queueAlert(e,ctx,'order',o.id,action);
+  await notify(e,ctx,{...o,...set},action);
+ }
+ return json({ok:true});
+}

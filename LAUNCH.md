@@ -1,17 +1,16 @@
-# HU PAN launch readiness — V21 upgrade
-- Default trial mode, existing records preserved. Owner can review each product, photo, opening hours, table list, guest terms and explicit live-mode switch at /launch.
-- Live mode: pickup/dine-in and booking requests, in-person payment only. Exact paid amount recorded against a live order by authorized staff; full-refund record, duplicate and trial settlement protection. No transfers are initiated by the application.
-- Delivery: USDT simulation only in trial; disabled in live mode pending authorized channel and confirmed provider callback. No real address, wallet, quote or payment.
-- WhatsApp sharing attribution only; Business API, verified sender and message templates pending.
-- Table assignment occurs at staff confirmation; slots use configured duration. Current menu quantity is remaining available stock, decremented atomically for live orders and restored when cancelled or rejected before preparation.
-- Customer consent and preferences persist; completed collected live orders inform customer spend. Membership rewards are pending business rules.
-- Qingci reads its HTTPS API root from `QING_AI_BASE_URL` for both Mini App and private bot chat. Model name and key use `QING_AI_MODEL` and `QING_AI_KEY` Worker secrets. A production probe confirmed a real reply with reported token usage. Real Telegram client delivery remains a separate end-to-end check.
-- Qingci uses current menu plus approved knowledge; actual provider usage is reported when supplied. OCR, autonomous transaction tools, advanced marketing automation, schedules, accounting integrations and formal staff training remain follow-up work.
-- Before owner activates live: verify menu and imagery rights, hours, slots, policies, staff IDs, real credentials, end-to-end bot receipt and recovery/backup procedure. Keep payment credentials out of source code; rotate previously shared keys.
-- Local tests: node tests/launch-test.mjs and other tests/*.mjs. Local test fixtures do not enter production data.
+# HU PAN · 首批营业准备
+
+正式站已接单。请按 [操作卡](docs/湖畔_首批门店操作卡.md) 处理真实业务。旧演练指南不能用于正式站，禁止在正式账本录入虚构小票。正式站的演练账本只读。
+
+- 正式菜单仅显示已审核上架项。库存由 D1 在正式下单时扣除。备餐前取消或拒绝归还库存，已录收银机后的取消不自动回补。
+- 堂食先开台再扫码，Telegram 登录后点菜和加菜。服务员手工录入原 POS，厨房只读。预约占桌 90 分钟，员工确认才生效。自提必须核验订单号。
+- 外卖地址用于配送，演练只填虚构地址。坐标可选，服务端计算后不保存。正式外卖由老板独立启用，现金或刷卡货到付款。USDT 模拟仅对购物车生成 15 分钟演示账单。
+- 收银只按 AED 登记小票，一票可含同次用餐多批及有依据的收银机独有项。差异未决不得结清。店长和老板可以更正、登记全票退款、导出日结。旧逐单收款入口已停用。
+- WhatsApp 仅人工联系。Telegram 用户与员工均须真机验证，不使用营业群做测试。
+- 升级前核对 D1 备份、已执行迁移、正式员工和菜单。未核准的测试桌不可启用。暂停接单仍允许处理已有订单和预约。
 
 ## Identity upgrade (phase 1B)
-- Guest sign-in is Telegram-only: automatic inside the Mini App, Telegram Login widget in a browser. The site domain must be linked to the bot in BotFather (`/setdomain`) before browser sign-in works.
+- Guest sign-in is Telegram-only: automatic inside the Mini App, private bot code in a browser. Use /login for guests and /stafflogin for staff.
 - Guest sessions are server-side, last 7 days and are revoked on sign-out. Signed-out visitors can browse only: no ordering, reservation, pickup or Qingci replies. Guests without Telegram see WhatsApp and phone contact entries.
 - Staff sign in at /staff-login with their own Telegram account; the previous link-approval flow is removed. Roles: owner, manager, cashier_waiter, waiter, cashier, kitchen, marketing. Refunds can be recorded only by a manager or owner. Multiple owners are allowed. Changing a role or disabling a member revokes all of that member's sessions.
 

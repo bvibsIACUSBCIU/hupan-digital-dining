@@ -1,6 +1,10 @@
-# Media replacements / 媒体素材
+# 湖畔媒体资源
 
-Public source contains neutral image placeholders in place of production photographs. Obtain appropriate permission to redistribute original photos and videos and replace the listed files before using this checkout as a live customer experience. Videos are not included. The existing live site is unchanged.
+新版使用 `manifest.json` 中的 47 张门店图、118 张已配对的菜单图、7 条静音短片和两版标志。菜品图按 2026 菜单条目顺序编号，未可靠配对的 43 道菜保留空号。可在仓库根目录使用 `tools/prepare-media.py` 离线处理源文件。
+
+## 保留的旧版占位资源
+
+以下文件仅供旧内容兼容，不用于新版点菜主流程。
 
 - bite-0.webp
 - bite-1.webp

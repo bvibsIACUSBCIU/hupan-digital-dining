@@ -2,6 +2,7 @@
 	"name": "hupan-digital-dining",
 	"account_id": "d669143479b42f1779dbb18b8c174105",
 	"main": "index.js",
+	"triggers": {"crons": ["*/5 * * * *"]},
 	"compatibility_date": "2026-12-01",
 	"workers_dev": false,
 	"routes": [

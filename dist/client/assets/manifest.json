@@ -1,0 +1,1297 @@
+{
+  "logos": {
+    "logo": {
+      "src": "/assets/logo.png",
+      "width": 749,
+      "height": 768,
+      "bytes": 41989
+    },
+    "logo-white": {
+      "src": "/assets/logo-white.png",
+      "width": 749,
+      "height": 768,
+      "bytes": 41781
+    }
+  },
+  "venue": [
+    {
+      "src": "/assets/venue/001.webp",
+      "width": 1536,
+      "height": 1023,
+      "bytes": 83998
+    },
+    {
+      "src": "/assets/venue/002.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 90706
+    },
+    {
+      "src": "/assets/venue/003.webp",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 67370
+    },
+    {
+      "src": "/assets/venue/004.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 156852
+    },
+    {
+      "src": "/assets/venue/005.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 77338
+    },
+    {
+      "src": "/assets/venue/006.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 214952
+    },
+    {
+      "src": "/assets/venue/007.webp",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 125160
+    },
+    {
+      "src": "/assets/venue/008.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 99714
+    },
+    {
+      "src": "/assets/venue/009.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 140280
+    },
+    {
+      "src": "/assets/venue/010.webp",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 126656
+    },
+    {
+      "src": "/assets/venue/011.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 115644
+    },
+    {
+      "src": "/assets/venue/012.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 139140
+    },
+    {
+      "src": "/assets/venue/013.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 168514
+    },
+    {
+      "src": "/assets/venue/014.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 217982
+    },
+    {
+      "src": "/assets/venue/015.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 173734
+    },
+    {
+      "src": "/assets/venue/016.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 180248
+    },
+    {
+      "src": "/assets/venue/017.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 132236
+    },
+    {
+      "src": "/assets/venue/018.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 173646
+    },
+    {
+      "src": "/assets/venue/019.webp",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 82368
+    },
+    {
+      "src": "/assets/venue/020.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 130578
+    },
+    {
+      "src": "/assets/venue/021.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 120926
+    },
+    {
+      "src": "/assets/venue/022.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 208264
+    },
+    {
+      "src": "/assets/venue/023.webp",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 191206
+    },
+    {
+      "src": "/assets/venue/024.webp",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 138820
+    },
+    {
+      "src": "/assets/venue/025.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 115108
+    },
+    {
+      "src": "/assets/venue/026.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 107030
+    },
+    {
+      "src": "/assets/venue/027.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 76650
+    },
+    {
+      "src": "/assets/venue/028.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 139680
+    },
+    {
+      "src": "/assets/venue/029.webp",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 62882
+    },
+    {
+      "src": "/assets/venue/030.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 103772
+    },
+    {
+      "src": "/assets/venue/031.webp",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 61442
+    },
+    {
+      "src": "/assets/venue/032.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 59836
+    },
+    {
+      "src": "/assets/venue/033.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 110676
+    },
+    {
+      "src": "/assets/venue/034.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 159348
+    },
+    {
+      "src": "/assets/venue/035.webp",
+      "width": 1536,
+      "height": 1023,
+      "bytes": 90944
+    },
+    {
+      "src": "/assets/venue/036.webp",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 92260
+    },
+    {
+      "src": "/assets/venue/037.webp",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 76402
+    },
+    {
+      "src": "/assets/venue/038.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 88378
+    },
+    {
+      "src": "/assets/venue/039.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 126038
+    },
+    {
+      "src": "/assets/venue/040.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 116614
+    },
+    {
+      "src": "/assets/venue/041.webp",
+      "width": 1023,
+      "height": 1536,
+      "bytes": 77258
+    },
+    {
+      "src": "/assets/venue/042.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 159480
+    },
+    {
+      "src": "/assets/venue/043.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 101636
+    },
+    {
+      "src": "/assets/venue/044.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 113892
+    },
+    {
+      "src": "/assets/venue/045.webp",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 67960
+    },
+    {
+      "src": "/assets/venue/046.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 229232
+    },
+    {
+      "src": "/assets/venue/047.webp",
+      "width": 1536,
+      "height": 864,
+      "bytes": 128890
+    }
+  ],
+  "menu": {
+    "001": {
+      "src": "/assets/menu/001.webp",
+      "width": 960,
+      "height": 640,
+      "bytes": 47032,
+      "nameZh": "风生水起",
+      "page": 2
+    },
+    "002": {
+      "src": "/assets/menu/002.webp",
+      "width": 960,
+      "height": 516,
+      "bytes": 36842,
+      "nameZh": "水墨红薯慕斯",
+      "page": 2
+    },
+    "003": {
+      "src": "/assets/menu/003.webp",
+      "width": 960,
+      "height": 516,
+      "bytes": 76972,
+      "nameZh": "凉拌黄瓜",
+      "page": 2
+    },
+    "004": {
+      "src": "/assets/menu/004.webp",
+      "width": 588,
+      "height": 403,
+      "bytes": 17884,
+      "nameZh": "麻酱菠菜",
+      "page": 2
+    },
+    "005": {
+      "src": "/assets/menu/005.webp",
+      "width": 585,
+      "height": 401,
+      "bytes": 21518,
+      "nameZh": "凉拌木耳",
+      "page": 2
+    },
+    "006": {
+      "src": "/assets/menu/006.webp",
+      "width": 633,
+      "height": 434,
+      "bytes": 39594,
+      "nameZh": "盐水毛豆（凉）",
+      "page": 2
+    },
+    "007": {
+      "src": "/assets/menu/007.webp",
+      "width": 960,
+      "height": 720,
+      "bytes": 105886,
+      "nameZh": "吞拿鱼土豆沙拉仔",
+      "page": 2
+    },
+    "008": {
+      "src": "/assets/menu/008.webp",
+      "width": 600,
+      "height": 450,
+      "bytes": 63728,
+      "nameZh": "柠檬无骨凤爪",
+      "page": 2
+    },
+    "009": {
+      "src": "/assets/menu/009.webp",
+      "width": 960,
+      "height": 426,
+      "bytes": 37862,
+      "nameZh": "金汤蟹肉烩金钩翅",
+      "page": 3
+    },
+    "010": {
+      "src": "/assets/menu/010.webp",
+      "width": 633,
+      "height": 347,
+      "bytes": 22836,
+      "nameZh": "金汤小米辽参",
+      "page": 3
+    },
+    "011": {
+      "src": "/assets/menu/011.webp",
+      "width": 633,
+      "height": 347,
+      "bytes": 21038,
+      "nameZh": "花胶炖老鸡汤",
+      "page": 3
+    },
+    "012": {
+      "src": "/assets/menu/012.webp",
+      "width": 633,
+      "height": 347,
+      "bytes": 28302,
+      "nameZh": "五指毛桃鸡汤",
+      "page": 3
+    },
+    "013": {
+      "src": "/assets/menu/013.webp",
+      "width": 633,
+      "height": 356,
+      "bytes": 21050,
+      "nameZh": "鲜人参炖乌鸡汤",
+      "page": 3
+    },
+    "014": {
+      "src": "/assets/menu/014.webp",
+      "width": 633,
+      "height": 356,
+      "bytes": 53242,
+      "nameZh": "牛腱炖苦瓜汤",
+      "page": 3
+    },
+    "015": {
+      "src": "/assets/menu/015.webp",
+      "width": 633,
+      "height": 356,
+      "bytes": 19324,
+      "nameZh": "天麻炖老鸽汤",
+      "page": 3
+    },
+    "016": {
+      "src": "/assets/menu/016.webp",
+      "width": 960,
+      "height": 426,
+      "bytes": 27402,
+      "nameZh": "鸡汤小笼包",
+      "page": 4
+    },
+    "017": {
+      "src": "/assets/menu/017.webp",
+      "width": 633,
+      "height": 347,
+      "bytes": 20624,
+      "nameZh": "赢记虾饺皇",
+      "page": 4
+    },
+    "018": {
+      "src": "/assets/menu/018.webp",
+      "width": 633,
+      "height": 347,
+      "bytes": 19764,
+      "nameZh": "鲜虾烧卖皇",
+      "page": 4
+    },
+    "019": {
+      "src": "/assets/menu/019.webp",
+      "width": 633,
+      "height": 347,
+      "bytes": 17310,
+      "nameZh": "蟹籽凤眼饺",
+      "page": 4
+    },
+    "020": {
+      "src": "/assets/menu/020.webp",
+      "width": 633,
+      "height": 356,
+      "bytes": 34390,
+      "nameZh": "豉汁蒸凤爪",
+      "page": 4
+    },
+    "021": {
+      "src": "/assets/menu/021.webp",
+      "width": 633,
+      "height": 356,
+      "bytes": 15888,
+      "nameZh": "爆浆流沙包",
+      "page": 4
+    },
+    "022": {
+      "src": "/assets/menu/022.webp",
+      "width": 633,
+      "height": 356,
+      "bytes": 29208,
+      "nameZh": "爽滑牛肉球",
+      "page": 4
+    },
+    "023": {
+      "src": "/assets/menu/023.webp",
+      "width": 960,
+      "height": 426,
+      "bytes": 26048,
+      "nameZh": "红米鲜虾肠粉",
+      "page": 5
+    },
+    "024": {
+      "src": "/assets/menu/024.webp",
+      "width": 633,
+      "height": 356,
+      "bytes": 16548,
+      "nameZh": "和牛生煎包",
+      "page": 5
+    },
+    "025": {
+      "src": "/assets/menu/025.webp",
+      "width": 633,
+      "height": 347,
+      "bytes": 16922,
+      "nameZh": "牛肉肠粉",
+      "page": 5
+    },
+    "026": {
+      "src": "/assets/menu/026.webp",
+      "width": 633,
+      "height": 347,
+      "bytes": 28286,
+      "nameZh": "鲜虾肠粉",
+      "page": 5
+    },
+    "027": {
+      "src": "/assets/menu/027.webp",
+      "width": 633,
+      "height": 347,
+      "bytes": 12684,
+      "nameZh": "椰香小玉兔",
+      "page": 5
+    },
+    "028": {
+      "src": "/assets/menu/028.webp",
+      "width": 633,
+      "height": 356,
+      "bytes": 33078,
+      "nameZh": "虾仁春卷",
+      "page": 5
+    },
+    "029": {
+      "src": "/assets/menu/029.webp",
+      "width": 549,
+      "height": 309,
+      "bytes": 17812,
+      "nameZh": "黑松露翡翠饺",
+      "page": 5
+    },
+    "030": {
+      "src": "/assets/menu/030.webp",
+      "width": 960,
+      "height": 516,
+      "bytes": 72788,
+      "nameZh": "刺身拼盘（厨师特选5种）",
+      "page": 6
+    },
+    "031": {
+      "src": "/assets/menu/031.webp",
+      "width": 960,
+      "height": 516,
+      "bytes": 90650,
+      "nameZh": "至尊刺身拼盘（厨师特选7类）",
+      "page": 6
+    },
+    "032": {
+      "src": "/assets/menu/032.webp",
+      "width": 960,
+      "height": 516,
+      "bytes": 42424,
+      "nameZh": "吞拿鱼大腹刺身",
+      "page": 6
+    },
+    "033": {
+      "src": "/assets/menu/033.webp",
+      "width": 960,
+      "height": 516,
+      "bytes": 51128,
+      "nameZh": "吞拿鱼刺身",
+      "page": 6
+    },
+    "034": {
+      "src": "/assets/menu/034.webp",
+      "width": 633,
+      "height": 434,
+      "bytes": 33878,
+      "nameZh": "三文鱼刺身",
+      "page": 6
+    },
+    "038": {
+      "src": "/assets/menu/038.webp",
+      "width": 371,
+      "height": 316,
+      "bytes": 10426,
+      "nameZh": "甜虾手握寿司",
+      "page": 7
+    },
+    "039": {
+      "src": "/assets/menu/039.webp",
+      "width": 960,
+      "height": 516,
+      "bytes": 36120,
+      "nameZh": "吞拿鱼大腹手握寿司",
+      "page": 7
+    },
+    "040": {
+      "src": "/assets/menu/040.webp",
+      "width": 190,
+      "height": 316,
+      "bytes": 5854,
+      "nameZh": "炙烤三文鱼手握寿司",
+      "page": 7
+    },
+    "041": {
+      "src": "/assets/menu/041.webp",
+      "width": 190,
+      "height": 316,
+      "bytes": 4462,
+      "nameZh": "炙烤吞拿鱼手握寿司",
+      "page": 7
+    },
+    "042": {
+      "src": "/assets/menu/042.webp",
+      "width": 960,
+      "height": 516,
+      "bytes": 61732,
+      "nameZh": "三文鱼手握寿司",
+      "page": 7
+    },
+    "043": {
+      "src": "/assets/menu/043.webp",
+      "width": 633,
+      "height": 434,
+      "bytes": 56460,
+      "nameZh": "鳗鱼手握寿司",
+      "page": 7
+    },
+    "047": {
+      "src": "/assets/menu/047.webp",
+      "width": 960,
+      "height": 502,
+      "bytes": 56644,
+      "nameZh": "吞拿鱼海胆手卷",
+      "page": 8
+    },
+    "048": {
+      "src": "/assets/menu/048.webp",
+      "width": 500,
+      "height": 355,
+      "bytes": 23050,
+      "nameZh": "海胆军舰",
+      "page": 8
+    },
+    "049": {
+      "src": "/assets/menu/049.webp",
+      "width": 500,
+      "height": 400,
+      "bytes": 26258,
+      "nameZh": "三文鱼籽军舰",
+      "page": 8
+    },
+    "050": {
+      "src": "/assets/menu/050.webp",
+      "width": 960,
+      "height": 502,
+      "bytes": 80384,
+      "nameZh": "三文鱼手卷",
+      "page": 8
+    },
+    "051": {
+      "src": "/assets/menu/051.webp",
+      "width": 960,
+      "height": 502,
+      "bytes": 83234,
+      "nameZh": "日式加州卷",
+      "page": 8
+    },
+    "052": {
+      "src": "/assets/menu/052.webp",
+      "width": 960,
+      "height": 502,
+      "bytes": 91996,
+      "nameZh": "牛油果三文鱼寿司卷",
+      "page": 8
+    },
+    "053": {
+      "src": "/assets/menu/053.webp",
+      "width": 200,
+      "height": 150,
+      "bytes": 11382,
+      "nameZh": "特制葱鲔细卷",
+      "page": 8
+    },
+    "055": {
+      "src": "/assets/menu/055.webp",
+      "width": 219,
+      "height": 150,
+      "bytes": 7246,
+      "nameZh": "大虾天妇罗（4只）",
+      "page": 9
+    },
+    "056": {
+      "src": "/assets/menu/056.webp",
+      "width": 219,
+      "height": 150,
+      "bytes": 9356,
+      "nameZh": "什锦天妇罗",
+      "page": 9
+    },
+    "057": {
+      "src": "/assets/menu/057.webp",
+      "width": 219,
+      "height": 150,
+      "bytes": 10310,
+      "nameZh": "素天妇罗",
+      "page": 9
+    },
+    "058": {
+      "src": "/assets/menu/058.webp",
+      "width": 219,
+      "height": 150,
+      "bytes": 9876,
+      "nameZh": "日式海鲜饭",
+      "page": 9
+    },
+    "059": {
+      "src": "/assets/menu/059.webp",
+      "width": 633,
+      "height": 434,
+      "bytes": 32894,
+      "nameZh": "蟹肉棒牛油果沙拉",
+      "page": 9
+    },
+    "061": {
+      "src": "/assets/menu/061.webp",
+      "width": 960,
+      "height": 640,
+      "bytes": 59274,
+      "nameZh": "北京烤鸭",
+      "page": 10
+    },
+    "062": {
+      "src": "/assets/menu/062.webp",
+      "width": 960,
+      "height": 535,
+      "bytes": 59532,
+      "nameZh": "脆皮乳鸽",
+      "page": 10
+    },
+    "063": {
+      "src": "/assets/menu/063.webp",
+      "width": 652,
+      "height": 363,
+      "bytes": 30896,
+      "nameZh": "广式烧鹅",
+      "page": 10
+    },
+    "064": {
+      "src": "/assets/menu/064.webp",
+      "width": 960,
+      "height": 960,
+      "bytes": 127854,
+      "nameZh": "帝王蟹三吃",
+      "page": 11
+    },
+    "065": {
+      "src": "/assets/menu/065.webp",
+      "width": 633,
+      "height": 326,
+      "bytes": 27876,
+      "nameZh": "波士顿龙虾",
+      "page": 11
+    },
+    "066": {
+      "src": "/assets/menu/066.webp",
+      "width": 633,
+      "height": 326,
+      "bytes": 39180,
+      "nameZh": "新加坡辣椒炒青蟹",
+      "page": 12
+    },
+    "067": {
+      "src": "/assets/menu/067.webp",
+      "width": 633,
+      "height": 326,
+      "bytes": 47198,
+      "nameZh": "避风塘炒青蟹",
+      "page": 12
+    },
+    "068": {
+      "src": "/assets/menu/068.webp",
+      "width": 633,
+      "height": 326,
+      "bytes": 28958,
+      "nameZh": "活生蚝",
+      "page": 12
+    },
+    "069": {
+      "src": "/assets/menu/069.webp",
+      "width": 292,
+      "height": 150,
+      "bytes": 7768,
+      "nameZh": "豉油皇煎焗大虾",
+      "page": 12
+    },
+    "070": {
+      "src": "/assets/menu/070.webp",
+      "width": 633,
+      "height": 366,
+      "bytes": 40576,
+      "nameZh": "青蟹",
+      "page": 12
+    },
+    "071": {
+      "src": "/assets/menu/071.webp",
+      "width": 960,
+      "height": 731,
+      "bytes": 129414,
+      "nameZh": "麻辣小龙虾",
+      "page": 12
+    },
+    "072": {
+      "src": "/assets/menu/072.webp",
+      "width": 633,
+      "height": 366,
+      "bytes": 82308,
+      "nameZh": "沸腾鱼",
+      "page": 13
+    },
+    "073": {
+      "src": "/assets/menu/073.webp",
+      "width": 633,
+      "height": 366,
+      "bytes": 50526,
+      "nameZh": "湘味红烧鱼",
+      "page": 13
+    },
+    "074": {
+      "src": "/assets/menu/074.webp",
+      "width": 623,
+      "height": 360,
+      "bytes": 25010,
+      "nameZh": "鲜藤椒蒸石斑鱼",
+      "page": 13
+    },
+    "075": {
+      "src": "/assets/menu/075.webp",
+      "width": 633,
+      "height": 366,
+      "bytes": 30480,
+      "nameZh": "蟹肉蒸水蛋",
+      "page": 13
+    },
+    "076": {
+      "src": "/assets/menu/076.webp",
+      "width": 633,
+      "height": 366,
+      "bytes": 35560,
+      "nameZh": "酸菜鱼",
+      "page": 13
+    },
+    "077": {
+      "src": "/assets/menu/077.webp",
+      "width": 633,
+      "height": 366,
+      "bytes": 56530,
+      "nameZh": "水煮鱼",
+      "page": 13
+    },
+    "078": {
+      "src": "/assets/menu/078.webp",
+      "width": 633,
+      "height": 366,
+      "bytes": 50302,
+      "nameZh": "清蒸石斑鱼",
+      "page": 13
+    },
+    "079": {
+      "src": "/assets/menu/079.webp",
+      "width": 633,
+      "height": 366,
+      "bytes": 53046,
+      "nameZh": "黄椒酱蒸海鲈鱼",
+      "page": 13
+    },
+    "080": {
+      "src": "/assets/menu/080.webp",
+      "width": 633,
+      "height": 391,
+      "bytes": 36672,
+      "nameZh": "酸甜咕噜鸡",
+      "page": 14
+    },
+    "081": {
+      "src": "/assets/menu/081.webp",
+      "width": 633,
+      "height": 391,
+      "bytes": 34658,
+      "nameZh": "黑松露淮山炒百花酿羊肚菌",
+      "page": 14
+    },
+    "082": {
+      "src": "/assets/menu/082.webp",
+      "width": 633,
+      "height": 391,
+      "bytes": 40954,
+      "nameZh": "椒麻炒澳洲雪花牛肉",
+      "page": 14
+    },
+    "083": {
+      "src": "/assets/menu/083.webp",
+      "width": 633,
+      "height": 391,
+      "bytes": 42844,
+      "nameZh": "水煮牛肉",
+      "page": 14
+    },
+    "084": {
+      "src": "/assets/menu/084.webp",
+      "width": 633,
+      "height": 391,
+      "bytes": 36158,
+      "nameZh": "冒菜",
+      "page": 14
+    },
+    "085": {
+      "src": "/assets/menu/085.webp",
+      "width": 633,
+      "height": 391,
+      "bytes": 46808,
+      "nameZh": "麻辣香锅",
+      "page": 14
+    },
+    "088": {
+      "src": "/assets/menu/088.webp",
+      "width": 633,
+      "height": 369,
+      "bytes": 31420,
+      "nameZh": "椒盐虾",
+      "page": 14
+    },
+    "090": {
+      "src": "/assets/menu/090.webp",
+      "width": 633,
+      "height": 329,
+      "bytes": 38558,
+      "nameZh": "农家腐竹炒牛肉",
+      "page": 15
+    },
+    "091": {
+      "src": "/assets/menu/091.webp",
+      "width": 633,
+      "height": 329,
+      "bytes": 41878,
+      "nameZh": "川香辣子鸡",
+      "page": 15
+    },
+    "092": {
+      "src": "/assets/menu/092.webp",
+      "width": 633,
+      "height": 329,
+      "bytes": 44800,
+      "nameZh": "风味牛排骨",
+      "page": 15
+    },
+    "093": {
+      "src": "/assets/menu/093.webp",
+      "width": 633,
+      "height": 329,
+      "bytes": 38876,
+      "nameZh": "豆花牛肉",
+      "page": 15
+    },
+    "094": {
+      "src": "/assets/menu/094.webp",
+      "width": 633,
+      "height": 329,
+      "bytes": 39412,
+      "nameZh": "小炒牛肉",
+      "page": 15
+    },
+    "095": {
+      "src": "/assets/menu/095.webp",
+      "width": 633,
+      "height": 329,
+      "bytes": 44780,
+      "nameZh": "干煸四季豆",
+      "page": 15
+    },
+    "096": {
+      "src": "/assets/menu/096.webp",
+      "width": 633,
+      "height": 329,
+      "bytes": 23672,
+      "nameZh": "虾仁滑蛋",
+      "page": 15
+    },
+    "097": {
+      "src": "/assets/menu/097.webp",
+      "width": 633,
+      "height": 329,
+      "bytes": 27702,
+      "nameZh": "麻婆豆腐",
+      "page": 15
+    },
+    "098": {
+      "src": "/assets/menu/098.webp",
+      "width": 633,
+      "height": 329,
+      "bytes": 32574,
+      "nameZh": "宫保鸡丁",
+      "page": 15
+    },
+    "100": {
+      "src": "/assets/menu/100.webp",
+      "width": 470,
+      "height": 316,
+      "bytes": 34646,
+      "nameZh": "干炒安格斯牛河",
+      "page": 16
+    },
+    "101": {
+      "src": "/assets/menu/101.webp",
+      "width": 960,
+      "height": 658,
+      "bytes": 103150,
+      "nameZh": "黑松露和牛炒饭",
+      "page": 16
+    },
+    "102": {
+      "src": "/assets/menu/102.webp",
+      "width": 960,
+      "height": 458,
+      "bytes": 61016,
+      "nameZh": "瑶柱蛋白炒饭",
+      "page": 16
+    },
+    "103": {
+      "src": "/assets/menu/103.webp",
+      "width": 470,
+      "height": 316,
+      "bytes": 28566,
+      "nameZh": "妈妈手工水饺",
+      "page": 16
+    },
+    "104": {
+      "src": "/assets/menu/104.webp",
+      "width": 365,
+      "height": 246,
+      "bytes": 26188,
+      "nameZh": "香菇鸡肉炒饭",
+      "page": 16
+    },
+    "105": {
+      "src": "/assets/menu/105.webp",
+      "width": 470,
+      "height": 316,
+      "bytes": 49588,
+      "nameZh": "斋炒饭",
+      "page": 16
+    },
+    "106": {
+      "src": "/assets/menu/106.webp",
+      "width": 470,
+      "height": 316,
+      "bytes": 46754,
+      "nameZh": "扬州炒饭（虾仁）",
+      "page": 16
+    },
+    "107": {
+      "src": "/assets/menu/107.webp",
+      "width": 470,
+      "height": 316,
+      "bytes": 22800,
+      "nameZh": "斋炒河粉",
+      "page": 16
+    },
+    "108": {
+      "src": "/assets/menu/108.webp",
+      "width": 600,
+      "height": 600,
+      "bytes": 64244,
+      "nameZh": "蛋炒饭",
+      "page": 16
+    },
+    "109": {
+      "src": "/assets/menu/109.webp",
+      "width": 960,
+      "height": 960,
+      "bytes": 59892,
+      "nameZh": "白米饭",
+      "page": 16
+    },
+    "110": {
+      "src": "/assets/menu/110.webp",
+      "width": 263,
+      "height": 263,
+      "bytes": 17660,
+      "nameZh": "赢记牛肉拉面",
+      "page": 17
+    },
+    "111": {
+      "src": "/assets/menu/111.webp",
+      "width": 263,
+      "height": 263,
+      "bytes": 19320,
+      "nameZh": "赢记牛腩面",
+      "page": 17
+    },
+    "112": {
+      "src": "/assets/menu/112.webp",
+      "width": 200,
+      "height": 150,
+      "bytes": 9462,
+      "nameZh": "牛肉刀削面",
+      "page": 17
+    },
+    "113": {
+      "src": "/assets/menu/113.webp",
+      "width": 326,
+      "height": 216,
+      "bytes": 18646,
+      "nameZh": "凉拌牛肉拉面",
+      "page": 17
+    },
+    "114": {
+      "src": "/assets/menu/114.webp",
+      "width": 200,
+      "height": 150,
+      "bytes": 13904,
+      "nameZh": "炸酱面",
+      "page": 17
+    },
+    "115": {
+      "src": "/assets/menu/115.webp",
+      "width": 200,
+      "height": 150,
+      "bytes": 11356,
+      "nameZh": "炒面",
+      "page": 17
+    },
+    "129": {
+      "src": "/assets/menu/129.webp",
+      "width": 960,
+      "height": 389,
+      "bytes": 43588,
+      "nameZh": "椰奶炖燕窝",
+      "page": 19
+    },
+    "131": {
+      "src": "/assets/menu/131.webp",
+      "width": 960,
+      "height": 389,
+      "bytes": 22530,
+      "nameZh": "杨枝甘露",
+      "page": 19
+    },
+    "132": {
+      "src": "/assets/menu/132.webp",
+      "width": 960,
+      "height": 389,
+      "bytes": 13846,
+      "nameZh": "雪媚娘",
+      "page": 19
+    },
+    "133": {
+      "src": "/assets/menu/133.webp",
+      "width": 960,
+      "height": 389,
+      "bytes": 36322,
+      "nameZh": "鲜果盒子蛋糕",
+      "page": 19
+    },
+    "136": {
+      "src": "/assets/menu/136.webp",
+      "width": 720,
+      "height": 960,
+      "bytes": 66504,
+      "nameZh": "莓桃乌龙",
+      "page": 20
+    },
+    "137": {
+      "src": "/assets/menu/137.webp",
+      "width": 868,
+      "height": 960,
+      "bytes": 47438,
+      "nameZh": "百香果莫吉托",
+      "page": 20
+    },
+    "138": {
+      "src": "/assets/menu/138.webp",
+      "width": 720,
+      "height": 960,
+      "bytes": 98076,
+      "nameZh": "莓果莫吉托",
+      "page": 20
+    },
+    "139": {
+      "src": "/assets/menu/139.webp",
+      "width": 720,
+      "height": 960,
+      "bytes": 79498,
+      "nameZh": "草莓冰沙",
+      "page": 20
+    },
+    "140": {
+      "src": "/assets/menu/140.webp",
+      "width": 720,
+      "height": 960,
+      "bytes": 30686,
+      "nameZh": "牛油果冰沙",
+      "page": 20
+    },
+    "141": {
+      "src": "/assets/menu/141.webp",
+      "width": 720,
+      "height": 960,
+      "bytes": 103928,
+      "nameZh": "椰林飘香",
+      "page": 20
+    },
+    "142": {
+      "src": "/assets/menu/142.webp",
+      "width": 200,
+      "height": 150,
+      "bytes": 3970,
+      "nameZh": "泰国椰青",
+      "page": 21
+    },
+    "143": {
+      "src": "/assets/menu/143.webp",
+      "width": 720,
+      "height": 960,
+      "bytes": 123382,
+      "nameZh": "原味莫吉托",
+      "page": 21
+    },
+    "144": {
+      "src": "/assets/menu/144.webp",
+      "width": 200,
+      "height": 150,
+      "bytes": 1802,
+      "nameZh": "鲜榨橙汁",
+      "page": 21
+    },
+    "145": {
+      "src": "/assets/menu/145.webp",
+      "width": 200,
+      "height": 150,
+      "bytes": 3852,
+      "nameZh": "鲜榨西瓜汁",
+      "page": 21
+    },
+    "146": {
+      "src": "/assets/menu/146.webp",
+      "width": 960,
+      "height": 723,
+      "bytes": 59584,
+      "nameZh": "青苹果汁",
+      "page": 21
+    }
+  },
+  "videos": [
+    {
+      "src": "/assets/hu-pan.mp4",
+      "width": 910,
+      "height": 512,
+      "bytes": 3575792,
+      "seconds": 18.7
+    },
+    {
+      "src": "/assets/hupan-dusk.mp4",
+      "width": 910,
+      "height": 512,
+      "bytes": 491240,
+      "seconds": 4.367
+    },
+    {
+      "src": "/assets/evening.mp4",
+      "width": 910,
+      "height": 512,
+      "bytes": 8823109,
+      "seconds": 35.567
+    },
+    {
+      "src": "/assets/kitchen.mp4",
+      "width": 512,
+      "height": 910,
+      "bytes": 1358681,
+      "seconds": 9.133
+    },
+    {
+      "src": "/assets/kitchen-closeup.mp4",
+      "width": 512,
+      "height": 910,
+      "bytes": 567159,
+      "seconds": 4.633
+    },
+    {
+      "src": "/assets/restaurant.mp4",
+      "width": 512,
+      "height": 910,
+      "bytes": 5176770,
+      "seconds": 51.067
+    },
+    {
+      "src": "/assets/interior.mp4",
+      "width": 512,
+      "height": 910,
+      "bytes": 3782678,
+      "seconds": 25.033
+    }
+  ]
+}

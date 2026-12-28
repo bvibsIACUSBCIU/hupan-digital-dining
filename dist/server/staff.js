@@ -1,3 +1,4 @@
+import {redeemCode} from './telegram-codes.js';
 // 员工身份与权限：Telegram 登录组件验签 → 查员工表 → 服务端会话。登录不再依赖"链接批准"。
 import {verifyWidget} from './guest-access.js';
 const channel=e=>/^@[a-zA-Z][a-zA-Z0-9_]{4,31}$/.test(e.TELEGRAM_CHANNEL||'')?e.TELEGRAM_CHANNEL:null;
@@ -62,7 +63,7 @@ export async function staffApi(r,e,ctx){
  if(p==='/api/staff/widget'&&r.method==='POST'){
   if(!e.TELEGRAM_BOT_TOKEN)return bad('not_configured',503);
   let x;try{x=await r.json()}catch{return bad('invalid_request')}
-  const user=await verifyWidget(x?.widget,e.TELEGRAM_BOT_TOKEN);if(!user)return bad('invalid_or_expired_data',401);
+  const user=x?.code?await redeemCode(r,e,'staff',x.code):await verifyWidget(x?.widget,e.TELEGRAM_BOT_TOKEN);if(!user)return bad('invalid_or_expired_data',401);
   const member=await authorize(e,ctx.tg,user);if(!member)return bad('staff_not_authorized',403);
   const v=token();await e.DB.prepare('INSERT INTO staff_sessions(token_hash,user_id,expires_at,created_at) VALUES (?,?,?,?)').bind(await hash(v),member.user_id,now()+STAFF_SESSION_SECONDS*1000,now()).run();
   await log(e,member.user_id,'login',member.user_id);
@@ -86,7 +87,7 @@ export async function staffApi(r,e,ctx){
   const id=String(x.id||''),role=x.role,label=clean(x.label,120);
   if(!TELEGRAM_ID.test(id)||!Number.isSafeInteger(Number(id))||!STAFF_ROLES.includes(role)||!label||id===staff.id)return bad('invalid_staff');
   const existing=await e.DB.prepare('SELECT role FROM staff_members WHERE user_id=?').bind(id).first();
-  await e.DB.prepare('INSERT INTO staff_members(user_id,role,enabled,label,added_by,created_at,updated_at) VALUES (?,?,1,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET role=excluded.role,label=excluded.label,enabled=1,updated_at=excluded.updated_at').bind(id,role,label,staff.id,now(),now()).run();
+  try{await e.DB.prepare('INSERT INTO staff_members(user_id,role,enabled,label,added_by,created_at,updated_at) VALUES (?,?,1,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET role=excluded.role,label=excluded.label,enabled=1,updated_at=excluded.updated_at').bind(id,role,label,staff.id,now(),now()).run()}catch(err){if(String(err).includes('last_owner'))return bad('last_owner',409);throw err}
   // 角色变化后旧会话作废，员工必须重新登录。
   if(existing)await e.DB.prepare('DELETE FROM staff_sessions WHERE user_id=?').bind(id).run();
   await log(e,staff.id,existing?'staff_update':'staff_add',id+' '+role);return json({ok:true})
@@ -97,7 +98,7 @@ export async function staffApi(r,e,ctx){
   const target=await e.DB.prepare('SELECT role,enabled FROM staff_members WHERE user_id=?').bind(id).first();
   if(!target||target.enabled!==1)return bad('not_found',404);
   if(target.role==='owner'){const left=await e.DB.prepare("SELECT COUNT(*) AS n FROM staff_members WHERE role='owner' AND enabled=1 AND user_id<>?").bind(id).first();if(!left||left.n<1)return bad('last_owner',409)}
-  const res=await e.DB.prepare('UPDATE staff_members SET enabled=0,updated_at=? WHERE user_id=? AND enabled=1').bind(now(),id).run();if(res.meta?.changes!==1)return bad('not_found',404);
+  let res;try{res=await e.DB.prepare('UPDATE staff_members SET enabled=0,updated_at=? WHERE user_id=? AND enabled=1').bind(now(),id).run()}catch(err){if(String(err).includes('last_owner'))return bad('last_owner',409);throw err}if(!res.meta?.changes)return bad('not_found',404);
   await e.DB.prepare('DELETE FROM staff_sessions WHERE user_id=?').bind(id).run();
   await log(e,staff.id,'staff_disable',id);return json({ok:true})
  }

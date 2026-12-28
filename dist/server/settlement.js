@@ -1,0 +1,203 @@
+import {permitted} from './staff.js';
+import {settings} from './launch.js';
+
+const ROOT = '/api/operations/settlement';
+const dubaiDay = ms => new Date(ms + 4*3600000).toISOString().slice(0,10);
+const validDay = d => typeof d === 'string' && /^[1-9]\d{3}-\d\d-\d\d$/.test(d)
+  && Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0,10) === d;
+const fils = n => Number.isSafeInteger(n) && n > 0 && n <= 1000000000;
+const text = (v,max=150) => typeof v === 'string' && v.trim().length <= max && !/[\x00-\x1f\x7f]/.test(v) ? v.trim() : '';
+const posCode = v => /^[a-z0-9][a-z0-9._/-]{0,47}$/i.test(text(v)) ? text(v).toUpperCase() : '';
+const sum = rows => rows.reduce((a,x) => a+x.amount_fils,0);
+const own = (x,allowed) => x && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).every(k=>allowed.includes(k));
+
+// Per-order amounts are assertions about the displayed POS batches. The trigger
+// verifies each against the current order, including its service day and mode.
+function parseTicket(x) {
+  if (!own(x,['action','mode','service_day','terminal','ticket_no','method','amount_fils',
+    'allocations','pos_items','replaces','reason'])) return null;
+  const terminal = posCode(x.terminal ?? 'POS'), ticket = posCode(x.ticket_no);
+  const items = x.pos_items ?? [], lines = x.allocations;
+  if (!terminal || terminal==='LEGACY' || !ticket || !validDay(x.service_day) ||
+      !['cash','card'].includes(x.method) || !fils(x.amount_fils) ||
+      !Array.isArray(lines) || !lines.length || lines.length>100 || !Array.isArray(items) || items.length>100) return null;
+  if (lines.some(l=>!own(l,['order_id','amount_fils']) || !text(l.order_id,100) || !fils(l.amount_fils)) ||
+      new Set(lines.map(l=>l.order_id)).size!==lines.length ||
+      items.some(l=>!own(l,['reason','amount_fils']) || !text(l.reason) || !fils(l.amount_fils))) return null;
+  const difference = x.amount_fils-sum(lines)-sum(items);
+  if (x.action==='correct' ? (!text(x.replaces,100) || !text(x.reason) || difference!==0)
+      : ('replaces' in x || 'reason' in x)) return null;
+  return {terminal,ticket,lines,items,difference};
+}
+
+async function write(db,staff,x,ctx,now) {
+  const {bad,json}=ctx;
+  const manager=permitted(staff,'refund');
+  if (x.action==='refund') {
+    if (!manager) return bad('staff_permission_denied',403);
+    if (!own(x,['action','mode','ticket_id','reference']) || !text(x.ticket_id,100) || !text(x.reference))
+      return bad('invalid_refund');
+    // No client amount, order ID, business date or actor is accepted for refunds.
+    const day=dubaiDay(now);
+    const result=await db.prepare(`INSERT INTO settlement_refunds(ticket_id,service_day,reference,actor,created_at)
+      SELECT id,?,?,?,? FROM settlement_tickets WHERE id=? AND mode=? AND superseded=0 AND difference_fils=0
+      AND (mode='trial' OR EXISTS (SELECT 1 FROM restaurant_settings WHERE id=1 AND json_extract(body,'$.live')=1))`)
+      .bind(day,text(x.reference),staff.id,now,x.ticket_id,x.mode).run();
+    if (!result.meta?.changes) return bad('settlement_conflict',409);
+    return json({ok:true,status:'refunded',ticket_id:x.ticket_id,service_day:day,settled:false});
+  }
+  if (!['collect','correct'].includes(x.action)) return bad('invalid_request');
+  if (x.action==='correct' && !manager) return bad('staff_permission_denied',403);
+  const parsed=parseTicket(x);
+  if (!parsed) return bad('invalid_ticket');
+  const {terminal,ticket,items,lines,difference}=parsed;
+  const id=crypto.randomUUID();
+  await db.prepare(`INSERT INTO settlement_tickets
+    (id,mode,service_day,terminal,ticket_no,method,amount_fils,allocations,pos_items,difference_fils,actor,created_at,replaces,reason)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .bind(id,x.mode,x.service_day,terminal,ticket,x.method,x.amount_fils,JSON.stringify(lines),JSON.stringify(items),
+      difference,staff.id,now,x.replaces??null,text(x.reason)).run();
+  return json({ok:true,ticket_id:id,mode:x.mode,status:difference?'difference':'balanced',settled:difference===0,difference_fils:difference});
+}
+
+function totals() {
+  return {count:0,due_fils:0,received_fils:0,refunded_fils:0,net_fils:0,allocated_net_fils:0,
+    pos_net_fils:0,difference_fils:0,disputed_fils:0,disputes:0,open_fils:0};
+}
+
+function summarize(tickets,orders,day) {
+  const total=totals(), channels={cash:totals(),card:totals()};
+  for (const t of tickets) {
+    for (const s of [total,channels[t.method]]) {
+      const sale=t.service_day===day, refund=t.refund_day===day;
+      if (sale) {
+        s.due_fils+=t.amount_fils-t.difference_fils;
+        if (t.difference_fils) {
+          s.disputes++;
+          s.difference_fils+=t.difference_fils;
+          s.disputed_fils+=t.amount_fils;
+          continue;
+        }
+        s.count++;
+        s.received_fils+=t.amount_fils;
+      }
+      if (refund) s.refunded_fils+=t.amount_fils;
+      const sign=Number(sale)-Number(refund);
+      s.net_fils+=sign*t.amount_fils;
+      s.allocated_net_fils+=sign*sum(t.allocations);
+      s.pos_net_fils+=sign*sum(t.pos_items);
+    }
+  }
+  // No channel is presumed for an order without a ticket.
+  for (const o of orders) if (!o.ticket_id) total.open_fils+=o.total_fils;
+  total.due_fils+=total.open_fils;
+  return {total,channels,balanced:!total.disputes && !total.open_fils};
+}
+
+async function report(db,mode,day,manager) {
+  const queries=[
+    db.prepare(`SELECT t.*,r.service_day AS refund_day,r.reference AS refund_reference,r.actor AS refund_actor,
+      r.created_at AS refunded_at,old.amount_fils AS original_fils,old.difference_fils AS original_difference_fils,
+      old.actor AS original_actor,old.created_at AS original_at,old.allocations AS original_allocations,
+      old.pos_items AS original_items,old.method AS original_method
+      FROM settlement_tickets t LEFT JOIN settlement_refunds r ON r.ticket_id=t.id
+      LEFT JOIN settlement_tickets old ON old.id=t.replaces
+      WHERE t.mode=? AND t.superseded=0 AND (t.service_day=? OR t.id IN
+        (SELECT ticket_id FROM settlement_refunds WHERE service_day=?))
+      ORDER BY t.created_at DESC,t.id`).bind(mode,day,day),
+    db.prepare(`SELECT o.id,o.fulfil,o.table_id,o.dining_id,o.pos_ref,o.total_fils,o.status,a.ticket_id
+      FROM guest_orders o LEFT JOIN settlement_allocations a ON a.order_id=o.id
+      LEFT JOIN settlement_tickets t ON t.id=a.ticket_id
+      WHERE o.mode=? AND (o.service_day=? OR (nullif(o.service_day,'') IS NULL AND
+        coalesce(nullif(o.pickup_date,''),date(o.created_at/1000,'unixepoch','+4 hours'))=?))
+      AND o.status IN ('preparing','ready') AND o.payment_status='not_collected' AND o.payment_method<>'usdt'
+      AND (a.order_id IS NULL OR t.difference_fils<>0)
+      ORDER BY o.table_id,o.created_at,o.id`).bind(mode,day,day)
+  ];
+  // D1 batch gives the register and the outstanding batches one read snapshot.
+  const [sales,open]=db.batch ? await db.batch(queries) : await Promise.all(queries.map(q=>q.all()));
+  const tickets=sales.results.map(t=>{
+    const {id,terminal,ticket_no,method,service_day,amount_fils,difference_fils,refund_day}=t;
+    // Staff IDs, refund evidence and the old revision are for management review.
+    const fields=manager?{...t,original_allocations:JSON.parse(t.original_allocations),original_items:JSON.parse(t.original_items)}
+      :{id,terminal,ticket_no,method,service_day,amount_fils,difference_fils,refund_day};
+    return {...fields,allocations:JSON.parse(t.allocations),pos_items:JSON.parse(t.pos_items),
+      status:refund_day?'refunded':difference_fils?'difference':'balanced'};
+  });
+  return {mode,service_day:day,tickets,orders:open.results,manager,
+    ...(manager?summarize(tickets,open.results,day):{})};
+}
+
+// One sale row per ticket and one reversal row on its own day. Keep integer
+// columns numeric and escape spreadsheet formulas even after leading whitespace.
+function csv(data) {
+  const {mode,service_day:day,tickets,orders,total,channels}=data;
+  const field=v=>{
+    if (typeof v==='number') return String(v);
+    let s=String(v??'');
+    if (/^\s*[=+@-]|^[\t\r\n]/.test(s)) s="'"+s;
+    return '"'+s.replaceAll('"','""')+'"';
+  };
+  // Keep totals in separate columns so summing the receipts column never
+  // double-counts the per-channel or whole-day summaries.
+  const amounts=['due_fils','received_fils','refunded_fils','net_fils','difference_fils','pos_net_fils','disputed_fils'];
+  const columns=['mode','service_day','type','method','terminal','ticket_no','sale_day',...amounts,
+    'actor','timestamp_ms','reference','allocations','pos_items','original',...amounts.map(k=>'summary_'+k)];
+  const rows=[columns.join(',')];
+  const row=(...values)=>{
+    const cells=[mode,day,...values];
+    while (cells.length<columns.length) cells.push('');
+    rows.push(cells.map(field).join(','));
+  };
+  for (const [k,s] of Object.entries({all:total,...channels}))
+    row('summary',k,...Array(columns.length-amounts.length-4).fill(''),...amounts.map(key=>s[key]));
+  for (const t of tickets) {
+    const key=[t.method,t.terminal,t.ticket_no,t.service_day], pos=sum(t.pos_items);
+    const details=[JSON.stringify(t.allocations),JSON.stringify(t.pos_items)];
+    if (t.service_day===day) {
+      const paid=t.difference_fils?0:t.amount_fils;
+      row(t.difference_fils?'difference':'sale',...key,t.amount_fils-t.difference_fils,paid,0,paid,t.difference_fils,
+        paid?pos:0,paid?0:t.amount_fils,t.actor,t.created_at,t.reason,...details,
+        t.replaces?JSON.stringify(Object.fromEntries(Object.entries(t).filter(([k])=>k.startsWith('original_')))):'');
+    }
+    if (t.refund_day===day) row('refund',...key,0,0,t.amount_fils,-t.amount_fils,0,-pos,0,
+      t.refund_actor,t.refunded_at,t.refund_reference,...details);
+  }
+  for (const o of orders) if (!o.ticket_id) row('open','','','',day,o.total_fils,0,0,0,0,0,0,'','',o.pos_ref,o.id);
+  return new Response('\uFEFF'+rows.join('\r\n')+'\r\n',{
+    headers:{'content-type':'text/csv; charset=utf-8','cache-control':'no-store',
+      'content-disposition':`attachment; filename="settlement-${mode}-${day}.csv"`}
+  });
+}
+
+export async function settlementApi(r,e,ctx) {
+  const {bad,json}=ctx, url=new URL(r.url), path=url.pathname;
+  if (!e.DB) return bad('database_unavailable',503);
+  if (r.method==='POST' && r.headers.get('origin')!==ctx.SITE) return bad('origin',403);
+  const staff=await ctx.staffSession(r,e);
+  if (!staff) return bad('staff_login_required',401);
+  if (!permitted(staff,'financial_view')) return bad('staff_permission_denied',403);
+  const manager=permitted(staff,'refund');
+  if (path!==ROOT && path!==ROOT+'/export') return bad('not_found',404);
+  if (path===ROOT+'/export' && !manager) return bad('staff_permission_denied',403);
+  const live=(await settings(e)).live===true, now=Date.now();
+  if (r.method==='GET') {
+    const mode=url.searchParams.get('mode')??(live?'live':'trial');
+    const day=url.searchParams.get('day')??dubaiDay(now);
+    if (!validDay(day) || !['trial','live'].includes(mode)) return bad('invalid_request');
+    const data=await report(e.DB,mode,day,manager);
+    return path===ROOT?json({...data,live,today:dubaiDay(now)}):csv(data);
+  }
+  if (r.method!=='POST' || path!==ROOT) return bad('method_not_allowed',405);
+  const x=await r.json().catch(()=>null);
+  if (!['live','trial'].includes(x?.mode)) return bad('invalid_request');
+  if (x.mode==='trial' && live) return bad('settlement_conflict',409);
+  if (x.mode==='live' && !live) return bad('live_disabled',409);
+  try {
+    return await write(e.DB,staff,x,ctx,now);
+  } catch (err) {
+    if (/constraint|invalid settlement|settlement mode changed|invalid allocation|invalid refund|whole ticket refund/i.test(err.message))
+      return bad('settlement_conflict',409);
+    throw err;
+  }
+}

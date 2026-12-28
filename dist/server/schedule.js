@@ -1,0 +1,295 @@
+import {quoteItems} from './operations.js';
+import {menuCatalog, settings} from './launch.js';
+import {permitted} from './staff.js';
+import {queueAlert} from './notifications.js';
+
+const DAY = 1440, STAY = 90, ROOT = '/api/operations/schedule';
+const clean = (x,n) => typeof x === 'string' ? x.trim().slice(0,n) : '';
+const uuid = x => typeof x === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
+const validTime = x => typeof x === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(x);
+const validDate = x => typeof x === 'string' && /^[1-9]\d{3}-\d\d-\d\d$/.test(x)
+  && Number.isFinite(Date.parse(x)) && new Date(x).toISOString().slice(0,10) === x;
+const shift = (date,n) => new Date(Date.parse(date)+n*86400000).toISOString().slice(0,10);
+const minute = t => +t.slice(0,2)*60 + +t.slice(3);
+const clock = n => String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+const party = n => Number.isInteger(n) && n>=1 && n<=30;
+const inWindow = (date,today) => date>today && date<=shift(today,7);
+const amount = x => x==null || (Number.isSafeInteger(x) && x>=0);
+
+export function dubaiNow(){
+  const local = new Date(Date.now()+4*3600000).toISOString();
+  return {date:local.slice(0,10),time:local.slice(11,16)};
+}
+
+function normal(date){
+  const weekend = [5,6,0].includes(new Date(date).getUTCDay());
+  return {date,closed:false,opening:'12:00',cutoff:weekend?'23:45':'22:45',closing:weekend?'00:00':'23:00'};
+}
+// Minutes relative to the start of the service date. A closing after midnight
+// belongs to the preceding opening, even when tomorrow has a different rule.
+function bounds(h){
+  if(h.closed) return null;
+  const open=minute(h.opening);
+  const end=t=>minute(t)+(minute(t)<open?DAY:0);
+  return {open,cut:end(h.cutoff),close:end(h.closing)};
+}
+async function calendar(e,date){
+  const days=[shift(date,-1),date,shift(date,1)];
+  const {results}=await e.DB.prepare('SELECT * FROM schedule_hours WHERE date BETWEEN ? AND ?')
+    .bind(days[0],days[2]).all();
+  return days.map(d=>{
+    const row=results.find(x=>x.date===d);
+    return row?{...row,closed:!!row.closed}:normal(d);
+  });
+}
+// Keep the time check valid up to the write, including simultaneous holiday edits.
+function unchanged(days){
+  return {
+    sql:days.map(()=>"COALESCE((SELECT revision FROM schedule_hours WHERE date=?),'')=?").join(' AND '),
+    args:days.flatMap(h=>[h.date,h.revision||''])
+  };
+}
+function serviceDay(days,time,duration){
+  for(const [i,h] of days.slice(0,2).entries()){
+    const b=bounds(h), start=minute(time)+(i===0?DAY:0);
+    if(b && start>=b.open && start<b.cut && start+duration<=b.close) return h.date;
+  }
+  return null;
+}
+export async function serviceDate(e,date,time){
+  if(!validDate(date)||!validTime(time)) return null;
+  return serviceDay(await calendar(e,date),time,0);
+}
+export async function inService(e,date,time){
+  return (await serviceDate(e,date,time))!==null;
+}
+
+async function changeHours(e,ctx,user,x){
+  const {json,bad}=ctx;
+  if(!['owner','manager'].includes(user.role)) return bad('staff_permission_denied',403);
+  const {date,opening,cutoff,closing}=x;
+  if(!validDate(date)||date<dubaiNow().date) return bad('invalid_date');
+  const days=await calendar(e,date);
+  if(x.revision!==undefined && x.revision!==(days[1].revision||null)) return bad('conflict',409);
+  const next=x.reset===true?normal(date):{date,closed:x.closed===true,opening,cutoff,closing};
+  if(!next.closed && ![next.opening,next.cutoff,next.closing].every(validTime)) return bad('invalid_hours');
+  const b=bounds(next), before=bounds(days[0]), after=bounds(days[2]);
+  if(b && (b.cut<=b.open || b.cut>b.close || before?.close>DAY+b.open || (after && b.close>DAY+after.open)))
+    return bad('invalid_hours');
+  // Never shorten a shift past an existing confirmation. Recheck inside the write.
+  const check=unchanged(days);
+  const start="(CASE WHEN date>? THEN 1440 ELSE 0 END + CAST(substr(time,1,2) AS INTEGER)*60 + CAST(substr(time,4,2) AS INTEGER))";
+  const guard=`${check.sql} AND NOT EXISTS (
+    SELECT 1 FROM guest_reservations WHERE status='reviewed' AND COALESCE(service_day,date)=?
+    AND (${start} < ? OR ${start} > ?))`;
+  const args=[...check.args,date,date,b?.open??0,date,b?Math.min(b.cut-1,b.close-STAY):-1];
+  const ts=Date.now();
+  const result=x.reset===true
+    ? await e.DB.prepare(`DELETE FROM schedule_hours WHERE date=? AND ${guard}`).bind(date,...args).run()
+    : await e.DB.prepare(`INSERT INTO schedule_hours(date,closed,opening,cutoff,closing,revision,updated_by,updated_at)
+        SELECT ?,?,?,?,?,?,?,? WHERE ${guard}
+        ON CONFLICT(date) DO UPDATE SET closed=excluded.closed,opening=excluded.opening,
+        cutoff=excluded.cutoff,closing=excluded.closing,revision=excluded.revision,
+        updated_by=excluded.updated_by,updated_at=excluded.updated_at`)
+      .bind(date,+next.closed,next.closed?null:opening,next.closed?null:cutoff,next.closed?null:closing,
+        crypto.randomUUID(),user.id,ts,...args).run();
+  if(!result.meta.changes) return bad('active_booking_conflict',409);
+  await event(e,'schedule',date,x.reset===true?'reset':next.closed?'closed':'changed','staff:'+user.id,
+    next.closed?'':[next.opening,next.cutoff,next.closing].join(' '));
+  return json({ok:true});
+}
+
+const tables = async e => (await e.DB.prepare(
+  'SELECT id,area,capacity FROM dining_tables WHERE enabled=1 ORDER BY capacity,id').all()).results;
+async function availability(e,ctx,url){
+  const date=url.searchParams.get('date'), guests=Number(url.searchParams.get('guests'));
+  if(!validDate(date)||!party(guests)) return ctx.bad('invalid_request');
+  const eligible=inWindow(date,dubaiNow().date);
+  const [cfg,days,seats]=await Promise.all([settings(e),calendar(e,date),tables(e)]);
+  const busy=new Map();
+  if(eligible){
+    const rows=await e.DB.prepare(`SELECT date,time,table_id FROM guest_reservations
+      WHERE mode=? AND date BETWEEN ? AND ? AND status IN ('reviewed','completed') AND table_id IS NOT NULL`)
+      .bind(cfg.live?'live':'trial',days[0].date,days[2].date).all();
+    for(const row of rows.results){
+      if(!busy.has(row.table_id)) busy.set(row.table_id,[]);
+      busy.get(row.table_id).push(minute(row.time)+(row.date<date?-DAY:row.date>date?DAY:0));
+    }
+  }
+  // Include disabled times too: the legacy page only disables explicitly false entries.
+  const times=new Set();
+  for(let n=0;n<DAY;n+=15) times.add(n);
+  if(validTime(cfg.opening) && [30,60,90,120].includes(cfg.slotMinutes))
+    for(let n=minute(cfg.opening);n<DAY;n+=cfg.slotMinutes) times.add(n);
+  const slots=[...times].sort((a,b)=>a-b).map(n=>{
+    const time=clock(n);
+    const available=eligible && !!serviceDay(days,time,STAY) &&
+      seats.some(t=>t.capacity>=guests && !busy.get(t.id)?.some(m=>Math.abs(n-m)<STAY));
+    return {time,available};
+  });
+  return ctx.json({live:cfg.live,slots});
+}
+
+function customer(row){
+  const {id,date,time,guests,occasion,status,created_at,updated_at,staff_note,mode,table_id}=row;
+  return {id,date,time,guests,occasion,status,created_at,updated_at,staff_note,mode,table_id,
+    preorder:JSON.parse(row.preorder_json)};
+}
+async function event(e,type,id,state,actor,note){
+  await e.DB.prepare(`INSERT INTO operation_events(id,entity_type,entity_id,state,actor,note,created_at)
+    VALUES(?,?,?,?,?,?,?)`).bind(crypto.randomUUID(),type,id,state,actor,note,Date.now()).run();
+}
+function budgetFils(value){
+  if(value==null||value==='') return null;
+  if(!['number','string'].includes(typeof value)||!/^\d{1,6}(?:\.\d{1,2})?$/.test(String(value))) return NaN;
+  const [whole,part='']=String(value).split('.');
+  return Number(whole)*100+Number(part.padEnd(2,'0'));
+}
+
+async function submit(e,ctx,user,x,manual){
+  const {json,bad}=ctx;
+  if(!uuid(x.key)) return bad('invalid_request');
+  // Staff entries are never associated with a guest by an unverified phone number.
+  const uid=manual?'staff:'+user.id:user.id;
+  const lookup=()=>e.DB.prepare('SELECT * FROM guest_reservations WHERE user_id=? AND client_key=?').bind(uid,x.key).first();
+  const old=await lookup();
+  if(old) return json({reservation:customer(old),reused:true});
+  const {date,time,guests,occasion}=x;
+  const name=clean(x.name,120), phone=clean(x.phone,40), budget=budgetFils(x.budget);
+  if(!name||!/^[+\d ().-]{5,40}$/.test(phone)||phone.replace(/\D/g,'').length<6||
+      !validDate(date)||!validTime(time)||!party(guests)||!amount(budget)||budget>10000000||
+      !['casual','sunset','business','celebration','tea'].includes(occasion)) return bad('invalid_reservation');
+  if(!inWindow(date,dubaiNow().date)) return bad('reservation_window',409);
+  if(manual && (!['phone','whatsapp','walk_in','telegram','other'].includes(x.source)||
+      !amount(x.minimum_fils)||!amount(x.deposit_fils))) return bad('invalid_reservation');
+  const [{cfg,items},days]=await Promise.all([menuCatalog(e),calendar(e,date)]);
+  if(cfg.paused)return bad('paused',409);
+  const mode=cfg.live?'live':'trial';
+  if(manual && x.mode!=null && x.mode!==mode) return bad('conflict',409);
+  if(!manual && (cfg.live?x.acceptLive!==true:x.acceptTrial!==true)) return bad('invalid_reservation');
+  const service=serviceDay(days,time,STAY);
+  if(!service) return bad('slot_unavailable',409);
+  const preorder=x.items===undefined||(Array.isArray(x.items)&&!x.items.length)?[]:quoteItems(x.items,items,'dinein');
+  if(!preorder) return bad('invalid_preorder',409);
+  const source=manual?x.source:['telegram_direct','telegram_bot','whatsapp','web'].includes(x.source)?x.source:'web';
+  const sid=!manual&&uuid(x.sid)?x.sid:null, campaign=!manual&&uuid(x.campaign)?x.campaign:null;
+  const id='RS-'+crypto.randomUUID().toUpperCase(),ts=Date.now(), check=unchanged(days);
+  const values=[id,uid,x.key,manual?'':clean(user.name,120),manual?'':clean(user.username,64),name,phone,
+    date,time,guests,occasion,budget,clean(x.note,800),source,campaign,sid,ts,ts,mode,JSON.stringify(preorder),
+    manual?user.id:null,manual?x.minimum_fils??null:null,manual?x.deposit_fils??null:null,service];
+  const result=await e.DB.prepare(`INSERT INTO guest_reservations(
+      id,user_id,client_key,telegram_name,telegram_username,contact_name,phone,date,time,guests,
+      occasion,budget_fils,notes,source,campaign,session_id,created_at,updated_at,mode,preorder_json,
+      entered_by,minimum_fils,deposit_fils,service_day)
+    SELECT ${values.map(()=>'?').join(',')} WHERE ${check.sql}
+      AND EXISTS(SELECT 1 FROM dining_tables WHERE enabled=1 AND capacity>=?)
+      AND COALESCE((SELECT json_extract(body,'$.paused') FROM restaurant_settings WHERE id=1),0)=0
+      AND COALESCE((SELECT json_extract(body,'$.live') FROM restaurant_settings WHERE id=1),0)=?
+    ON CONFLICT(user_id,client_key) DO NOTHING`).bind(...values,...check.args,guests,Number(cfg.live)).run();
+  const row=await lookup();
+  if(!row) return bad('slot_unavailable',409);
+  if(!result.meta.changes) return json({reservation:customer(row),reused:true});
+  await event(e,'reservation',id,'submitted',manual?'staff:'+user.id:'guest',source);
+  if(sid) await e.DB.prepare(`INSERT OR IGNORE INTO funnel_sessions(session_id,event,source,campaign,created_at)
+    VALUES (?,'reservation_submitted',?,?,?)`).bind(sid,source,campaign,ts).run();
+  await queueAlert(e,ctx,'reservation',id,'submitted');
+  return json({reservation:customer(row)},201);
+}
+
+const transitions={submitted:['reviewed','rejected','cancelled'],reviewed:['completed','cancelled']};
+const labels={reviewed:'已确认 / Confirmed',completed:'已完成 / Completed',cancelled:'已撤销 / Cancelled',rejected:'未接受 / Declined'};
+async function status(e,ctx,user,x){
+  const {json,bad}=ctx;
+  if(typeof x.id!=='string'||!Object.hasOwn(labels,x.status)) return bad('invalid_request');
+  const row=await e.DB.prepare('SELECT * FROM guest_reservations WHERE id=?').bind(x.id).first();
+  if(!row||!transitions[row.status]?.includes(x.status)) return bad('invalid_transition',409);
+  const note=clean(x.note,500), ts=Date.now(), notice=row.mode==='live'&&!row.entered_by?'pending':null;
+  if(x.status==='reviewed'){
+    const now=dubaiNow(), days=await calendar(e,row.date);
+    const service=serviceDay(days,row.time,STAY), check=unchanged(days);
+    if(!service || row.date+'T'+row.time<now.date+'T'+now.time || row.date>shift(now.date,7))
+      return bad('slot_unavailable',409);
+    if(!amount(x.minimum_fils)||!amount(x.deposit_fils)||(x.table_id!=null && typeof x.table_id!=='string'))
+      return bad('invalid_request');
+    const chosen=x.table_id||null;
+    const {minimum_fils=row.minimum_fils,deposit_fils=row.deposit_fils}=x;
+    // One SQLite write chooses and locks the smallest suitable free table.
+    // Absolute timestamps handle [start,start+90) across adjacent calendar dates.
+    const result=await e.DB.prepare(`UPDATE guest_reservations SET status='reviewed',
+        table_id=seat.id,service_day=?,minimum_fils=?,deposit_fils=?,staff_note=?,updated_at=?,guest_notice=?
+      FROM (SELECT t.id FROM dining_tables t
+        WHERE t.enabled=1 AND t.capacity>=? AND (? IS NULL OR t.id=?)
+        AND NOT EXISTS (SELECT 1 FROM guest_reservations b
+          WHERE b.mode=? AND b.table_id=t.id AND b.status IN ('reviewed','completed')
+          AND b.date BETWEEN ? AND ?
+          AND abs(unixepoch(b.date||' '||b.time)-unixepoch(?))<?)
+        ORDER BY t.capacity,t.id LIMIT 1) seat
+      WHERE guest_reservations.id=? AND status='submitted' AND ${check.sql}`)
+      .bind(service,minimum_fils,deposit_fils,note,ts,notice,
+        row.guests,chosen,chosen,row.mode,days[0].date,days[2].date,row.date+' '+row.time,STAY*60,
+        row.id,...check.args).run();
+    if(!result.meta.changes) return bad('slot_unavailable',409);
+  }else{
+    const result=await e.DB.prepare(`UPDATE guest_reservations SET status=?,staff_note=?,updated_at=?,guest_notice=?
+      WHERE id=? AND status=?`).bind(x.status,note,ts,notice,row.id,row.status).run();
+    if(!result.meta.changes) return bad('conflict',409);
+  }
+  await event(e,'reservation',row.id,x.status,'staff:'+user.id,note);
+  if(row.mode==='live'||['reviewed','completed'].includes(x.status)) await queueAlert(e,ctx,'reservation',row.id,x.status);
+  if(notice){
+    let sent=false;
+    try{
+      const message=await ctx.tg(e,'sendMessage',{chat_id:Number(row.user_id),
+        text:`HU PAN 湖畔 · 预约 / Reservation\n${row.id}\n${row.date} ${row.time}\n${labels[x.status]}`,
+        reply_markup:{inline_keyboard:[[{text:'打开湖畔 / Open Hu Pan',url:ctx.SITE}]]}});
+      sent=!!message?.message_id;
+    }catch{ /* Keep the confirmation, and flag it for telephone follow-up. */ }
+    await e.DB.prepare('UPDATE guest_reservations SET guest_notice=? WHERE id=? AND status=?')
+      .bind(sent?'sent':'failed',row.id,x.status).run();
+  }
+  const current=await e.DB.prepare('SELECT * FROM guest_reservations WHERE id=?').bind(row.id).first();
+  return json({ok:true,reservation:customer(current)});
+}
+
+async function overview(e,ctx,user,url){
+  const today=dubaiNow().date, date=url.searchParams.get('date')||today;
+  const offset=Number(url.searchParams.get('offset')||0);
+  if(!validDate(date)||!Number.isSafeInteger(offset)||offset<0) return ctx.bad('invalid_request');
+  const [cfg,seats,days,rows,pending]=await Promise.all([
+    settings(e),tables(e),calendar(e,date),
+    e.DB.prepare(`SELECT id,date,time,guests,contact_name,phone,occasion,budget_fils,notes,status,staff_note,
+        source,entered_by,mode,preorder_json,table_id,minimum_fils,deposit_fils,guest_notice
+      FROM guest_reservations WHERE date=? ORDER BY time,id LIMIT 51 OFFSET ?`).bind(date,offset).all(),
+    e.DB.prepare(`SELECT date,count(*) AS count FROM guest_reservations WHERE status='submitted'
+      AND date BETWEEN ? AND ? GROUP BY date ORDER BY date`).bind(today,shift(today,7)).all()
+  ]);
+  const {opening,cutoff,closing,closed,revision}=days[1];
+  return ctx.json({today,date,offset,more:rows.results.length>50,pending:pending.results,mode:cfg.live?'live':'trial',
+    canEditHours:['owner','manager'].includes(user.role),hours:{opening,cutoff,closing,closed,custom:!!revision,revision:revision||null},
+    tables:seats,reservations:rows.results.slice(0,50).map(({preorder_json,...row})=>({...row,preorder:JSON.parse(preorder_json)}))});
+}
+
+export async function scheduleApi(r,e,ctx){
+  const url=new URL(r.url), p=url.pathname, {bad}=ctx;
+  if(!e.DB) return bad('database_unavailable',503);
+  if(r.method==='POST' && r.headers.get('origin')!==ctx.SITE) return bad('origin',403);
+  if(p==='/api/commerce/availability' && r.method==='GET') return availability(e,ctx,url);
+  const staff=p===ROOT||p.startsWith(ROOT+'/');
+  if(!staff && p!=='/api/commerce/reservations') return bad('not_found',404);
+  const user=staff?await ctx.staffSession(r,e):await ctx.session(r,e);
+  if(!user) return bad(staff?'staff_login_required':'telegram_login_required',401);
+  if(staff&&!permitted(user,'manage_reservations')) return bad('staff_permission_denied',403);
+  if(p===ROOT && r.method==='GET') return overview(e,ctx,user,url);
+  if(r.method!=='POST') return bad('not_found',404);
+  let x;
+  try{
+    if(Number(r.headers.get('content-length'))>20000) return bad('invalid_request');
+    const body=await r.text();
+    if(body.length<=20000) x=JSON.parse(body);
+  }catch{ return bad('invalid_request'); }
+  if(!x||typeof x!=='object'||Array.isArray(x)) return bad('invalid_request');
+  if(!staff || p===ROOT+'/reservations') return submit(e,ctx,user,x,staff);
+  if(p===ROOT+'/status') return status(e,ctx,user,x);
+  if(p===ROOT+'/hours') return changeHours(e,ctx,user,x);
+  return bad('not_found',404);
+}

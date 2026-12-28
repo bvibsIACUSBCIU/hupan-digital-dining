@@ -1,0 +1,265 @@
+import QRCode from './vendor/tables-qr.js';
+
+const $=id=>document.getElementById(id);
+const panel=$('panel'),fields=$('fields');
+let english=false,tables=[],canConfigure=false,busy=false,visible=[],submit;
+const t=(zh,en)=>english?en:zh;
+const labels={
+ create:['新增餐桌','Add table'],edit:['编辑餐桌','Edit table'],open:['开台','Open'],
+ clear:['清台','Clear'],move:['换桌','Move'],merge:['并桌','Merge'],rotate:['轮换桌码','Rotate code'],
+ disable:['停用桌码','Disable code'],enable:['启用新码','Enable new code'],
+ history:['操作记录','History'],settings:['管理','Manage'],print:['打印桌码','Print codes']
+};
+const name=action=>t(...labels[action]);
+function node(tag,text,cls){
+ const el=document.createElement(tag);
+ if(text!=null)el.textContent=text;
+ if(cls)el.className=cls;
+ return el
+}
+function button(action,fn,cls){
+ const b=node('button',name(action),cls);
+ b.type='button';b.onclick=fn;
+ return b
+}
+function message(text,error=false){
+ $('status').textContent=text;
+ $('status').classList.toggle('danger',error)
+}
+function describe(code){
+ switch(code){
+  case 'staff_login_required':return t('请先登录员工账号。','Please sign in as staff.');
+  case 'staff_permission_denied':return t('当前账号无此权限。','You do not have permission.');
+  case 'table_exists':return t('桌号已存在。','Table already exists.');
+  case 'table_conflict':return t('桌台状态已变化或仍有未完成订单。请核对后重试。','Table changed or orders are pending. Review before retrying.');
+  case 'invalid_request':case 'invalid_table':return t('请检查桌号、区域和座位数。','Check the table number, area and seats.');
+  default:return t('操作未确认，请刷新核对后再试。','Could not confirm. Refresh and verify before retrying.');
+ }
+}
+async function api(path='',body){
+ const res=await fetch('/api/operations/tables'+path,body?{
+  method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)
+ }:{cache:'no-store'});
+ const data=await res.json();
+ if(!res.ok)throw Error(data.error);
+ return data
+}
+function draw(){
+ const area=$('area').value,state=$('state').value,q=$('query').value.trim().toLowerCase();
+ visible=tables.filter(r=>(!area||r.area===area)&&r.id.toLowerCase().includes(q)&&
+  (!state||(state==='disabled'?!r.enabled:state==='open'?!!r.diningId:r.enabled&&!r.diningId)));
+ const open=visible.filter(r=>r.diningId).length;
+ $('counts').textContent=t(`共 ${visible.length} 桌 · 用餐中 ${open}`,`${visible.length} tables · ${open} occupied`);
+ $('print').disabled=!visible.some(r=>r.url);
+ const cards=visible.map(r=>{
+  const card=node('article'),top=node('div',null,'row'),actions=node('div',null,'row actions');
+  top.append(node('h3',r.id),node('span',r.diningId?t('用餐中','Occupied'):t('空桌','Empty'),'badge'+(r.diningId?' open':'')));
+  if(!r.enabled)top.append(node('span',t('桌码停用','Code disabled'),'badge disabled'));
+  const detail=r.area+' · '+r.capacity+t(' 座',' seats')+(r.diningId?' · '+r.pending+t(' 单未完成',' pending'):'');
+  card.append(top,node('p',detail));
+  if(r.diningId){
+   const clear=button('clear',()=>change('clear',r),'primary');
+   clear.disabled=r.pending>0;
+   actions.append(clear,button('move',()=>change('move',r)),button('merge',()=>change('merge',r)))
+  }else if(r.enabled)actions.append(button('open',()=>change('open',r),'primary'));
+  if(canConfigure)actions.append(button('settings',()=>settings(r)));
+  if(actions.childElementCount)card.append(actions);
+  return card
+ });
+ $('grid').replaceChildren(...cards);
+ if(!cards.length)$('grid').append(node('p',tables.length?t('没有匹配的餐桌。','No matching tables.'):t('暂无餐桌，请由店长或老板新增。','Ask a manager or owner to add tables.')))
+}
+async function refresh(note=''){
+ if(busy||panel.open)return;
+ busy=true;
+ $('refresh').disabled=true;
+ $('board').inert=true;
+ try{
+  const data=await api();
+  tables=data.tables.sort((a,b)=>a.area.localeCompare(b.area)||a.id.localeCompare(b.id,undefined,{numeric:true}));
+  canConfigure=data.canConfigure;
+  const previous=$('area').value;
+  $('area').replaceChildren(new Option(t('全部区域','All areas'),''),...[...new Set(tables.map(r=>r.area))].map(a=>new Option(a,a)));
+  if(tables.some(r=>r.area===previous))$('area').value=previous;
+  $('board').hidden=false;
+  $('login').hidden=true;
+  $('create').hidden=$('print').hidden=!canConfigure;
+  draw();
+  const clock=new Date().toLocaleTimeString('en-GB',{timeZone:'Asia/Dubai'});
+  message(note||t('迪拜时间 '+clock+' 更新','Updated '+clock+' Dubai time'))
+ }catch(err){
+  tables=[];visible=[];canConfigure=false;
+  $('grid').replaceChildren();
+  $('board').hidden=$('create').hidden=$('print').hidden=true;
+  $('login').hidden=!['staff_login_required','staff_permission_denied'].includes(err.message);
+  message(describe(err.message),true)
+ }finally{
+  busy=false;$('board').inert=false;$('refresh').disabled=false
+ }
+}
+function dialog(action,r){
+ panel.classList.toggle('preview',action==='print');
+ $('title').textContent=(r?r.id+' · ':'')+name(action);
+ fields.replaceChildren();
+ $('error').textContent='';
+ $('confirm').textContent=t('确认','Confirm');
+ $('confirm').hidden=false;
+ submit=null;
+ if(!panel.open)panel.showModal();
+ panel.scrollTop=0
+}
+function input(label,el){
+ const wrap=node('label',label);
+ el.required=true;wrap.append(el);fields.append(wrap);
+ return el
+}
+function settings(r){
+ dialog('settings',r);
+ $('confirm').hidden=true;
+ if(r.url)fields.append(button('print',()=>preview([r]),'primary'));
+ for(const action of ['edit',...(r.enabled?['rotate','disable']:['enable'])]){
+  fields.append(button(action,()=>change(action,r),action==='disable'?'danger':''))
+ }
+ fields.append(button('history',()=>historyFor(r)))
+}
+async function historyFor(r){
+ dialog('history',r);
+ $('confirm').hidden=true;
+ const log=node('div',t('正在读取…','Loading…'));
+ fields.append(log);
+ try{
+  const {events}=await api('/history?id='+encodeURIComponent(r.id));
+  log.textContent=t('最近 50 条 · 迪拜时间','Latest 50 · Dubai time');
+  for(const event of events){
+   const date=new Date(event.createdAt).toLocaleString('en-GB',{timeZone:'Asia/Dubai'});
+   const info=node('div',null,'record');
+   info.append(node('p',name(event.action)+' · '+event.id+(event.toId?' → '+event.toId:'')),
+    node('small',date+' · '+t('员工 ','Staff ')+event.actor));
+   log.append(info)
+  }
+ }catch(err){log.textContent=describe(err.message)}
+}
+function change(action,r){
+ if(busy)return;
+ dialog(action,r);
+ const data=r?{id:r.id,version:r.version}:{};
+ let id,area,capacity,dest,targets;
+ if(action==='edit'||action==='create'){
+  if(!r){
+   id=input(t('桌号 · 字母、数字、空格、横线或下划线','Table · letters, numbers, spaces, - or _'),node('input'));
+   id.maxLength=24;id.pattern='[\\p{L}\\p{N}][\\p{L}\\p{N} _\\-]*'
+  }
+  area=input(t('区域','Area'),node('input'));area.maxLength=40;area.value=r?.area||'';
+  capacity=input(t('座位数','Seats'),node('input'));
+  Object.assign(capacity,{type:'number',min:1,max:30,value:r?.capacity||4})
+ }else if(action==='move'||action==='merge'){
+  targets=tables.filter(other=>other.id!==r.id&&other.enabled&&!!other.diningId===(action==='merge'));
+  if(!targets.length){
+   fields.append(node('p',action==='move'?t('没有可用空桌。','No available tables.'):t('没有其他已开台餐桌。','No other open tables.')));
+   $('confirm').hidden=true;return
+  }
+  dest=input(t('目标桌','Destination'),node('select'));
+  dest.add(new Option(t('选择桌号','Choose a table'),''));
+  targets.forEach(other=>dest.add(new Option(other.id+' · '+other.area+' · '+other.capacity+t(' 座',' seats'),other.id)));
+  fields.append(node('p',t('本轮所有订单将转到目标桌，原桌腾空。请提醒顾客重新扫码。','All batches from this sitting will move. The source table will be free. Ask guests to scan the destination code.')))
+ }else{
+  const hints={
+   open:['确认客人已落座？开台后可扫码下单。','Are guests seated? Opening allows ordering.'],
+   clear:['确认本轮用餐结束？清台后旧购物车不能再提交。','End this sitting? Existing carts can no longer be submitted.'],
+   rotate:['旧码立即失效。本轮用餐保留，请更换纸质桌码并请顾客重新扫码。','The old code will expire. Replace the printed code and ask guests to rescan. This sitting stays open if active.'],
+   disable:['立即停用旧码，保留本轮订单。重新启用时需打印新码。','Disable ordering by this code and retain orders. Reprint when enabled again.'],
+   enable:['启用后请打印并摆放新桌码。','Print and display the new code after enabling.']
+  };
+  fields.append(node('p',t(...hints[action])))
+ }
+ submit=async()=>{
+  if(id)data.id=id.value.trim();
+  if(area)Object.assign(data,{area:area.value.trim(),capacity:capacity.valueAsNumber});
+  if(dest){
+   const to=targets.find(o=>o.id===dest.value);
+   Object.assign(data,{toId:to.id,toVersion:to.version})
+  }
+  await api('/'+action,data);
+  if(id){$('area').value=$('state').value=$('query').value=''}
+  return data.id+(data.toId?' → '+data.toId:'')+' · '+name(action)+t('成功',' completed')
+ }
+}
+
+// Vector modules and a four-module quiet zone keep printed codes sharp.
+function slip(r){
+ const qr=new QRCode(0,3); // automatic version, error correction Q
+ qr.addData(r.url);qr.make();
+ const n=qr.getModuleCount(),ns='http://www.w3.org/2000/svg';
+ const svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+ svg.setAttribute('viewBox',`-4 -4 ${n+8} ${n+8}`);
+ svg.setAttribute('shape-rendering','crispEdges');
+ let d='';
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x))d+=`M${x} ${y}h1v1h-1z`;
+ path.setAttribute('d',d);svg.append(path);
+ const card=node('div',null,'slip');
+ card.append(node('b','HU PAN　湖畔'),node('span',r.area),node('strong',r.id),svg,node('span','扫码点菜 · Scan to order'));
+ return card
+}
+function preview(rows){
+ const selected=rows.filter(r=>r.url);
+ if(!selected.length)return;
+ dialog('print');
+ fields.append(node('p',t('共 '+selected.length+' 张。印刷前请核准桌号和正式域名，并先试扫。','Verify table numbers and the final domain before printing '+selected.length+' codes. Test a scan first.')),
+  node('small',new URL(selected[0].url).origin));
+ const slips=selected.map(slip);
+ const list=node('div');
+ list.append(...slips);
+ fields.append(list);
+ $('confirm').textContent=t('打印','Print');
+ submit=async()=>{
+  const latest=await api();
+  if(selected.some(r=>!latest.tables.some(o=>o.id===r.id&&o.url===r.url&&o.area===r.area)))throw Error('table_conflict');
+  panel.close();
+  $('paper').replaceChildren(...slips);
+  document.body.classList.add('printing');
+  window.print();
+ }
+}
+window.addEventListener('afterprint',()=>{
+ document.body.classList.remove('printing');
+ $('paper').replaceChildren()
+});
+$('form').onsubmit=async ev=>{
+ ev.preventDefault();
+ if(busy||!submit)return;
+ busy=true;
+ $('confirm').disabled=$('close').disabled=true;
+ let note;
+ try{
+  note=await submit();
+  panel.close()
+ }catch(err){
+  if(['table_exists','invalid_request','invalid_table'].includes(err.message))$('error').textContent=describe(err.message);
+  else{panel.close();note=describe(err.message)}
+ }finally{
+  busy=false;
+  $('confirm').disabled=$('close').disabled=false;
+  if(!panel.open)await refresh(note)
+ }
+};
+panel.oncancel=ev=>{if(busy)ev.preventDefault()};
+$('close').onclick=()=>panel.close();
+$('create').onclick=()=>change('create');
+$('print').onclick=()=>preview(visible);
+$('refresh').onclick=()=>refresh();
+for(const id of ['query','state','area'])$(id).oninput=draw;
+$('lang').onclick=()=>{
+ if(busy)return;
+ english=!english;
+ document.documentElement.lang=english?'en':'zh-CN';
+ $('lang').textContent=english?'中文':'EN';
+ for(const el of document.querySelectorAll('[data-en]')){
+  el.dataset.zh??=el.textContent;
+  el.textContent=el.dataset[english?'en':'zh']
+ }
+ refresh()
+};
+if(window.top===window){
+ refresh();
+ setInterval(()=>{if(!document.hidden&&!$('board').hidden&&!document.activeElement?.matches('input,select,button'))refresh()},15000)
+}else message(t('请单独打开员工页面。','Open the staff page in its own tab.'),true);

@@ -1,0 +1,105 @@
+import {categories,guidance,menu2026,originals} from './catalog.js';
+
+const groups=new Set(categories.map(c=>c.id));
+// Existing restaurant_products may use the previous six groups.
+const legacyGroups=new Set(['chinese','japanese','tea','coffee','drinks','set']);
+const validId=id=>typeof id==='string'&&/^[a-z0-9-]{1,64}$/.test(id);
+const text=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
+const int=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
+const imageKey=v=>typeof v==='string'&&/^[a-f0-9-]{36}\.(jpg|png|webp)$/.test(v);
+
+export function safeProduct(x){
+  if(!validId(x?.id)||!text(x.name,120)||!text(x.nameZh,120)||
+     !(groups.has(x.group)||legacyGroups.has(x.group))||!(x.stock===null||int(x.stock,0,9999)))return null;
+  const base=originals.get(x.id);
+  if(!base&&x.id.startsWith('m26-'))return null;
+  const pending=x.priceFils===null&&base?.priceFils===null;
+  if(!pending&&!int(x.priceFils,1,10000000))return null;
+  const tags=x.tags??base?.tags??[];
+  if(!Array.isArray(tags)||tags.some(t=>!['signature','chefs_choice'].includes(t)))return null;
+  const wait=x.waitMinutes===undefined?base?.waitMinutes:x.waitMinutes;
+  if(wait!=null&&(!int(wait.min,1,1440)||!int(wait.max,wait.min,1440)))return null;
+  const inquiry=base?.inquiry===true||x.inquiry===true;
+  const canSell=!inquiry&&!pending;
+  const image=imageKey(x.image)?x.image:'';
+  return {
+    id:x.id,name:text(x.name,120),nameZh:text(x.nameZh,120),priceFils:x.priceFils,group:x.group,
+    desc:text(x.desc,1600),descZh:text(x.descZh,1600),allergens:text(x.allergens,600)||guidance,
+    craft:text(x.craft,1200),size:base?.inquiry?'kg':text(x.size,120),stock:x.stock,
+    active:!pending&&x.active===true,dinein:canSell&&x.dinein===true,pickup:canSell&&x.pickup===true,
+    delivery:canSell&&x.delivery===true,approved:!pending&&x.approved===true,
+    tags:[...new Set(tags)],waitMinutes:wait?{min:wait.min,max:wait.max}:null,inquiry,
+    image,photo:image?'/api/commerce/product-image?key='+image:base?.photo||''
+  };
+}
+
+export async function products(e){
+  const {results}=await e.DB.prepare('SELECT id,body,updated_at FROM restaurant_products ORDER BY id').all();
+  return results.map(row=>{
+    const stored=JSON.parse(row.body);
+    const p=safeProduct({name:row.id,nameZh:row.id,group:categories[0].id,stock:null,
+      ...stored,id:row.id});
+    if(!p)throw Error('invalid_stored_product');
+    return {...p,updatedAt:row.updated_at,printed:stored.printed===true};
+  });
+}
+
+export function allProducts(rows){
+  const byId=new Map(rows.map(p=>[p.id,p]));
+  return [...menu2026.map(p=>byId.get(p.id)||p),...rows.filter(p=>!originals.has(p.id))];
+}
+
+export function visibleProducts(rows,live){
+  // Trial previews the printed edition. Never expose a new draft or a revised
+  // price until reviewed. Live orders always need the actual D1 inventory row.
+  return allProducts(rows).filter(p=>p.active&&p.priceFils!=null&&
+    (p.approved||(!live&&(p.updatedAt==null||p.printed))));
+}
+
+export async function saveProduct(e,ctx,staff,raw){
+  const product=safeProduct(raw);
+  if(!product)return ctx.bad('invalid_product');
+  const prior=await e.DB.prepare('SELECT body,updated_at FROM restaurant_products WHERE id=?').bind(product.id).first();
+  if((raw.expectedUpdatedAt??null)!==(prior?.updated_at??null))return ctx.bad('product_conflict',409);
+  const old=prior?JSON.parse(prior.body):originals.get(product.id);
+  const priceChanged=!!old&&old.priceFils!==product.priceFils;
+  if(priceChanged)product.approved=false;
+  const updatedAt=Math.max(Date.now(),(prior?.updated_at??0)+1);
+  const body=JSON.stringify(product);
+  const result=prior
+    ?await e.DB.prepare(`UPDATE restaurant_products SET body=?,updated_at=?,menu_actor=?,menu_revision=menu_revision+1
+        WHERE id=? AND updated_at=? RETURNING id`).bind(body,updatedAt,staff.id,product.id,prior.updated_at).first()
+    :await e.DB.prepare(`INSERT INTO restaurant_products(id,body,updated_at,menu_actor,menu_revision)
+        VALUES(?,?,?,?,1) ON CONFLICT(id) DO NOTHING RETURNING id`).bind(product.id,body,updatedAt,staff.id).first();
+  if(!result)return ctx.bad('product_conflict',409);
+  return ctx.json({ok:true,product:{...product,updatedAt},priceChanged});
+}
+
+export async function importMenu(e,ctx,staff,raw){
+  const printed=raw?.source==='menu-2026'&&raw.items===undefined;
+  const rows=printed?menu2026:raw?.items;
+  if(!Array.isArray(rows)||!rows.length||rows.length>300)return ctx.bad('invalid_import');
+  const items=[],seen=new Set();
+  for(const row of rows){
+    const p=safeProduct(row);
+    if(!p||seen.has(p.id))return ctx.bad('invalid_import');
+    seen.add(p.id);
+    // Only the unchanged printed edition can be previewed in trial before review.
+    // The marker is never accepted from a file or from the single-product form.
+    items.push({...p,approved:false,printed});
+  }
+  // One statement is atomic and keeps the bound parameter count independent of menu size.
+  const result=await e.DB.prepare(`INSERT INTO restaurant_products(id,body,updated_at,menu_actor)
+    SELECT json_extract(value,'$.id'),value,?,? FROM json_each(?) WHERE 1
+    ON CONFLICT(id) DO NOTHING RETURNING id`).bind(Date.now(),staff.id,JSON.stringify(items)).all();
+  const inserted=result.results.length;
+  return ctx.json({ok:true,inserted,skipped:items.length-inserted});
+}
+
+export async function menuHistory(e,ctx,id){
+  if(!validId(id))return ctx.bad('invalid_product');
+  const {results}=await e.DB.prepare(`SELECT actor,action,before_json,after_json,changed_at
+    FROM menu_history WHERE product_id=? ORDER BY id DESC LIMIT 50`).bind(id).all();
+  return ctx.json({history:results.map(r=>({actor:r.actor,action:r.action,changedAt:r.changed_at,
+    before:JSON.parse(r.before_json),after:JSON.parse(r.after_json)}))});
+}

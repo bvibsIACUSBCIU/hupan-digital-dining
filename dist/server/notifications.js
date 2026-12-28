@@ -3,14 +3,14 @@ const now=()=>Date.now();
 const payment={card:'银行卡 / Card',cash:'到店支付 / At restaurant',usdt:'USDT 偏好 / USDT preference'};
 const fulfil={pickup:'到店自提 / Pickup',delivery:'配送 / Delivery',dinein:'堂食 / Dine in'};
 const occasions={casual:'日常用餐 / Dining',sunset:'日落晚餐 / Sunset',business:'商务 / Business',celebration:'庆祝 / Celebration',tea:'下午茶 / Tea'};
-const eventNames={order:{reviewed:'已确认 / Confirmed',preparing:'备餐中 / Preparing',ready:'已备妥 / Ready',cancelled:'已撤销 / Cancelled',rejected:'未接受 / Declined',submitted:'新订单申请 / New order request',completed:'订单演练完成 / Order trial completed',sandbox_confirmed:'USDT 模拟到账 / Sandbox payment confirmed'},reservation:{cancelled:'预约撤销 / Cancelled',rejected:'预约未接受 / Declined',submitted:'新预约申请 / New reservation request',reviewed:'预约演练已审核 / Reservation trial reviewed',completed:'预约演练完成 / Reservation trial completed'}};
+const eventNames={order:{overdue:'待核超过 10 分钟 / Waiting 10 minutes',accept_fee:'运费已确认 / Fee accepted',decline_fee:'顾客拒绝运费，已撤单 / Fee declined, cancelled',reviewed:'已确认 / Confirmed',preparing:'备餐中 / Preparing',ready:'已备妥 / Ready',cancelled:'已撤销 / Cancelled',rejected:'未接受 / Declined',submitted:'新订单申请 / New order request',completed:'订单演练完成 / Order trial completed',sandbox_confirmed:'USDT 模拟到账 / Sandbox payment confirmed'},reservation:{overdue:'预约待核超过 10 分钟 / Booking waiting 10 minutes',cancelled:'预约撤销 / Cancelled',rejected:'预约未接受 / Declined',submitted:'新预约申请 / New reservation request',reviewed:'预约演练已审核 / Reservation trial reviewed',completed:'预约演练完成 / Reservation trial completed'}};
 const amount=fils=>'AED '+(Number(fils||0)/100).toFixed(2);
 export async function alertEnabled(e,user){
  const p=await e.DB.prepare('SELECT subscribed FROM operation_staff WHERE user_id=?').bind(user.id).first();
  return permitted(user,'alerts')&&(p?p.subscribed===1:user.role==='owner')
 }
 export async function recipientRows(e){
- const x=await e.DB.prepare(`SELECT m.user_id,m.role FROM staff_members m LEFT JOIN operation_staff s ON s.user_id=m.user_id WHERE m.enabled=1 AND m.role IN ('owner','manager','cashier','cashier_waiter') AND COALESCE(s.subscribed,CASE WHEN m.role='owner' THEN 1 ELSE 0 END)=1 ORDER BY CASE WHEN m.role='owner' THEN 0 ELSE 1 END LIMIT 50`).all();
+ const x=await e.DB.prepare(`SELECT m.user_id,m.role FROM staff_members m LEFT JOIN operation_staff s ON s.user_id=m.user_id WHERE m.enabled=1 AND m.role IN ('owner','manager','cashier','cashier_waiter','waiter') AND COALESCE(s.subscribed,CASE WHEN m.role='owner' THEN 1 ELSE 0 END)=1 ORDER BY CASE WHEN m.role='owner' THEN 0 ELSE 1 END LIMIT 50`).all();
  return x.results||[];
 }
 async function message(e,type,id,event){
@@ -33,18 +33,32 @@ async function deliver(e,ctx,recipient,type,id,event,body){
  }
  const c=await e.DB.prepare("UPDATE staff_notification_log SET delivery_state='sending',updated_at=? WHERE recipient_id=? AND entity_type=? AND entity_id=? AND event_state=? AND delivery_state='pending'").bind(now(),recipient,type,id,event).run();
  if(c.meta?.changes!==1)return;
- let sent=null;try{sent=await ctx.tg(e,'sendMessage',{chat_id:Number(recipient),text:body,reply_markup:{inline_keyboard:[[{text:'查看完整详情 · Operations',url:ctx.SITE+'/operations'}]]},link_preview_options:{is_disabled:true}})}catch{}
+ let sent=null;try{sent=await ctx.tg(e,'sendMessage',{chat_id:Number(recipient),text:current.role==='waiter'?('HU PAN · '+(event==='completed'?'已完成 / Completed':event==='reviewed'?'已核实 / Reviewed':eventNames[type][event])+'\n'+id):body,reply_markup:{inline_keyboard:[[{text:'查看完整详情 · Operations',url:ctx.SITE+'/operations'}]]},link_preview_options:{is_disabled:true}})}catch{}
  await e.DB.prepare("UPDATE staff_notification_log SET delivery_state=?,telegram_message_id=?,updated_at=? WHERE recipient_id=? AND entity_type=? AND entity_id=? AND event_state=?").bind(sent?.message_id?'sent':'unconfirmed',sent?.message_id||null,now(),recipient,type,id,event).run()
 }
 export async function queueAlert(e,ctx,type,id,event){
  if(!eventNames[type]?.[event])return;
  try{
   const body=await message(e,type,id,event);if(!body)return;
-  const recipients=await recipientRows(e),ts=now(),jobs=[];
+  const recipients=(await recipientRows(e)).filter(r=>event!=='overdue'||['owner','manager'].includes(r.role)),ts=now(),jobs=[];
   for(const row of recipients){
    await e.DB.prepare("INSERT OR IGNORE INTO staff_notification_log(recipient_id,entity_type,entity_id,event_state,created_at,updated_at) VALUES (?,?,?,?,?,?)").bind(row.user_id,type,id,event,ts,ts).run();
    jobs.push(deliver(e,ctx,row.user_id,type,id,event,body))
   }
   if(jobs.length){const all=Promise.allSettled(jobs);if(ctx.waitUntil)ctx.waitUntil(all);else await all}
  }catch{/* Notification failure must never prevent saving an order. */}
+}
+
+// A slow notification may be retried on the next run. The recipient/event
+// unique key prevents duplicates. Never escalate an exercise to real staff.
+export async function overdueAlerts(e,ctx){
+ if(!e.DB||!e.TELEGRAM_BOT_TOKEN)return;
+ for(const [type,table] of [['order','guest_orders'],['reservation','guest_reservations']]){
+  const {results}=await e.DB.prepare(`SELECT id FROM ${table} AS q WHERE mode='live'
+   AND status='submitted' AND created_at<=?
+   AND NOT EXISTS(SELECT 1 FROM staff_notification_log n WHERE n.entity_type=?
+    AND n.entity_id=q.id AND n.event_state='overdue')
+   ORDER BY created_at LIMIT 10`).bind(Date.now()-600000,type).all();
+  for(const row of results)await queueAlert(e,ctx,type,row.id,'overdue');
+ }
 }

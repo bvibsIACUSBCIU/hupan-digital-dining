@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>收银与对账 · Settlement | HU PAN</title>
+  <link rel="stylesheet" href="/settlement.css">
+  <script defer src="/settlement.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+  <a class="brand" href="/operations">湖畔 <span>HU PAN</span></a>
+  <a href="/operations">员工后台 · Operations</a>
+  <button type="button" class="quiet" id="lang">English</button>
+</div></header>
+<main class="wrap">
+  <div class="bar heading">
+    <h1 data-en="Till reconciliation">收银与对账</h1>
+    <div class="controls">
+      <label><span data-en="Service day · Dubai">营业日 · 迪拜</span><input id="day" type="date" required></label>
+      <label><span data-en="Ledger">账本</span><select id="mode">
+        <option value="trial" data-en="Training">试运营演练</option><option value="live" data-en="Live">正式账本</option>
+      </select></label>
+      <button id="refresh" data-en="Refresh">刷新</button>
+    </div>
+  </div>
+  <p id="notice" role="status" aria-live="polite"></p>
+  <a hidden id="login" href="/staff-login" data-en="Sign in to the staff portal">去员工后台登录</a>
+  <div id="book" hidden>
+    <p id="banner"></p>
+    <nav>
+      <button data-tab="register" data-en="Register">登记小票</button>
+      <button data-tab="history" data-en="Tickets">小票明细</button>
+      <button data-tab="issues" id="issues"></button>
+      <button data-tab="report" id="reports" data-en="Day close">营业日班结</button>
+    </nav>
+    <form id="register" class="split">
+      <section>
+        <div class="bar"><h2 data-en="Select batches">选择批次</h2><strong id="selected"></strong></div>
+        <input type="search" id="search" placeholder="查桌号、开单号或批次" data-en="Table, POS check or order ID">
+        <p class="muted" data-en="Combine batches from one visit only. Select pickup and delivery orders individually.">堂食可勾选同一次用餐的多批菜。自提、外卖每次选择一单。</p>
+        <div id="batches"></div>
+      </section>
+      <section>
+        <div class="bar"><h2 id="editor"></h2><button class="link" type="button" id="clear" data-en="Reset">重填</button></div>
+        <div class="pair">
+          <label><span data-en="Terminal">机台</span><input id="terminal" maxlength="48" required value="POS"></label>
+          <label><span data-en="Receipt no.">小票号</span><input id="ticket" required maxlength="48" autocomplete="off"></label>
+          <label><span data-en="Total · AED">票面总额 · AED</span><input id="amount" required inputmode="decimal" placeholder="0.00"></label>
+          <label><span data-en="Paid by">支付方式</span><select id="method" required>
+            <option value="" data-en="Select">请选择</option><option value="cash" data-en="Cash">现金</option><option value="card" data-en="Card">刷卡</option>
+          </select></label>
+        </div>
+        <p class="muted" data-en="Use the final AED amount on the receipt. No automatic tax or currency conversion.">照抄小票最终迪拉姆金额，不自动计税或换汇。</p>
+        <div id="extras"></div>
+        <button type="button" id="add" class="link" data-en="+ Add POS-only item">＋ 添加收银机独有项</button>
+        <label id="reasonRow" hidden><span data-en="Correction evidence">更正依据</span><input id="reason" maxlength="150"></label>
+        <dl id="preview"></dl>
+        <button id="save" class="wide"></button>
+      </section>
+    </form>
+    <section id="ledger" hidden>
+      <div class="bar"><h2 id="ledgerTitle"></h2><input type="search" id="filter" placeholder="查票号、机台或批次" data-en="Receipt, terminal or batch"></div>
+      <div id="entries"></div>
+    </section>
+    <section id="report" hidden>
+      <div class="bar"><h2 data-en="Day close · AED">班结 · AED</h2><a id="download" class="button" download data-en="Export CSV">导出 CSV</a></div>
+      <div id="totals"></div>
+      <p class="muted" data-en="Covers registered tickets and open POS batches only. Disputes stay out of receipts. Refunds count on the day recorded. Check the POS close separately.">仅覆盖登记小票和已录入的未结批次。差异票暂不计入实收，退款计入登记当日。全店班结请与收银机核对。</p>
+    </section>
+  </div>
+</main>
+<dialog id="refund">
+  <form method="dialog">
+    <h2 data-en="Record full refund">登记全票退款</h2>
+    <p id="refundInfo"></p>
+    <label><span data-en="Refund reference and reason">退款凭据和原因</span><input id="reference" maxlength="150" required></label>
+    <p data-en="Confirm the entire refund in the POS first. This entry cannot move funds.">请先在收银机确认全票已退。此处只登记，不操作资金。</p>
+    <div class="bar"><button type="button" class="quiet" id="back" data-en="Cancel">取消</button>
+      <button value="confirm" class="danger" data-en="Record full refund">确认登记全退</button></div>
+  </form>
+</dialog>
+</body>
+</html>

@@ -55,6 +55,42 @@ const data=async res=>({status:res.status,data:await res.json(),cookie:res.heade
 const user={id:100,first_name:'Test',last_name:'User',username:'testuser'};
 
 try{
+  // Telegram private codes are single-use and portal-specific. Never log the actual codes.
+  {
+    const {db,env}=makeEnv();
+    const issue=async (id,text)=>{
+      const r=await call(env,'/api/telegram/webhook',{method:'POST',origin:null,headers:{'x-telegram-bot-api-secret-token':WEBHOOK_SECRET},
+        body:{message:{chat:{id,type:'private'},from:{id,first_name:'Test'},text}}});
+      assert.equal(r.status,200);
+      const message=JSON.parse(calls.at(-1).init.body);
+      return message.text.match(/<code>([A-Z0-9]{12})<\/code>/)?.[1];
+    };
+    const redeem=(code,staff=false)=>call(env,staff?'/api/staff/widget':'/api/telegram/login',{method:'POST',body:{code}});
+    db.exec("INSERT INTO staff_members(user_id,role,enabled,label,telegram_name,telegram_username,added_by,created_at,updated_at) VALUES('44','owner',1,'Owner','','','44',0,0)");
+    assert.equal(await issue(33,'/stafflogin'),undefined);
+    const old=await issue(33,'/login'),guest=await issue(33,'/start web_login');
+    assert.ok(guest&&old);
+    assert.equal((await redeem(old)).status,401);
+    assert.equal((await redeem(guest,true)).status,401);
+    const rr=await Promise.all([redeem(guest),redeem(guest)]);
+    assert.deepEqual(rr.map(x=>x.status).sort(),[200,401]);
+    const g=await data(rr.find(x=>x.ok));
+    assert.equal(g.data.user.id,'33');assert.match(g.cookie,/^hp_tg=/);
+    const staffCode=await issue(44,'/start staff_login');
+    assert.ok(staffCode);
+    assert.equal((await redeem(staffCode)).status,401);
+    const staff=await data(await redeem(staffCode,true));
+    assert.equal(staff.data.role,'owner');assert.match(staff.cookie,/^hp_staff_session=/);
+    assert.equal((await redeem(staffCode,true)).status,401);
+    const expired=await issue(44,'/stafflogin');
+    db.exec('UPDATE telegram_login_codes SET expires_at=0');
+    assert.equal((await redeem(expired,true)).status,401);
+    db.exec("INSERT INTO staff_members(user_id,role,enabled,label,telegram_name,telegram_username,added_by,created_at,updated_at) VALUES('55','manager',1,'Manager','','','44',0,0)");
+    const revoked=await issue(55,'/stafflogin');
+    db.exec('UPDATE staff_members SET enabled=0 WHERE user_id=55');
+    assert.equal((await redeem(revoked,true)).status,403);
+    assert.ok(!JSON.stringify(logs).includes(guest));
+  }
   // 1 站点未配置
   let {env}=makeEnv({SITE:undefined});
   let r=await call(env,'/api/telegram/config');
@@ -110,24 +146,24 @@ try{
   assert.equal((await data(await call(env,'/api/telegram/session',{cookie:sessionCookie}))).data.user.id,'100','其他账号登录不影响本会话');
 
   // 5 下单经入口：响应与日志不含联系方式
-  const order=key=>({sid:crypto.randomUUID(),key,source:'web',pay:'cash',fulfil:'pickup',name:NAME,phone:PHONE,time:'19:30',note:'',items:[{id:'duck',qty:1,price:1}],acceptTrial:true});
+  const order=key=>({sid:crypto.randomUUID(),key,source:'web',pay:'cash',fulfil:'pickup',name:NAME,phone:PHONE,date:new Date(FIXED+28*3600000).toISOString().slice(0,10),time:'19:30',note:'',expected_total_fils:38800,items:[{id:'m26-001',qty:1,price:1}],acceptTrial:true});
   const first=await call(env,'/api/commerce/orders',{method:'POST',cookie:sessionCookie,body:order(crypto.randomUUID())});
   const firstText=await first.text();
   assert.equal(first.status,201);assert.ok(!firstText.includes(PHONE)&&!firstText.includes(NAME),'响应不应含姓名电话');
   assert.equal(first.headers.get('cache-control'),'no-store');assert.ok(UUID.test(first.headers.get('x-request-id')));
-  assert.equal((await call(env,'/api/commerce/orders',{method:'POST',cookie:sessionCookie,body:{...order(crypto.randomUUID()),expected_total_fils:1}})).status,201,'试运营忽略客户端价格');
+  assert.equal((await call(env,'/api/commerce/orders',{method:'POST',cookie:sessionCookie,body:{...order(crypto.randomUUID()),expected_total_fils:1}})).status,409,'不接受过时的价格');
 
   // 6 每账号限流：每分钟 10 单
-  let created=2,limited=null;
+  let created=1,limited=null;
   for(let i=0;i<12&&!limited;i++){const res=await call(env,'/api/commerce/orders',{method:'POST',cookie:sessionCookie,body:order(crypto.randomUUID())});if(res.status===429)limited=res;else{assert.equal(res.status,201);created++}}
-  assert.equal(created,10,'前 10 单应成功');assert.ok(limited,'第 11 单应被限流');
+  assert.equal(created,9,'10 次请求中一次报价已失效');assert.ok(limited,'第 11 单应被限流');
   assert.equal(limited.headers.get('retry-after'),'60');assert.equal((await limited.json()).error,'rate_limited');
-  assert.equal((await data(await call(env,'/api/commerce/my',{cookie:sessionCookie}))).data.orders.length,10);
+  assert.equal((await data(await call(env,'/api/commerce/my',{cookie:sessionCookie}))).data.orders.length,9);
 
-  // 7 每地址限流：登录每分钟 30 次（前面已用 16 次）
+  // 7 每地址限流：登录每分钟 100 次（前面已用 16 次）
   let loginCount=16,loginLimited=false;
-  for(let i=0;i<40&&!loginLimited;i++){const res=await call(env,'/api/telegram/login',{method:'POST',body:{initData:'bad'}});loginCount++;if(res.status===429)loginLimited=true}
-  assert.equal(loginCount,31,'第 31 次登录应被限流');assert.ok(loginLimited);
+  for(let i=0;i<110&&!loginLimited;i++){const res=await call(env,'/api/telegram/login',{method:'POST',body:{initData:'bad'}});loginCount++;if(res.status===429)loginLimited=true}
+  assert.equal(loginCount,101,'第 101 次登录应被限流');assert.ok(loginLimited);
   assert.equal((await call(env,'/api/telegram/login',{method:'POST',ip:'203.0.113.11',body:{initData:'bad'}})).status,401,'其他地址不受影响');
   const keys=(await env.DB.prepare('SELECT key FROM rate_limits').all()).results;
   assert.ok(keys.length>0&&keys.every(k=>/^[0-9a-f]{40}$/.test(k.key)),'限流键应为哈希');

@@ -1,7 +1,72 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HU PAN 湖畔 · 经营配置</title><link rel="stylesheet" href="/marketing.css"><link rel="stylesheet" href="/operations.css"><link rel="stylesheet" href="/launch.css?v=22"></head><body><header><a class="mark" href="/operations">HU PAN <span>湖畔</span></a><span>OPERATIONS STUDIO</span><a class="tertiary" href="/operations">经营概览 / Overview</a><a class="tertiary" href="/operations#knowledge">青瓷知识中心 / Knowledge</a></header><main><div class="intro"><p class="overline">HU PAN / OPERATIONS</p><h1>经营配置与上线中心</h1><p id="launchStatus" role="status">正在验证员工权限…</p></div><div id="launchContent" hidden><nav id="launchNav" class="owner-menu"><button data-panel="products" class="owner-menu-item">菜单管理 / Menu</button><button data-panel="settings" class="owner-menu-item">营业与预约 / Settings</button><button data-panel="finance" class="owner-menu-item">财务管理 / Finance</button><button data-panel="crm" class="owner-menu-item">客户资产 / Customers</button><button data-panel="loyalty" class="owner-menu-item">会员及优惠 / Loyalty</button></nav>
-<section class="panel launch-panel" id="products" hidden><div class="listhead"><h2>菜单管理 / Menu</h2><button id="newProduct" class="tertiary">新增菜品 / New</button></div><p class="note">示例菜品需逐条审核保存，正式模式只显示已核定菜品。库存数量为当前剩余可售份数；正式订单提交时扣减，未备餐撤销或拒绝时恢复。</p><div class="launch-split"><div id="productList"></div><form id="productForm"><div class="launch-grid"><label>菜品编号 / ID<input name="id" required pattern="[a-z0-9-]{1,64}" placeholder="duck"></label><label>类别 / Category<select name="group"><option value="chinese">中餐 Chinese</option><option value="japanese">日料 Japanese</option><option value="tea">下午茶 Tea</option><option value="coffee">咖啡 Coffee</option><option value="drinks">饮品 Drinks</option><option value="set">套餐 Set</option></select></label><label>中文名<input name="nameZh" required maxlength="120"></label><label>English name<input name="name" required maxlength="120"></label><label>售价 AED<input name="price" type="number" min=".01" max="100000" step=".01" required></label><label>剩余库存 / Available stock<input name="stock" type="number" min="0" max="9999" placeholder="不限 / Unlimited"></label><label>规格 / Size<input name="size" maxlength="120"></label><label>食材与过敏原 / Ingredients & allergens<input name="allergens" maxlength="600"></label></div><label>中文描述<textarea name="descZh" maxlength="1600"></textarea></label><label>English description<textarea name="desc" maxlength="1600"></textarea></label><label>制作工艺 / Culinary technique<textarea name="craft" maxlength="1200"></textarea></label><label>餐厅图片 / Dish photo<input type="file" id="productImage" accept="image/jpeg,image/png,image/webp"></label><img id="imagePreview" hidden alt="菜品预览" class="product-preview"><div class="launch-checks"><label><input type="checkbox" name="active" checked> 上架 / Active</label><label><input type="checkbox" name="dinein" checked> 堂食</label><label><input type="checkbox" name="pickup" checked> 自提</label><label><input type="checkbox" name="delivery" checked> 外卖（正式未开放）</label><label><input type="checkbox" name="approved"> 已核定名称、售价与信息 / Verified</label></div><button class="primary" type="submit">保存菜品 / Save</button></form></div></section>
-<section class="panel launch-panel" id="settings" hidden><h2>营业与预约 / Business settings</h2><p class="note">正式模式开关只影响新申请；历史试运营记录不能转为正式。外卖真实 USDT 收款未开放。</p><form id="settingsForm"><div class="launch-grid"><label>营业开始 / Opening<input name="opening" type="time" required></label><label>营业结束 / Closing<input name="closing" type="time" required></label><label>预约时段长度 / Slot duration<select name="slotMinutes"><option>30</option><option>60</option><option>90</option><option>120</option></select></label><label>外卖配送费 AED（测试）<input type="number" name="fee" step=".01" min="0" required></label><label>起送金额 AED（测试）<input type="number" name="minimum" step=".01" min="0" required></label><label>配送范围 / Area<input name="deliveryArea" maxlength="500"></label></div><label>桌位 / Tables (每行：桌号,人数；例如 A1,4)<textarea name="tables" rows="5"></textarea></label><label>餐厅服务、隐私及退款条款（中文）<textarea name="policyZh" maxlength="5000" rows="5"></textarea></label><label>Service, privacy & refund terms (English)<textarea name="policyEn" maxlength="5000" rows="5"></textarea></label><div class="launch-checks"><label><input type="checkbox" name="approved"> 餐厅已核实菜单、桌位、营业规则、条款及图片授权</label><label><input type="checkbox" name="live"> 正式堂食、自提、预约模式（外卖收款仍禁用）</label></div><button class="primary" type="submit">保存营业配置 / Save</button></form><h3>外部渠道状态 / Channels</h3><div class="launch-checks"><span class="tagop">Telegram 已有接入</span><span class="tagop pending">USDT 正式渠道待配置</span><span class="tagop pending">WhatsApp Business API 待配置</span></div></section>
-<section class="panel launch-panel" id="finance" hidden><div class="listhead"><h2>实收与退款 / Finance</h2><button class="tertiary" id="financeExport">导出 CSV</button></div><p class="note">仅记载已在餐厅实际发生的收款或退款；不会发起资金划转。试运营单不可入账。</p><div id="financeTotals" class="metrics"></div><div id="financePeriods" class="metrics"></div><div id="financeChannels"></div><form id="financeForm"><div class="launch-grid"><label>订单编号 / Order ID<input name="order_id" required></label><label>操作 / Action<select name="action"><option value="collect">登记实收</option><option value="refund">登记全额退款</option></select></label><label>实际收款渠道 / Method<select name="method"><option value="cash">现金 Cash</option><option value="card">到店刷卡 Card</option></select></label><label>实际金额 AED<input name="amount" type="number" step=".01" min=".01"></label></div><label>餐厅收银凭证编号 / POS receipt reference<input name="reference" required maxlength="150"></label><button class="primary">登记 / Record</button></form><div id="financeRows" class="launch-rows"></div></section>
+<section class="panel launch-panel" id="products" hidden>
+  <div class="listhead"><h2>菜单管理 / Menu</h2><button id="newProduct" class="tertiary">新增菜品 / New</button></div>
+  <p class="note">试运营可预览印刷菜单。正式营业只展示核定上架的菜品。改价后需再次审核。正式订单提交时扣库存，备餐前取消或拒绝会返还。</p>
+  <details>
+    <summary>批量导入 / Import</summary>
+    <p>只新增缺失编号，全部待审核。已有菜品的价格、库存和审核状态会保留。</p>
+    <button id="importPrinted" class="tertiary">导入 2026 菜单 · 161 道菜</button>
+    <p>或选择 JSON 菜品数组，最多 300 行。沿用菜单接口字段，priceFils 为整数，stock 为剩余份数或 null。规格和做法需分行，编号不可重复。</p>
+    <label>JSON 文件<input id="menuFile" type="file" accept=".json,application/json"></label>
+    <button id="importFile" class="tertiary">导入文件 / Import file</button>
+  </details>
+  <p id="menuNotice" role="status"></p>
+  <div class="launch-split">
+    <div>
+      <label>查找菜品 / Search<input type="search" id="menuQuery" placeholder="编号 / 中文 / English"></label>
+      <label>分类 / Category<select id="menuGroup"></select></label>
+      <label>筛选 / Filter<select id="menuFilter">
+        <option value="">全部状态</option><option value="pending">待审核</option><option value="approved">已核定</option>
+        <option value="unknown">待定价</option><option value="off">下架</option><option value="empty">售罄</option><option value="inquiry">只询价</option>
+      </select></label>
+      <p class="note" id="menuCount"></p>
+      <div id="productList" style="overflow:auto;max-height:62vh"></div>
+    </div>
+    <form id="productForm">
+      <div class="launch-grid">
+        <label>菜品编号 / ID<input name="id" required pattern="[a-z0-9\-]{1,64}" placeholder="house-001"></label>
+        <label>分类 / Category<select name="group" required></select></label>
+        <label>中文名（含规格和做法）<input name="nameZh" required maxlength="120"></label>
+        <label>English name including size or style<input name="name" required maxlength="120"></label>
+        <label>售价 AED<input name="price" type="number" min=".01" max="100000" step=".01" required placeholder="待定价"></label>
+        <label>剩余库存 / Stock<input name="stock" type="number" min="0" max="9999" placeholder="0 售罄，空白不限"></label>
+        <label>规格 / Size<input name="size" maxlength="120"></label>
+        <label>食材与过敏原 / Allergens<input name="allergens" maxlength="600" placeholder="过敏原及辣度请告知服务员"></label>
+        <label>最短等待（分钟）/ Min<input name="waitMin" type="number" min="1" max="1440"></label>
+        <label>最长等待（分钟）/ Max<input name="waitMax" type="number" min="1" max="1440"></label>
+      </div>
+      <div class="launch-checks">
+        <label><input type="checkbox" name="signature"> 招牌推荐</label>
+        <label><input type="checkbox" name="chefs_choice"> 厨师推荐</label>
+        <label><input type="checkbox" name="inquiry"> 只询价，不可下单</label>
+      </div>
+      <label>中文描述<textarea name="descZh" maxlength="1600"></textarea></label>
+      <label>English description<textarea name="desc" maxlength="1600"></textarea></label>
+      <label>制作工艺 / Culinary technique<textarea name="craft" maxlength="1200"></textarea></label>
+      <label>菜品图片 / Dish photo<input type="file" id="productImage" accept="image/jpeg,image/png,image/webp"></label>
+      <img id="imagePreview" hidden alt="菜品预览" class="product-preview">
+      <div class="launch-checks">
+        <label><input type="checkbox" name="active" checked> 上架</label>
+        <label><input type="checkbox" name="dinein" checked> 堂食</label>
+        <label><input type="checkbox" name="pickup" checked> 自提</label>
+        <label><input type="checkbox" name="delivery"> 外卖</label>
+      </div>
+      <div class="launch-checks"><label><input type="checkbox" name="approved"> 已核定名称、售价与信息 / Verified</label></div>
+      <span class="note" id="reviewHint"></span>
+      <button class="primary" type="submit">保存菜品 / Save</button>
+      <output id="productNotice" role="status"></output>
+      <details id="historyPanel"><summary>最近 50 次变更 / History</summary><div id="menuHistory" class="launch-rows"></div></details>
+    </form>
+  </div>
+</section>
+<section class="panel launch-panel" id="settings" hidden><h2>营业与预约 / Business settings</h2><p class="note">正式模式开关只影响新申请；历史试运营记录不能转为正式。外卖真实 USDT 收款未开放。</p><form id="settingsForm"><div class="launch-grid"><p>营业时段请到<a href="/reservations">预约与营业时间</a>调整。预约占桌 90 分钟。桌位统一在<a href="/tables">桌台管理</a>维护。</p><div hidden><input name="opening"><input name="closing"><input name="slotMinutes"><input name="fee"></div><label>起送金额 AED<input type="number" name="minimum" step=".01" min="0" required></label><label>配送范围说明 / Area<input name="deliveryArea" maxlength="500"></label></div><textarea name="tables" hidden></textarea><p>自营外卖由员工核实距离和区域。上限 20 公里，15 公里内 50 AED，超过 15 公里 100 AED。云溪港满 300 或市内满 500 免运。打包费为零。</p>
+<div class="launch-grid"><label>核实后的门店纬度（可选）<input type="number" step="any" min="-90" max="90" name="latitude"></label>
+<label>核实后的门店经度（可选）<input type="number" step="any" min="-180" max="180" name="longitude"></label></div>
+<p class="note">两项均留空时不请求顾客定位，由员工手动核对距离。</p>
+<div class="launch-checks"><label><input type="checkbox" name="deliveryApproved"> 已核准上述配送和货到付款规则，允许正式外卖</label>
+<label><input type="checkbox" name="paused"> 暂停新订单和预约，保留已有订单处理和收银</label></div>
+<label>餐厅服务、隐私及退款条款（中文）<textarea name="policyZh" maxlength="5000" rows="5"></textarea></label><label>Service, privacy & refund terms (English)<textarea name="policyEn" maxlength="5000" rows="5"></textarea></label><div class="launch-checks"><label><input type="checkbox" name="approved"> 餐厅已核实菜单、桌位、营业规则、条款及图片授权</label><label><input type="checkbox" name="live"> 正式堂食、自提和预约（外卖另行勾选）</label></div><button class="primary" type="submit">保存营业配置 / Save</button></form><h3>外部渠道状态 / Channels</h3><div class="launch-checks"><span class="tagop">Telegram 已有接入</span><span class="tagop pending">USDT 仅模拟</span><span class="tagop pending">WhatsApp Business API 待配置</span></div></section>
+<section class="panel launch-panel" id="finance" hidden><a href="/settlement">收银与日结</a></section>
 <section class="panel launch-panel" id="crm" hidden><h2>客户资产 / Customer assets</h2><p class="note">只统计正式订单；未获营销授权的客户不用于营销。真实会员权益和积分规则需餐厅确认。</p><div id="crmRows" class="launch-rows"></div></section>
 <section class="panel launch-panel" id="loyalty" hidden><h2>会员权益 / Loyalty</h2><p class="note">规则由餐厅确认后启用。积分仅对正式已收款且完成的会员订单发放，退款自动撤销；历史积分不随新规则重算。</p><form id="loyaltyForm"><div class="launch-grid"><label>每 AED 积分 / Points per AED<input name="points" type="number" min="0" max="100" required></label><label>银卡消费门槛 AED<input name="silver" type="number" min="0" step=".01" required></label><label>金卡消费门槛 AED<input name="gold" type="number" min=".01" step=".01" required></label></div><label>会员、生日及活动权益（中文）<textarea name="benefitsZh" maxlength="2000"></textarea></label><label>Loyalty, birthday & event benefits (English)<textarea name="benefitsEn" maxlength="2000"></textarea></label><label class="launch-checks"><input name="enabled" type="checkbox"> 正式启用 / Enable membership</label><button class="primary">保存会员规则 / Save</button></form><h3>优惠券 / Coupons</h3><p class="note">优惠券仅可用于正式订单，每位客户限用一次；金额与使用次数由老板设置，不自动群发。</p><form id="couponForm"><div class="launch-grid"><label>优惠码 / Code<input name="code" required pattern="[A-Za-z0-9-]{4,32}"></label><label>减免 AED<input name="discount" type="number" min=".01" step=".01" required></label><label>最低消费 AED<input name="minimum" type="number" min=".02" step=".01" required></label><label>最大使用次数<input name="uses" type="number" min="1" max="10000" required></label><label>到期时间（迪拜）<input name="expiry" type="datetime-local" required></label></div><button class="primary">创建优惠券 / Create</button></form><div id="couponRows" class="launch-rows"></div><h3>真实客户评价 / Guest reviews</h3><div id="reviewSummary" class="note"></div><div id="reviewRows" class="launch-rows"></div></section>
-</div></main><script src="/launch-ui.js?v=22"></script></body></html>
+</div></main><script src="/launch-ui.js?v=26"></script></body></html>

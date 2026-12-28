@@ -1,0 +1,203 @@
+'use strict';
+const $=id=>document.getElementById(id);
+const states={submitted:'待确认 · Pending',reviewed:'已确认 · Confirmed',completed:'已完成 · Completed',
+  rejected:'已婉拒 · Declined',cancelled:'已取消 · Cancelled'};
+const actions={reviewed:'确认订位 · Confirm',completed:'完成 · Complete',rejected:'婉拒 · Decline',cancelled:'取消预约 · Cancel'};
+const messages={
+  staff_login_required:'请先登录员工账号 · Sign in as staff',
+  staff_permission_denied:'当前账号无权操作 · Permission denied',
+  invalid_reservation:'请检查联系方式、人数和金额 · Check contact details, guests and amounts',
+  reservation_window:'请选明天起的七天内 · Select one of the next seven days',
+  slot_unavailable:'时段或桌位不可用，请核对营业时间、桌位并刷新 · Check hours and table availability, then refresh',
+  active_booking_conflict:'已确认的预约或其他修改与本次调整冲突 · Check confirmed bookings and refresh',
+  invalid_hours:'请检查营业时间，避免与相邻营业日重叠 · Check service times and adjacent days',
+  invalid_transition:'预约状态已改变，请刷新 · Status changed. Refresh the list.',
+  conflict:'记录已改变，请刷新 · Record changed. Refresh the list.',
+  invalid_request:'请检查填写内容 · Check your entries',
+  invalid_date:'日期无效 · Invalid date'
+};
+const mode=x=>x==='live'?'正式 · Live':'试运营 · Trial';
+const money=n=>n==null?'':(n/100).toFixed(2);
+const fils=s=>s===''?null:Math.round(Number(s)*100);
+const shift=(day,n)=>new Date(Date.parse(day)+n*86400000).toISOString().slice(0,10);
+const error=e=>messages[e.message]||'操作结果未确认，请刷新核对 · Refresh to verify the result';
+const form=id=>$(id).querySelector('form');
+const manual=form('manual'), review=form('review'), hours=form('hours');
+let data, version=0, key, selection, saving=false;
+function node(tag,text,cls){
+  const el=document.createElement(tag);
+  el.textContent=text;
+  if(cls) el.className=cls;
+  return el;
+}
+function button(label,fn,cls='light'){
+  const el=node('button',label,cls);
+  el.type='button';
+  el.onclick=fn;
+  return el;
+}
+function option(select,value){
+  return Array.from(select.options).find(o=>o.value===value)?.textContent||value;
+}
+async function api(suffix,body){
+  const res=await fetch('/api/operations/schedule'+suffix,body?{
+    method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)
+  }:{cache:'no-store'});
+  if(res.status===401||res.status===403){
+    $('board').hidden=$('new').hidden=true;
+    $('list').replaceChildren();
+    $('login').hidden=false;
+    for(const d of document.querySelectorAll('dialog[open]')) d.close();
+  }
+  const x=await res.json();
+  if(!res.ok) throw Error(x.error);
+  return x;
+}
+
+function card(r){
+  const el=node('article','','panel'), title=node('div','','row');
+  title.append(node('strong',r.time),node('b',r.contact_name+' · '+r.guests+' 位 / guests'),
+    node('span',states[r.status],'tag '+r.status));
+  el.append(title,node('small',mode(r.mode)+' · '+r.id));
+  const table=data.tables.find(t=>t.id===r.table_id);
+  if(r.table_id) el.append(node('p','桌位 · Table  '+r.table_id+'  '+(table?.area||'')));
+  el.append(node('p',r.phone+'  ·  '+option(manual.elements.occasion,r.occasion)+'  ·  '+option(manual.elements.source,r.source)
+    +(r.entered_by?'  ·  经办 / Staff '+r.entered_by:'')));
+  if(r.guest_notice==='failed'||r.guest_notice==='pending')
+    el.append(node('p','通知未确认，请电话联系 · Please follow up by phone','warn'));
+  if(r.notes) el.append(node('p',r.notes,'note'));
+  if(r.preorder.length) el.append(node('p','预选 · Preferences  '+r.preorder.map(
+    p=>(p.nameZh||p.name)+' / '+p.name+' × '+p.qty+(p.note?' ('+p.note+')':'')).join(' · ')));
+  const amounts=[['预算 / Budget',r.budget_fils],['低消 / Minimum',r.minimum_fils],['订金 / Deposit',r.deposit_fils]]
+    .filter(([,n])=>n!=null).map(([label,n])=>label+' AED '+money(n));
+  if(amounts.length) el.append(node('p',amounts.join(' · ')));
+  if(r.staff_note) el.append(node('p','留言 / Note  '+r.staff_note));
+  const row=node('div','','row');
+  const allowed=r.status==='submitted'?['reviewed','rejected','cancelled']:r.status==='reviewed'?['completed','cancelled']:[];
+  for(const action of allowed)
+    row.append(button(actions[action],()=>openReview(r,action),action===allowed[0]?'primary':'light'));
+  if(allowed.length) el.append(row);
+  return el;
+}
+
+function render(){
+  $('board').hidden=$('new').hidden=false;
+  $('login').hidden=true;
+  $('date').value=data.date;
+  $('mode').textContent=mode(data.mode);
+  $('pending').replaceChildren(node('small','待确认 · Pending'));
+  if(!data.pending.length) $('pending').append(node('small','暂无 · None'));
+  for(const d of data.pending) $('pending').append(button(d.date.slice(5)+'  ·  '+d.count,()=>load(d.date),'chip'));
+  $('list').replaceChildren(...data.reservations.map(card));
+  if(!data.reservations.length) $('list').append(node('p','当天暂无预约 · No reservations for this date','empty'));
+  $('previous').hidden=!data.offset;
+  $('next').hidden=!data.more;
+  const h=data.hours;
+  const label=t=>(t<h.opening?'次日 / +1 ':'')+t;
+  $('service').textContent=data.date+(h.custom?' · 特别安排 / Special hours':'')+'\n'+
+    (h.closed?'停业 · Closed':h.opening+' – '+label(h.closing)+'\n截单 · Cutoff  '+label(h.cutoff));
+  $('edit').hidden=!data.canEditHours||data.date<data.today;
+}
+async function load(date='',offset=0,notice=''){
+  const token=++version;
+  $('message').textContent='正在加载 · Loading…';
+  $('board').inert=true;
+  try{
+    const x=await api('?'+new URLSearchParams({date,offset}));
+    if(token!==version) return;
+    data=x;
+    render();
+    $('message').textContent=notice;
+  }catch(e){
+    if(token!==version) return;
+    if(data) $('date').value=data.date;
+    $('message').textContent=(notice?notice+' · ':'')+error(e);
+  }finally{if(token===version) $('board').inert=false}
+}
+$('date').onchange=()=>load($('date').value);
+$('refresh').onclick=()=>load(data.date,data.offset);
+$('today').onclick=()=>load();
+$('previous').onclick=()=>load(data.date,data.offset-50);
+$('next').onclick=()=>load(data.date,data.offset+50);
+
+for(const el of document.querySelectorAll('.amounts')) el.append($('amounts').content.cloneNode(true));
+for(const d of document.querySelectorAll('dialog')){
+  d.querySelector('.actions .light').onclick=()=>d.close();
+  d.oncancel=e=>{if(saving)e.preventDefault()};
+}
+function show(id,hint){
+  $(id).querySelector('.hint').textContent=hint;
+  $(id).querySelector('[role=alert]').textContent='';
+  $(id).showModal();
+}
+$('new').onclick=()=>{
+  key=crypto.randomUUID();
+  manual.reset();
+  const day=manual.elements.date;
+  day.min=shift(data.today,1);
+  day.max=shift(data.today,7);
+  day.value=data.date>=day.min&&data.date<=day.max?data.date:day.min;
+  show('manual',mode(data.mode)+' · 申请不占桌，需另行确认 · Confirm separately to hold a table');
+};
+function openReview(r,status){
+  selection={id:r.id,status};
+  review.reset();
+  const fields=review.elements;
+  $('review-title').textContent=$('apply').textContent=actions[status];
+  $('seat').hidden=review.querySelector('.amounts').hidden=status!=='reviewed';
+  fields.table_id.replaceChildren(new Option('自动分配 · Best fit',''));
+  for(const t of data.tables.filter(t=>t.capacity>=r.guests))
+    fields.table_id.add(new Option(t.id+' · '+t.area+' · '+t.capacity+' 位 / seats',t.id));
+  fields.minimum.value=money(r.minimum_fils);
+  fields.deposit.value=money(r.deposit_fils);
+  fields.note.value=r.staff_note;
+  show('review',[mode(r.mode),r.date,r.time,r.contact_name,r.guests+' 位 / guests'].join(' · '));
+}
+const toggleHours=()=>hours.querySelector('fieldset').disabled=hours.elements.closed.checked;
+hours.elements.closed.onchange=toggleHours;
+$('edit').onclick=()=>{
+  const h=data.hours, fields=hours.elements;
+  fields.closed.checked=h.closed;
+  const weekend=[0,5,6].includes(new Date(data.date).getUTCDay());
+  fields.opening.value=h.opening||'12:00';
+  fields.cutoff.value=h.cutoff||(weekend?'23:45':'22:45');
+  fields.closing.value=h.closing||(weekend?'00:00':'23:00');
+  $('reset').hidden=!h.custom;
+  toggleHours();
+  show('hours',data.date+' · 迪拜营业日 · Dubai service day');
+};
+async function save(id,suffix,body,date=data.date){
+  if(saving) return;
+  saving=true;
+  const dialog=$(id);
+  dialog.querySelector('form').inert=true;
+  try{
+    await api('/'+suffix,body);
+    dialog.close();
+    await load(date,id==='manual'?0:data.offset,id==='manual'?'已代录，待确认 · Request saved, pending confirmation':'已保存 · Saved');
+  }catch(e){
+    (dialog.open?dialog.querySelector('[role=alert]'):$('message')).textContent=error(e);
+  }finally{
+    saving=false;
+    dialog.querySelector('form').inert=false;
+  }
+}
+function fields(f){
+  const {minimum,deposit,...x}=Object.fromEntries(new FormData(f));
+  return {...x,minimum_fils:fils(minimum),deposit_fils:fils(deposit)};
+}
+manual.onsubmit=e=>{
+  e.preventDefault();
+  const x=fields(manual);
+  save('manual','reservations',{...x,key,mode:data.mode,guests:Number(x.guests)},x.date);
+};
+review.onsubmit=e=>{
+  e.preventDefault();
+  save('review','status',{...selection,...fields(review)});
+};
+hours.onsubmit=e=>{
+  e.preventDefault();
+  save('hours','hours',{...Object.fromEntries(new FormData(hours)),date:data.date,closed:hours.elements.closed.checked,revision:data.hours.revision});
+};
+$('reset').onclick=()=>save('hours','hours',{date:data.date,reset:true,revision:data.hours.revision});
+load();

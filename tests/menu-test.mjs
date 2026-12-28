@@ -1,0 +1,132 @@
+import {DatabaseSync} from 'node:sqlite';
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import {launchApi,menuCatalog} from '../dist/server/launch.js';
+
+const source=JSON.parse(fs.readFileSync('docs/menu/menu-2026.json','utf8'));
+const db=new DatabaseSync(':memory:');
+for(const f of fs.readdirSync('drizzle').filter(f=>f.endsWith('.sql')).sort()){
+  db.exec(fs.readFileSync('drizzle/'+f,'utf8'));
+}
+const DB={prepare(sql){
+  const stmt=db.prepare(sql);
+  let args=[];
+  return {
+    bind(...values){args=values;return this},
+    async first(){return stmt.get(...args)??null},
+    async all(){return {results:stmt.all(...args)}},
+    async run(){return {meta:stmt.run(...args)}}
+  };
+}};
+const env={DB},SITE='https://menu.invalid';
+const ctx={SITE,json:data=>Response.json(data),bad:(error,status=400)=>Response.json({error},{status}),
+  staffSession:async r=>r.headers.has('role')?{role:r.headers.get('role'),id:'staff-'+r.headers.get('role')}:null};
+async function call(route,body,role='manager',status=200,origin=SITE){
+  const url=SITE+(route==='catalog'?'/api/commerce/':'/api/operations/launch/')+route;
+  const r=await launchApi(new Request(url,{headers:{origin,...(role?{role}:{})},
+    ...(body===undefined?{}:{method:'POST',body:JSON.stringify(body)})}),env,ctx);
+  const data=await r.json();
+  assert.equal(r.status,status,route+' '+(data.error||''));
+  return data;
+}
+const publicMenu=()=>call('catalog',undefined,null);
+const printed={source:'menu-2026'};
+for(const [role,status] of [[null,401],['cashier',403],['kitchen',403]]){
+  await call('menu-import',printed,role,status);
+  await call('product',{},role,status);
+  await call('menu-history?id=m26-001',undefined,role,status);
+}
+await call('menu-import',printed,'owner',403,'https://other.invalid');
+const first=await publicMenu(),admin=await call('settings');
+assert.equal(first.categories.length,19);
+assert.deepEqual(first.categories.map(c=>c.id),source.categories.map(c=>c.id));
+assert.equal(source.items.length,161);
+assert.equal(admin.products.length,170);
+assert.equal(new Set(admin.products.map(p=>p.id)).size,170);
+assert.equal(first.items.length,168);
+assert.ok(first.items.every(p=>p.id.startsWith('m26-')&&p.updatedAt==null));
+assert.deepEqual((await menuCatalog(env)).items,first.items);
+assert.deepEqual(admin.products.filter(p=>p.priceFils===null).map(p=>p.nameZh),['烧鹅面','烧鹅腿面']);
+for(const [i,dish] of source.items.entries()){
+  const photo='/assets/menu/'+String(i+1).padStart(3,'0')+'.webp';
+  const products=admin.products.filter(p=>p.id.startsWith('m26-'+String(i+1).padStart(3,'0')));
+  for(const p of products)assert.equal(p.photo,fs.existsSync('dist/client'+photo)?photo:'');
+  const choices=dish.variants.length?dish.variants:dish.options.length?dish.options:[null];
+  assert.equal(products.length,choices.length);
+  for(const [j,p] of products.entries()){
+    const choice=choices[j],amount=choice?.amountAed??dish.price.amountAed;
+    assert.equal(p.priceFils,amount?amount*100:null);
+    assert.ok(p.nameZh.startsWith(dish.nameZh)&&p.name.startsWith(dish.nameEn));
+    if(choice){
+      assert.ok(p.nameZh.includes(choice.labelZh||choice.nameZh));
+      assert.ok(p.name.includes(choice.labelEn||choice.nameEn||choice.labelZh.replace('寸',' inch')));
+    }
+    assert.equal(p.group,dish.category);
+    assert.deepEqual(p.tags,dish.tags);
+    assert.deepEqual(p.waitMinutes,dish.waitMinutes);
+    assert.equal(p.inquiry,dish.price.type==='by_weight');
+    if(p.inquiry||p.waitMinutes)assert.equal(p.delivery,false);
+    assert.equal(p.active,!!amount);
+    assert.ok(p.allergens.includes('请告知服务员'));
+  }
+}
+assert.deepEqual(await call('menu-import',printed),{ok:true,inserted:170,skipped:0});
+assert.deepEqual((await publicMenu()).items.map(p=>p.id),first.items.map(p=>p.id));
+const stored=(await menuCatalog(env)).rows;
+assert.equal(stored.length,170);
+assert.ok(stored.every(p=>!p.approved));
+const save=async(p,changes={},status=200)=>call('product',{...p,expectedUpdatedAt:p.updatedAt,...changes},'owner',status);
+const draft=stored.find(p=>p.id==='m26-002');
+await save(draft,{name:'Draft only',printed:true});
+assert.ok(!(await publicMenu()).items.some(p=>p.id===draft.id));
+const crab=stored.find(p=>p.inquiry);
+const inquiry=(await save(crab,{approved:true,inquiry:false,dinein:true,pickup:true,delivery:true})).product;
+assert.ok(inquiry.inquiry&&!inquiry.dinein&&!inquiry.delivery&&!inquiry.pickup);
+const noodle=(await save(stored.find(p=>p.priceFils===null),{active:true,approved:true})).product;
+assert.ok(!noodle.active&&!noodle.approved);
+const original=stored.find(p=>p.id==='m26-001');
+await save(original,{priceFils:3.5},400);
+await save(original,{waitMinutes:{min:30,max:10}},400);
+await save(original,{stock:-1},400);
+const product=(await save(original,{stock:2,approved:true})).product;
+await save(original,{stock:9},409);
+const revised=(await save(product,{priceFils:12345,approved:true})).product;
+assert.equal(revised.approved,false);
+assert.ok(!(await publicMenu()).items.some(p=>p.id===product.id));
+assert.equal((await call('menu-import',printed)).inserted,0);
+const custom={...product,id:'house-1',printed:true};
+await call('menu-import',{items:[custom,{...custom,id:'house-2',priceFils:0}]},'owner',400);
+assert.equal(db.prepare("SELECT count(*) n FROM restaurant_products WHERE id LIKE 'house-%'").get().n,0);
+await call('menu-import',{items:[custom,custom]},'owner',400);
+assert.equal((await call('menu-import',{items:[custom]})).inserted,1);
+assert.ok(!(await publicMenu()).items.some(p=>p.id===custom.id));
+db.exec(`INSERT INTO restaurant_settings(id,body,updated_at) VALUES(1,'{"live":true}',0)`);
+assert.deepEqual((await publicMenu()).items.map(p=>p.id),[crab.id]);
+const approved=(await save(revised,{approved:true})).product;
+assert.equal(approved.priceFils,12345);
+assert.equal(approved.stock,2);
+assert.throws(()=>db.prepare("UPDATE restaurant_products SET body=json_set(body,'$.priceFils',1) WHERE id=?").run(approved.id),/menu_price_review/);
+
+// Exercise the original live triggers, including same-millisecond stock edits.
+function order(p,priceFils,qty=1){
+  db.prepare(`INSERT INTO guest_orders(id,user_id,client_key,telegram_name,telegram_username,contact_name,
+    phone,fulfil,address,preferred_time,notes,items_json,subtotal_fils,fee_fils,total_fils,payment_method,
+    source,created_at,updated_at,mode) VALUES('test','guest','test','','','','','pickup','','19:00','',?,?,0,?,'cash','web',?,?,'live')`)
+    .run(JSON.stringify([{id:p.id,qty,priceFils}]),qty*priceFils,qty*priceFils,approved.updatedAt,approved.updatedAt);
+}
+assert.throws(()=>order(crab,crab.priceFils),/stock_or_price_changed/);
+assert.throws(()=>order(product,product.priceFils),/stock_or_price_changed/);
+assert.throws(()=>order(approved,12345,3),/stock_or_price_changed/);
+order(approved,12345,2);
+assert.equal((await publicMenu()).items[0].stock,0);
+await save(approved,{stock:8},409);
+db.exec("UPDATE guest_orders SET status='cancelled' WHERE id='test'");
+assert.equal((await publicMenu()).items[0].stock,2);
+const {history}=await call('menu-history?id='+product.id);
+assert.deepEqual(history.map(h=>h.action),['inventory','inventory','approve','price','approve','import']);
+assert.equal(history[0].actor,'system');
+assert.equal(history.at(-1).actor,'staff-manager');
+assert.equal(history[3].actor,'staff-owner');
+assert.equal(history[3].before.priceFils,38800);
+assert.equal(history[3].after.priceFils,12345);
+console.log('PASS: 161 dishes / 170 rows, 19 categories, import, approval, history, permissions, inquiry and inventory.');

@@ -1,3 +1,9 @@
+import {sendLoginCode,redeemCode} from './telegram-codes.js';
+import {overdueAlerts} from './notifications.js';
+import {deliveryApi} from './delivery.js';
+import {tablesApi} from './tables.js';
+import {scheduleApi} from './schedule.js';
+import {settlementApi} from './settlement.js';
 import {loyaltyApi} from './loyalty.js';
 import {launchApi} from './launch.js';
 import {knowledgeApi} from './qing-knowledge.js';
@@ -22,13 +28,13 @@ const session=(r,e)=>guestSession(r,e);
 async function tg(e,method,body={}){try{const r=await fetch('https://api.telegram.org/bot'+e.TELEGRAM_BOT_TOKEN+'/'+method,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});const j=await r.json();return j.ok?j.result:null}catch{return null}}
 // Coarse per-address limits on public writes. They are deliberately generous: every guest in the
 // restaurant shares one public address, so the per-account limits below are the real control.
-const IP_LIMITS={'/api/telegram/login':['login',30,60000],'/api/telegram/logout':['logout',60,60000],'/api/staff/widget':['staff_login',30,60000],'/api/commerce/event':['event',600,60000],'/api/marketing/visit':['visit',300,60000],'/api/commerce/orders':['orders_ip',300,60000],'/api/commerce/reservations':['reservations_ip',200,60000]};
-const USER_LIMITS={'/api/commerce/orders':['orders',10,60000],'/api/commerce/reservations':['reservations',6,60000],'/api/commerce/coupon':['coupon',10,60000],'/api/qingci/chat':['chat',6,60000]};
+const IP_LIMITS={'/api/telegram/login':['login',100,60000],'/api/telegram/logout':['logout',60,60000],'/api/staff/widget':['staff_login',30,60000],'/api/commerce/event':['event',600,60000],'/api/marketing/visit':['visit',300,60000],'/api/commerce/orders':['orders_ip',300,60000],'/api/commerce/reservations':['reservations_ip',200,60000]};
+const USER_LIMITS={'/api/commerce/demo-invoice':['demo',10,60000],'/api/commerce/orders':['orders',10,60000],'/api/commerce/reservations':['reservations',6,60000],'/api/commerce/coupon':['coupon',10,60000],'/api/qingci/chat':['chat',6,60000]};
 const tooMany=windowMs=>json({ok:false,error:'rate_limited'},429,{'retry-after':String(Math.ceil(windowMs/1000))});
 async function handler(r,e,execution){
  const SITE=typeof e.SITE==='string'?e.SITE.replace(/\/$/,''):'';
  if(!SITE)return bad('site_not_configured',503);
- const menuButtons=[[{text:'Open Hu Pan · 打开湖畔',web_app:{url:SITE+'/?from=tg'}}],[{text:'Menu · 菜单',web_app:{url:SITE+'/?from=tg&view=menu'}},{text:'Reserve · 订位',web_app:{url:SITE+'/?from=tg&view=reserve'}}],[{text:'Qingci · 青瓷管家',web_app:{url:SITE+'/?from=tg&view=ai'}}]];
+ const menuButtons=[[{text:'Open Hu Pan · 打开湖畔',web_app:{url:SITE+'/?from=tg'}}],[{text:'Menu · 菜单',web_app:{url:SITE+'/?from=tg&view=menu'}},{text:'Reserve · 订位',web_app:{url:SITE+'/?from=tg&view=reserve'}}],[{text:'Qingci · 青瓷管家',web_app:{url:SITE+'/?from=tg&view=ai'}},{text:'Orders · 我的订单',web_app:{url:SITE+'/?from=tg&view=orders'}}],[{text:'WhatsApp · 人工服务',url:'https://wa.me/971585886266?text=Hello%20HU%20PAN'}]];
  const u=new URL(r.url),p=u.pathname;
  if(r.method==='POST'&&p.startsWith('/api/')&&!p.startsWith('/api/telegram/webhook')){
   const ipRule=IP_LIMITS[p];
@@ -38,23 +44,30 @@ async function handler(r,e,execution){
   // Sampled housekeeping, not a security decision.
   if(Math.random()<0.01){await pruneRateLimits(e);await pruneGuestSessions(e)}
  }
+ const service={json,bad,session,staffSession,SITE,tg,waitUntil:execution?.waitUntil?.bind(execution)};
+ if(p.startsWith('/api/operations/settlement'))return settlementApi(r,e,service);
+ if(p.startsWith('/api/operations/tables')||p==='/api/commerce/table')return tablesApi(r,e,service);
+ if(p.startsWith('/api/operations/schedule')||['/api/commerce/availability','/api/commerce/reservations'].includes(p))return scheduleApi(r,e,service);
+ if(['/api/commerce/demo-invoice','/api/commerce/demo-confirm','/api/commerce/delivery-quote'].includes(p))return deliveryApi(r,e,service);
+ if(p==='/api/operations/launch/finance'&&r.method==='POST')return bad('use_settlement',410);
+ if(p.startsWith('/api/commerce/sandbox-'))return bad('use_demo_invoice',410);
  if(p.startsWith('/api/operations/loyalty')||['/api/commerce/loyalty','/api/commerce/coupon','/api/commerce/review'].includes(p))return loyaltyApi(r,e,{json,bad,session,staffSession,SITE});
  if(p.startsWith('/api/operations/launch/')||['/api/commerce/catalog','/api/commerce/availability','/api/commerce/product-image','/api/commerce/profile'].includes(p))return launchApi(r,e,{json,bad,session,staffSession,SITE});
  if(p.startsWith('/api/qingci/')||p==='/api/operations/qing-usage')return qingApi(r,e,{json,bad,session,staffSession,SITE});
  if(p==='/api/operations/knowledge'||p.startsWith('/api/operations/knowledge/'))return knowledgeApi(r,e,{json,bad,staffSession,SITE});
  if(p.startsWith('/api/staff/'))return staffApi(r,e,{json,bad,tg,SITE});
- if(p.startsWith('/api/commerce/sandbox-')||p==='/api/operations/sandbox-payments')return sandboxPayments(r,e,{json,bad,tg,session,staffSession,SITE,waitUntil:execution?.waitUntil?.bind(execution)});
+ if(p==='/api/operations/sandbox-payments')return sandboxPayments(r,e,{json,bad,tg,session,staffSession,SITE,waitUntil:execution?.waitUntil?.bind(execution)});
  if(p.startsWith('/api/commerce/')||p.startsWith('/api/operations/'))return operations(r,e,{json,bad,tg,session,staffSession,SITE,waitUntil:execution?.waitUntil?.bind(execution)});
  if(p.startsWith('/api/marketing/'))return marketing(r,e,{json,bad,tg,staffSession,SITE});
  if(p==='/api/telegram/config'&&r.method==='GET')return json({configured:configured(e),username:configured(e)?e.TELEGRAM_BOT_USERNAME.replace(/^@/,''):null,botId:configured(e)&&/^[1-9][0-9]{0,15}:/.test(e.TELEGRAM_BOT_TOKEN)?e.TELEGRAM_BOT_TOKEN.split(':')[0]:null,channel:channel(e)});
  if(p==='/api/telegram/session'&&r.method==='GET')return json({user:await session(r,e)});
- if(p==='/api/telegram/logout'&&r.method==='POST'){if(r.headers.get('origin')!==SITE)return bad('origin',403);try{await revokeGuestSession(r,e)}catch{}return json({ok:true},200,{'set-cookie':cookie('',0)})}
+ if(p==='/api/telegram/logout'&&r.method==='POST'){if(r.headers.get('origin')!==SITE)return bad('origin',403);try{await revokeGuestSession(r,e)}catch{return bad('logout_failed',503)}return json({ok:true},200,{'set-cookie':cookie('',0)})}
  if(p==='/api/telegram/login'&&r.method==='POST'){
   if(!configured(e))return bad('not_configured',503);
   if(r.headers.get('origin')!==SITE)return bad('origin',403);
   let x;try{x=await r.json()}catch{return bad('invalid_request')}
   // 小程序内用 initData；浏览器用 Telegram 登录组件的签名数据。两者都校验 Telegram 签名。
-  const user=x?.initData?await verifyInit(x.initData,e.TELEGRAM_BOT_TOKEN):x?.widget?await verifyWidget(x.widget,e.TELEGRAM_BOT_TOKEN):null;
+  const user=x?.code?await redeemCode(r,e,'guest',x.code):x?.initData?await verifyInit(x.initData,e.TELEGRAM_BOT_TOKEN):x?.widget?await verifyWidget(x.widget,e.TELEGRAM_BOT_TOKEN):null;
   if(!user)return bad('invalid_or_expired_data',401);
   try{const token=await issueGuestSession(e,user);return json({user},200,{'set-cookie':cookie(token,GUEST_SESSION_MS/1000)})}catch{return bad('save_failed',500)}
  }
@@ -72,7 +85,7 @@ async function handler(r,e,execution){
   if(!bot||bot.username?.toLowerCase()!==e.TELEGRAM_BOT_USERNAME.replace(/^@/,'').toLowerCase())return bad('bot_verification_failed',502);
   const webhook=await tg(e,'setWebhook',{url:SITE+'/api/telegram/webhook',secret_token:e.TELEGRAM_WEBHOOK_SECRET,allowed_updates:['message','callback_query'],drop_pending_updates:false});
   const menu=await tg(e,'setChatMenuButton',{menu_button:{type:'web_app',text:'Hu Pan 湖畔',web_app:{url:SITE+'/?from=tg'}}});
-  const commands=await tg(e,'setMyCommands',{commands:[{command:'start',description:'Welcome to Hu Pan · 欢迎来到湖畔'},{command:'menu',description:'Explore the menu · 浏览菜单'},{command:'reserve',description:'Reserve a table · 预约'},{command:'qingci',description:'Dining concierge · 青瓷管家'},{command:'help',description:'Help · 帮助'}]});
+  const commands=await tg(e,'setMyCommands',{commands:[{command:'start',description:'Welcome to Hu Pan · 欢迎来到湖畔'},{command:'menu',description:'Explore the menu · 浏览菜单'},{command:'reserve',description:'Reserve a table · 预约'},{command:'qingci',description:'Dining concierge · 青瓷管家'},{command:'orders',description:'My orders · 我的订单'},{command:'help',description:'Help · 帮助'}]});
   const info=await tg(e,'getWebhookInfo');
   return json({ok:!!(webhook&&menu&&commands&&info?.url===SITE+'/api/telegram/webhook'),username:bot.username,webhook:info?.url===SITE+'/api/telegram/webhook',menu:!!menu,commands:!!commands,pending:info?.pending_update_count??null,channel:await channelStatus(e,tg)});
  }
@@ -84,6 +97,24 @@ async function handler(r,e,execution){
   const m=payload.message;if(m?.chat?.type!=='private'||typeof m.text!=='string')return json({ok:true});
   const cmd=m.text.trim().split(/\s/)[0].split('@')[0].toLowerCase();
   const arg=m.text.trim().split(/\s+/)[1]||'';
+  if(cmd==='/login'||cmd==='/stafflogin'||(cmd==='/start'&&['web_login','staff_login'].includes(arg))){
+   if(!m.from?.id||m.chat.id!==m.from.id||m.from.is_bot)return json({ok:true});
+   const staff=cmd==='/stafflogin'||(cmd==='/start'&&arg==='staff_login');
+   if(staff&&!await mayOpenStaff(e,tg,m.from.id)){
+    await tg(e,'sendMessage',{chat_id:m.chat.id,text:'此账号未获员工授权，请联系老板核对 /whoami 显示的数字 ID。 / This account has no staff access.'});
+    return json({ok:true});
+   }
+   const sent=await sendLoginCode(e,service,m,staff?'staff':'guest');
+   return sent===false?bad('delivery_failed',502):json({ok:true});
+  }
+  if(cmd==='/setdomain'||m.text.trim().toLowerCase()===new URL(SITE).hostname){
+   await tg(e,'sendMessage',{chat_id:m.chat.id,text:'请在 @BotFather 设置域名。网页顾客登录发送 /login ，员工登录发送 /stafflogin 。'});
+   return json({ok:true});
+  }
+  if(/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{12}$/i.test(m.text.trim())){
+   await tg(e,'sendMessage',{chat_id:m.chat.id,text:'登录码请仅在湖畔网页输入。 / Enter the login code on the Hu Pan website only.'});
+   return json({ok:true});
+  }
   if(cmd==='/whoami'){const sent=await tg(e,'sendMessage',{chat_id:m.chat.id,text:'Your Telegram user ID / 你的 Telegram 用户 ID: '+String(m.from.id)+'\n仅在餐厅负责人需要授权员工账号时提供。'});return sent?json({ok:true}):bad('delivery_failed',502)}
   if(cmd==='/admin'){
    if(!await mayOpenStaff(e,tg,m.from?.id)){await tg(e,'sendMessage',{chat_id:m.chat.id,text:'员工后台仅限老板授权的账号使用。 / Staff access is restricted.'});return json({ok:true})}
@@ -94,10 +125,10 @@ async function handler(r,e,execution){
    const work=async()=>{const a=await qingAsk(e,m.from,'telegram',m.text,[],'tg-'+String(payload.update_id));if(a.error==='ai_duplicate')return;await tg(e,'sendMessage',{chat_id:m.chat.id,text:a.reply||(a.error==='ai_limit'?'今日智能问答额度已用完，请明日再试或使用菜单。 / Daily AI limit reached. Please try tomorrow or open the menu.':'青瓷暂时无法连接，请稍后再试。 / Qingci is temporarily unavailable. Please try again later.'),reply_markup:{inline_keyboard:menuButtons}})};
    if(execution?.waitUntil){execution.waitUntil(work());return json({ok:true})}await work();return json({ok:true});
   }
-  if(!['/start','/menu','/reserve','/qingci','/help'].includes(cmd))return json({ok:true});
+  if(!['/start','/menu','/reserve','/qingci','/orders','/help'].includes(cmd))return json({ok:true});
   const zh=(m.from?.language_code||'').startsWith('zh');
   const copy=cmd==='/qingci'?(zh?'您好，我是青瓷。直接发送您的用餐问题，或打开小程序。':'Hello, I am Qingci. Send me your dining question, or open the Mini App.'):zh?'欢迎来到湖畔。探索东方美食与日本料理、下午茶及青瓷文化。点击下方入口浏览菜单或预约体验。':'Welcome to Hu Pan, where the East meets the world. Explore Chinese and Japanese cuisine, afternoon tea and porcelain culture. Open the dining experience below.';
-  const order={'/menu':1,'/reserve':1,'/qingci':2}[cmd];const rows=order?[menuButtons[order],...menuButtons.filter((_,i)=>i!==order)]:[...menuButtons];
+  const order={'/menu':1,'/reserve':1,'/qingci':2,'/orders':2,'/help':3}[cmd];const rows=order?[menuButtons[order],...menuButtons.filter((_,i)=>i!==order)]:[...menuButtons];
   if(channel(e))rows.push([{text:'Official channel · 官方频道',url:'https://t.me/'+channel(e).slice(1)}]);
   const result=await tg(e,'sendMessage',{chat_id:m.chat.id,text:copy,reply_markup:{inline_keyboard:rows}});
   return result?json({ok:true}):bad('delivery_failed',502);
@@ -106,7 +137,11 @@ async function handler(r,e,execution){
  if(!e.ASSETS)return new Response('Site assets unavailable',{status:503});
  return e.ASSETS.fetch(r);
 }
-export default {async fetch(r,e,execution){
+export default {
+ async scheduled(controller,e,ctx){
+  await overdueAlerts(e,{tg,SITE:e.SITE,waitUntil:ctx.waitUntil.bind(ctx)});
+ },
+ async fetch(r,e,execution){
  const id=newRequestId(),started=Date.now(),p=new URL(r.url).pathname;
  let res;
  try{res=await handler(r,e,execution)}

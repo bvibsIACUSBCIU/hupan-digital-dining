@@ -1,0 +1,7 @@
+.hp-login{display:grid;gap:12px;font:15px/1.6 system-ui,sans-serif;max-width:420px;margin:16px auto;text-align:center;overflow-wrap:anywhere}
+.hp-login p,.hp-login small{margin:0;color:#40554a}
+.hp-login input,.hp-login button,.hp-login a.hp-open{box-sizing:border-box;display:block;width:100%;padding:13px 8px;text-align:center;font:600 16px/1.4 system-ui,sans-serif;text-decoration:none;border:1px solid #375645;border-radius:8px;margin:0}
+.hp-login button,.hp-login a.hp-open{color:#fff;background:#284b3c;cursor:pointer}
+.hp-login button:disabled{opacity:.6}
+.hp-login input{color:#173e31;background:white;text-transform:uppercase}
+.hp-login canvas{margin:auto;max-width:100%}
