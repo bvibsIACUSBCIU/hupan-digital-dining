@@ -149,7 +149,9 @@ function reviewForm(id){
 }
 let launchCfg={live:false};
 const liveMode=()=>launchCfg.live===true;
-const telegramEntry=new URLSearchParams(location.search).get('from')==='tg'||telegramParams.has('tgWebAppData')||telegramParams.has('tgWebAppPlatform');
+const telegramEntry=new URLSearchParams(location.search).get('from')==='tg'||
+ telegramParams.has('tgWebAppData')||telegramParams.has('tgWebAppPlatform')||telegramParams.has('tgWebAppVersion')||
+ new URLSearchParams(location.search).has('tgWebAppStartParam');
 let tgConfig={configured:false},identityReady=false,telegramSignInFailed=false,telegramInitAttempted=false,activeTelegram=null;
 // 没有 Telegram 的顾客：直接联系餐厅（号码来自品牌资料中的预订热线）。
 function contactLinks(){return '<div class="contact-links"><a class="btn outline" href="https://wa.me/971585886266?text=Hello%20HU%20PAN" target="_blank" rel="noopener">'+T('WhatsApp us','WhatsApp 联系')+'</a><a class="btn outline" href="tel:+971585886266">'+T('Call +971 58 588 6266','致电 +971 58 588 6266')+'</a><a class="btn outline" href="tel:+97145761932">'+T('Call +971 4 576 1932','致电 +971 4 576 1932')+'</a></div>'}
@@ -240,9 +242,9 @@ async function resolveIdentity(web,session,initial){
     user=login.user;
    }
    if(!user)throw Error('telegram_login_failed');
-  }else if(telegramEntry){throw Error('telegram_unavailable')}
+  }else if(telegramEntry||web?.platform&&web.platform!=='unknown'){throw Error('telegram_unavailable')}
   S.user=user;
- }catch{telegramSignInFailed=telegramEntry||!!initData}
+ }catch{telegramSignInFailed=telegramEntry||!!initData||!!(web?.platform&&web.platform!=='unknown')}
  try{await readTable()}catch{}
  restoreBasket(true,initial);
  if(S.user)loadProfile();
@@ -256,7 +258,7 @@ async function retryTelegramSignIn(){
  render();
  loadTelegramConfig();
  const session=readTelegramSession();
- const web=telegramLaunch().initData?window.Telegram?.WebApp:await waitForTelegram();
+ const web=window.Telegram?.WebApp||await waitForTelegram();
  await resolveIdentity(web,session,false);
 }
 function telegramSignInNotice(){
@@ -287,9 +289,10 @@ function initTelegram(){
 }
 async function startTelegram(){
  const params=new URLSearchParams(location.search),depth=navigationDepth;
+ render();
  loadTelegramConfig();
  const session=readTelegramSession();
- const web=telegramLaunch().initData||params.has('view')||params.has('tgWebAppStartParam')?window.Telegram?.WebApp:await waitForTelegram();
+ const web=await waitForTelegram();
  activateTelegram(web);
  const start=telegramLaunch(web).start||params.get('tgWebAppStartParam')||'';
  const targets=['home','menu','cart','reserve','ai','member','tea','orders'];
@@ -327,7 +330,7 @@ function loginPageHTML(){
  btn(T('Continue browsing','继续浏览'),['go','home'],'outline',true)+
  '<div class="panel blank"><h2>'+T('No Telegram?','没有 Telegram？')+'</h2>'+contactLinks()+'</div>';
 }
-function memberPage(){return head(T('The Hu Pan Club','湖畔会员'))+(S.user?'<div class="panel row"><div><h3>'+E(S.user.name||S.user.username||T('Guest','宾客'))+'</h3><p class="small">'+T('Verified Telegram account','已验证 Telegram 账号')+'</p></div><button type="button" class="textbtn" '+actionAttrs('logout')+'>'+T('Sign out','退出登录')+'</button></div>':btn(T('Sign in with Telegram','Telegram 登录'),['loginPage','member'],'primary',true))+'<div class="member-card"><p>HU PAN 湖畔</p><h2>'+T('Your personal dining experience','专属用餐体验')+'</h2><p>'+(loyalty?.enabled?T('Your membership','您的会员权益'):T('Membership tiers and benefits will be announced by Hu Pan.','会员等级与权益待餐厅正式公布。'))+'</p></div>'+(S.user&&loyalty?.enabled?'<div class="panel"><h2>'+T('Loyalty points','会员积分')+'</h2><p>'+E(loyaltyLevel(loyalty.level))+' · '+Number(loyalty.points||0)+' '+T('points','积分')+'</p><p>'+E(T(loyalty.benefitsEn,loyalty.benefitsZh))+'</p><label>'+T('Birthday month (optional)','生日月份（选填）')+'<input id="birthday-month" type="number" min="1" max="12" value="'+E(loyalty.birthday_month??'')+'"></label>'+btn(loyalty.member?T('Leave membership','退出会员'):T('Join membership','加入会员'),"joinLoyalty",'primary',true)+'</div>':'')+(S.user?'<div class="panel"><h2>'+T('Dining preferences','用餐偏好')+'</h2><textarea id="guest-preference" maxlength="500" placeholder="'+T('Favourite dishes or tastes','喜爱的菜品或口味')+'">'+E(S.preference||'')+'</textarea><label class="row"><span>'+T('I consent to restaurant marketing. Optional; withdraw anytime.','我自愿订阅营销消息，可随时撤回。')+'</span><input id="guest-optin" type="checkbox" '+(S.consent?'checked':'')+' style="width:auto"></label>'+btn(T('Save preferences','保存偏好'),"saveProfile",'primary',true)+'</div>':'')+btn(T('My orders and reservations','我的订单与预约'),['go','orders'],'outline',true)+'<a class="btn outline wide" href="https://wa.me/?text='+encodeURIComponent('HU PAN 湖畔 '+location.origin+'/?from=whatsapp')+'" target="_blank" rel="noopener">'+T('Share on WhatsApp','分享到 WhatsApp')+'</a>'}
+function memberPage(){return head(T('The Hu Pan Club','湖畔会员'))+(identityReady?(S.user?'<div class="panel row"><div><h3>'+E(S.user.name||S.user.username||T('Guest','宾客'))+'</h3><p class="small">'+T('Verified Telegram account','已验证 Telegram 账号')+'</p></div><button type="button" class="textbtn" '+actionAttrs('logout')+'>'+T('Sign out','退出登录')+'</button></div>':btn(T('Sign in with Telegram','Telegram 登录'),['loginPage','member'],'primary',true)):telegramSignInNotice())+'<div class="member-card"><p>HU PAN 湖畔</p><h2>'+T('Your personal dining experience','专属用餐体验')+'</h2><p>'+(loyalty?.enabled?T('Your membership','您的会员权益'):T('Membership tiers and benefits will be announced by Hu Pan.','会员等级与权益待餐厅正式公布。'))+'</p></div>'+(S.user&&loyalty?.enabled?'<div class="panel"><h2>'+T('Loyalty points','会员积分')+'</h2><p>'+E(loyaltyLevel(loyalty.level))+' · '+Number(loyalty.points||0)+' '+T('points','积分')+'</p><p>'+E(T(loyalty.benefitsEn,loyalty.benefitsZh))+'</p><label>'+T('Birthday month (optional)','生日月份（选填）')+'<input id="birthday-month" type="number" min="1" max="12" value="'+E(loyalty.birthday_month??'')+'"></label>'+btn(loyalty.member?T('Leave membership','退出会员'):T('Join membership','加入会员'),"joinLoyalty",'primary',true)+'</div>':'')+(S.user?'<div class="panel"><h2>'+T('Dining preferences','用餐偏好')+'</h2><textarea id="guest-preference" maxlength="500" placeholder="'+T('Favourite dishes or tastes','喜爱的菜品或口味')+'">'+E(S.preference||'')+'</textarea><label class="row"><span>'+T('I consent to restaurant marketing. Optional; withdraw anytime.','我自愿订阅营销消息，可随时撤回。')+'</span><input id="guest-optin" type="checkbox" '+(S.consent?'checked':'')+' style="width:auto"></label>'+btn(T('Save preferences','保存偏好'),"saveProfile",'primary',true)+'</div>':'')+btn(T('My orders and reservations','我的订单与预约'),['go','orders'],'outline',true)+'<a class="btn outline wide" href="https://wa.me/?text='+encodeURIComponent('HU PAN 湖畔 '+location.origin+'/?from=whatsapp')+'" target="_blank" rel="noopener">'+T('Share on WhatsApp','分享到 WhatsApp')+'</a>'}
 const nav=[['home','home','Discover','首页'],['menu','menu','Menu','菜单'],['reserve','book','Reserve','订位'],['ai','spark','Qingci','青瓷'],['member','user','Member','会员']];
 // The navigation stays mounted across menu fetches, sign-in and content updates.
 // Links also have real destinations for WebViews which handle taps as native navigation.
@@ -356,12 +359,18 @@ function drawNav(page){
 }
 const appRoot=document.getElementById('app');
 function handlePrimaryNavigation(event){
- const node=event.target;
- const control=(node instanceof Element?node:node?.parentElement)?.closest('[data-menu-entry],a[data-basket]');
+ const control=event.currentTarget;
  if(!control||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
  event.preventDefault();
  if(control.hasAttribute('data-menu-entry'))openMenu();
  else go('cart');
+}
+function bindPrimaryNavigation(){
+ for(const control of appRoot.querySelectorAll('[data-menu-entry],[data-basket-entry],a[data-basket]')){
+  if(control.primaryNavigationBound)continue;
+  control.primaryNavigationBound=true;
+  control.addEventListener('click',handlePrimaryNavigation,true);
+ }
 }
 let mountedPage,mountedLanguage,videoObserver;
 function mountApp(){
@@ -382,7 +391,6 @@ function mountApp(){
   const run=actions.get(name);
   if(run)run(...(name==='locateGuest'?[control]:args));
  }
- appRoot.addEventListener('click',handlePrimaryNavigation,true);
  appRoot.addEventListener('click',handleAction);
  document.getElementById('menu-basket').addEventListener('click',handleAction);
  appRoot.addEventListener('input',({target})=>{
@@ -434,7 +442,7 @@ function render(){
  setMarkup(header,'<button type="button" class="brand" '+actionAttrs(['go','home'])+'><img class="brand-logo" src="/assets/logo.png" alt="HU PAN 湖畔"></button>'+
   '<div class="tools"><button type="button" class="tool lang" '+actionAttrs('language')+' aria-label="Change language">'+T('中文','EN')+'</button>'+
   '<button type="button" class="tool" '+actionAttrs(['go','orders'])+' aria-label="'+T('Orders','订单')+'">'+icon('order')+'</button>'+
-  basketLink(icon('bag')+(qtyTotal()?'<em>'+qtyTotal()+'</em>':''),'tool',T('Basket','购物车'))+
+  '<button type="button" class="tool" data-basket-entry '+actionAttrs(['go','cart'])+' aria-label="'+T('Basket','购物车')+'">'+icon('bag')+(qtyTotal()?'<em>'+qtyTotal()+'</em>':'')+'</button>'+
   '<button type="button" class="tool" '+actionAttrs(S.user?['go','member']:['loginPage','member'])+' aria-label="'+(S.user?T('Member','会员'):T('Sign in','登录'))+'">'+icon('user')+'</button></div>');
  const narrow=['cart','checkout','sandbox','reserve','login','member','ai','orders','order'].includes(page);
  main.className=page==='home'?'':'main'+(narrow?' narrow':'');
@@ -457,6 +465,7 @@ function render(){
  renderMenuBasket();
  appRoot.querySelector('.status-note').textContent=!catalogReady?'':liveMode()?T('HU PAN · Pay at the restaurant or on delivery','湖畔 · 到店或货到付款'):T('Trial only · No actual orders or payments','试运营演练 · 不实际出餐或收款');
  drawNav(page);
+ bindPrimaryNavigation();
  if(page==='login'&&identityReady){
   const node=document.getElementById('guestCode'),key=JSON.stringify([tgConfig.configured,tgConfig.username,lang]);
   if(node.loginKey!==key){node.loginKey=key;mountLogin(node,tgConfig,false,lang==='zh',signedIn)}

@@ -15,7 +15,7 @@ function home(){
  <div><small>DUBAI CREEK HARBOUR</small>
  <h1>${T('A table by<br>the Creek','云溪水岸<br>湖畔一席')}</h1>
  <p>${T('Cantonese cuisine, dim sum & Japanese classics','广府风味 · 手工点心 · 经典和食')}</p>
- <button type="button" class="btn primary" data-menu-entry>${T('Explore menu','浏览菜单')}</button>${btn(T('Reserve a table','预约餐桌'),"book","outline")}</div></section>
+ <button type="button" class="btn primary" data-menu-entry ${actionAttrs('openMenu')}>${T('Explore menu','浏览菜单')}</button>${btn(T('Reserve a table','预约餐桌'),"book","outline")}</div></section>
  <div class="service-links">${homeServiceLinks()}</div>
  <div id="home-menu-status">${warning()}</div>
  <section class="creek"><div><small>HU PAN · 湖畔</small><h2>${T('From dim sum to dusk','从午市点心到水岸晚宴')}</h2>
