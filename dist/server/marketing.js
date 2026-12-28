@@ -1,7 +1,7 @@
 import {permitted} from './staff.js';
 const CHANNEL_RE=/^@[a-zA-Z][a-zA-Z0-9_]{4,31}$/;
 export const channel=e=>CHANNEL_RE.test(e.TELEGRAM_CHANNEL||'')?e.TELEGRAM_CHANNEL:null;
-const IMAGES=['','duck-hero.webp','real-dining-room.jpg','tea-concept.jpg','real-japanese-table.jpg','real-terrace.jpg'];
+const IMAGES=['','menu/061.webp','venue/007.webp','venue/043.webp','venue/006.webp','venue/001.webp'];
 const TARGETS=['home','menu','reserve','ai','member','tea'];
 export async function channelAccess(e,user,tg){
  const ch=channel(e);if(!ch||!user)return false;
@@ -64,6 +64,10 @@ export async function marketing(r,e,ctx){
   let x;try{x=await r.json()}catch{return bad('invalid_request')}
   const title=String(x.title||'').trim(),body=String(x.body||'').trim(),image=String(x.image||''),target=String(x.target||'home');
   if(!title||title.length>100||!body||body.length>850||!IMAGES.includes(image)||!TARGETS.includes(target))return bad('invalid_campaign');
+  if(typeof x.id==='string'){
+   const result=await e.DB.prepare("UPDATE campaigns SET title=?,body=?,image=?,target=? WHERE id=? AND status='draft'").bind(title,body,image,target,x.id).run();
+   return result.meta?.changes===1?json({ok:true,id:x.id}):bad('not_draft',409);
+  }
   const id=crypto.randomUUID();
   await e.DB.prepare("INSERT INTO campaigns(id,title,body,image,target,created_at) VALUES (?,?,?,?,?,?)").bind(id,title,body,image,target,Date.now()).run();
   return json({ok:true,id},201);
@@ -73,6 +77,7 @@ export async function marketing(r,e,ctx){
   if(x.confirm!==true||typeof x.id!=='string')return bad('confirmation_required');
   const st=await channelStatus(e,tg);if(!st.ready)return bad('bot_needs_channel_post_permission',409);
   const d=await e.DB.prepare('SELECT * FROM campaigns WHERE id=?').bind(x.id).first();if(!d||d.status!=='draft')return bad('not_draft',409);
+  if(!IMAGES.includes(d.image))return bad('campaign_image_unavailable',409);
   const lock=await e.DB.prepare("UPDATE campaigns SET status='sending' WHERE id=? AND status='draft'").bind(d.id).run();
   if(lock.meta?.changes!==1)return bad('already_processing',409);
   const link=st.mainApp?'https://t.me/'+e.TELEGRAM_BOT_USERNAME.replace(/^@/,'')+'?startapp=c_'+d.id+'_'+d.target:SITE+'/?view='+d.target+'&campaign='+d.id;

@@ -79,6 +79,23 @@ let r=await marketing(new Request(SITE+'/api/marketing/status',{headers:{cookie:
 const mk=await call('members',{id:'21',role:'marketing',label:'Marketer'},s.cookie);
 const ms=await login(21,'Marketer');assert.equal(ms.data.role,'marketing');
 r=await marketing(new Request(SITE+'/api/marketing/status',{headers:{cookie:ms.cookie}}),e,{...ctx,staffSession});assert.equal(r.status,200);
+async function marketingCall(path,body,tg=ctx.tg){
+  const r=await marketing(new Request(SITE+path,{method:body===undefined?'GET':'POST',headers:{cookie:ms.cookie,origin:SITE,'content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})}),e,{...ctx,staffSession,tg});
+  return{status:r.status,data:await r.json()};
+}
+const campaign=await marketingCall('/api/marketing/campaigns',{title:'TEST campaign',body:'TEST copy',image:'venue/001.webp',target:'menu'});
+assert.equal(campaign.status,201,'marketing staff can save a campaign draft');
+assert.equal((await marketingCall('/api/marketing/campaigns',{id:campaign.data.id,title:'TEST revised',body:'TEST revised copy',image:'menu/061.webp',target:'reserve'})).status,200,'marketing staff can edit a draft');
+const revised=db.prepare('SELECT * FROM campaigns WHERE id=?').get(campaign.data.id);
+assert.equal(revised.title,'TEST revised');assert.equal(revised.body,'TEST revised copy');assert.equal(revised.image,'menu/061.webp');assert.equal(revised.target,'reserve');
+assert.equal((await marketingCall('/api/marketing/campaigns',{title:'TEST bad image',body:'TEST copy',image:'real-terrace.jpg',target:'home'})).status,400,'campaigns cannot use unavailable legacy image files');
+db.prepare("UPDATE campaigns SET status='published' WHERE id=?").run(campaign.data.id);
+assert.equal((await marketingCall('/api/marketing/campaigns',{id:campaign.data.id,title:'TEST revised again',body:'TEST copy',image:'',target:'home'})).status,409,'only drafts can be edited');
+const legacyId=crypto.randomUUID();db.prepare("INSERT INTO campaigns(id,title,body,image,target,created_at) VALUES (?,?,?,?,?,?)").run(legacyId,'TEST legacy image','TEST copy','real-terrace.jpg','home',Date.now());
+const readyTg=async(e,method)=>method==='getMe'?{id:99,has_main_web_app:true}:method==='getChat'?{type:'channel',title:'TEST channel'}:method==='getChatMember'?{status:'administrator',can_post_messages:true,can_edit_messages:true}:null;
+const stalePublish=await marketingCall('/api/marketing/publish',{id:legacyId,confirm:true},readyTg);
+assert.equal(stalePublish.status,409);assert.equal(stalePublish.data.error,'campaign_image_unavailable');
+assert.equal(db.prepare('SELECT status FROM campaigns WHERE id=?').get(legacyId).status,'draft','unavailable legacy media remains editable and is not sent');
 
 // 改角色后旧会话作废
 const w0=await call('members',{id:'30',role:'waiter',label:'Waiter'},s.cookie);

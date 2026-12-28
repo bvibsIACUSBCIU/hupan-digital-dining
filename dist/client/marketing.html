@@ -1,11 +1,181 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HU PAN · 营销管理中心</title><link rel="stylesheet" href="/marketing.css?v=16"></head><body>
-<header><a href="/" class="mark">HU PAN <span>湖畔</span></a><span>MARKETING STUDIO</span><a id="opsNav" hidden class="tertiary" href="/operations">接单 / Operations</a><a id="staffNav" hidden class="tertiary" href="/staff">员工 / Staff</a><button id="logout" hidden class="tertiary">退出 / Sign out</button><button id="lang" class="tertiary">EN</button></header>
-<main><div class="intro"><p class="overline">HU PAN / DIGITAL HOSPITALITY</p><h1 data-zh="湖畔营销中心" data-en="Marketing Studio">湖畔营销中心</h1><p id="status" role="status">正在验证 Telegram 管理员身份…</p></div>
-<section id="locked" class="panel"><h2 data-zh="频道管理员入口" data-en="Channel administrator">频道管理员入口</h2><p id="reason">请从独立员工后台登录。</p><a class="primary" href="/staff-login?next=marketing" data-zh="独立员工登录" data-en="Staff sign-in">独立员工登录</a></section>
-<div id="studio" hidden><section class="panel"><h2 data-zh="频道置顶导航" data-en="Pinned channel navigation">频道置顶导航</h2><p data-zh="发布或重新置顶已有的六个官方小程序入口，不会重复创建导航消息。" data-en="Publish or re-pin the six official Mini App entry points without duplicating the navigation post.">发布或重新置顶已有的六个官方小程序入口，不会重复创建导航消息。</p><button id="navigation" class="primary" data-zh="发布并置顶官方导航" data-en="Publish and pin navigation">发布并置顶官方导航</button></section><div class="metrics"><article><small data-zh="待发布草稿" data-en="Drafts">待发布草稿</small><strong id="draftCount">0</strong></article><article><small data-zh="已发布" data-en="Published">已发布</small><strong id="postCount">0</strong></article><article><small data-zh="活动链接访问量" data-en="Campaign link visits">活动链接访问量</small><strong id="visitCount">0</strong></article></div>
-<div class="layout"><section class="panel"><h2 data-zh="创建频道内容" data-en="Compose channel post">创建频道内容</h2><label data-zh="内容模版" data-en="Content template">内容模版</label><select id="template"><option value="">—</option><option value="culture">东方文化 / Culture</option><option value="duck">北京烤鸭 / Peking duck</option><option value="tea">下午茶 / Afternoon tea</option><option value="occasion">私人宴请 / Private dining</option></select>
-<form id="compose"><label for="title" data-zh="标题" data-en="Title">标题</label><input id="title" maxlength="100" required><label for="body" data-zh="中英文正文" data-en="Bilingual copy">中英文正文</label><textarea id="body" maxlength="850" rows="8" required></textarea><label for="image" data-zh="餐厅图片" data-en="Restaurant photography">餐厅图片</label><select id="image"><option value="">仅文字 / Text only</option><option value="duck-hero.webp">北京烤鸭 / Peking duck</option><option value="real-dining-room.jpg">餐厅 / Dining room</option><option value="tea-concept.jpg">下午茶示意 / Tea concept</option><option value="real-japanese-table.jpg">日料 / Japanese dining</option><option value="real-terrace.jpg">露台 / Terrace</option></select><label for="target" data-zh="跳转入口" data-en="Landing page">跳转入口</label><select id="target"><option value="home">首页 / Discover</option><option value="menu">菜单 / Menu</option><option value="reserve">预约 / Reserve</option><option value="ai">青瓷 / Qingci</option><option value="member">会员 / Member</option><option value="tea">下午茶 / Afternoon tea</option></select><button type="submit" class="primary" data-zh="保存草稿" data-en="Save draft">保存草稿</button></form></section>
-<section class="panel preview"><h2 data-zh="频道消息预览" data-en="Channel post preview">频道消息预览</h2><div class="post"><div class="channel" id="channelName">HU PAN · Dubai</div><img id="previewImg" hidden alt=""><h3 id="previewTitle">HU PAN 湖畔</h3><p id="previewBody">Where the East Meets the World.</p><button disabled class="postlink">Explore Hu Pan · 探索湖畔</button></div><p class="note" data-zh="正式发布前请确认菜品、活动、图片及实际价格。仅向已订阅频道的用户广播，不自动私发广告。" data-en="Verify menu details, imagery, prices and offers before publishing. Posts go only to the channel, not unsolicited individual chats.">正式发布前请确认菜品、活动、图片及实际价格。仅向已订阅频道的用户广播，不自动私发广告。</p></section></div>
-<section class="panel"><div class="listhead"><h2 data-zh="营销内容记录" data-en="Campaign history">营销内容记录</h2><button id="refresh" class="tertiary" data-zh="刷新" data-en="Refresh">刷新</button></div><div id="campaigns"></div></section><p class="note" data-zh="链接访问量为页面访问次数，并非独立订阅者或实际成交；预约、储值和合伙人结算暂不计入。" data-en="Link visits count page visits, not unique subscribers or real sales. Reservations, stored value and partner settlements are not included.">链接访问量为页面访问次数，并非独立订阅者或实际成交；预约、储值和合伙人结算暂不计入。</p></div>
-</main><div id="toast" role="status" hidden></div>
-<script src="https://telegram.org/js/telegram-web-app.js"></script><script src="/marketing-ui.js?v=16"></script></body></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow">
+  <title>HU PAN · 营销中心</title>
+  <link rel="stylesheet" href="/marketing.css?v=17">
+</head>
+<body>
+  <header class="topbar">
+    <a href="/" class="mark" aria-label="HU PAN 湖畔">HU PAN <span>湖畔</span></a>
+    <span class="topbar-label">MARKETING STUDIO</span>
+    <nav class="topbar-actions" aria-label="员工导航">
+      <a id="opsNav" hidden class="tertiary" href="/operations" data-zh="接单" data-en="Operations">接单</a>
+      <a id="staffNav" hidden class="tertiary" href="/staff" data-zh="员工" data-en="Staff">员工</a>
+      <button id="logout" hidden class="tertiary" type="button" data-zh="退出" data-en="Sign out">退出</button>
+      <button id="lang" class="tertiary language-button" type="button" aria-label="切换语言">EN</button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="intro" aria-labelledby="pageTitle">
+      <p class="overline">HU PAN / DIGITAL HOSPITALITY</p>
+      <div class="intro-heading">
+        <div>
+          <h1 id="pageTitle" data-zh="湖畔营销中心" data-en="Marketing Studio">湖畔营销中心</h1>
+          <p id="status" class="status-line" role="status">正在验证员工身份…</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="locked" class="panel locked-panel">
+      <div class="section-kicker" data-zh="员工工作区" data-en="Staff workspace">员工工作区</div>
+      <h2 data-zh="请先登录营销员工账号" data-en="Sign in with a marketing staff account">请先登录营销员工账号</h2>
+      <p id="reason">请从独立员工后台登录。</p>
+      <a class="primary" href="/staff-login?next=marketing" data-zh="员工登录" data-en="Staff sign in">员工登录</a>
+    </section>
+
+    <div id="studio" hidden>
+      <section class="channel-panel" aria-labelledby="channelTitle">
+        <div class="channel-copy">
+          <div class="section-kicker" data-zh="发布渠道" data-en="Publishing channel">发布渠道</div>
+          <h2 id="channelTitle">HU PAN</h2>
+          <p id="channelSummary" role="status">正在读取频道状态…</p>
+        </div>
+        <div class="channel-capabilities" aria-label="频道功能">
+          <span id="postCapability" class="capability">频道发帖</span>
+          <span id="appCapability" class="capability">小程序入口</span>
+          <span id="pinCapability" class="capability">置顶权限</span>
+        </div>
+        <div class="channel-action">
+          <button id="navigation" class="secondary" type="button" data-zh="发布并置顶导航" data-en="Publish and pin navigation">发布并置顶导航</button>
+          <p id="navigationHelp" class="help-text"></p>
+        </div>
+      </section>
+
+      <section class="metrics" aria-label="营销概览">
+        <article class="metric-card">
+          <small data-zh="待发布草稿" data-en="Drafts">待发布草稿</small>
+          <strong id="draftCount">0</strong>
+        </article>
+        <article class="metric-card">
+          <small data-zh="已发布内容" data-en="Published posts">已发布内容</small>
+          <strong id="postCount">0</strong>
+        </article>
+        <article class="metric-card metric-card-wide">
+          <small data-zh="活动链接访问" data-en="Campaign link visits">活动链接访问</small>
+          <strong id="visitCount">0</strong>
+          <span class="metric-footnote" data-zh="当前记录合计 · 页面访问次数" data-en="Loaded records · page loads">当前记录合计 · 页面访问次数</span>
+        </article>
+      </section>
+
+      <div class="workspace-grid">
+        <section class="panel compose-panel" aria-labelledby="composeTitle">
+          <div class="panel-heading">
+            <div>
+              <div class="section-kicker" data-zh="内容工作台" data-en="Content workspace">内容工作台</div>
+              <h2 id="composeTitle" data-zh="创建频道内容" data-en="Create a channel post">创建频道内容</h2>
+            </div>
+          </div>
+
+          <label for="template" data-zh="从内容模版开始" data-en="Start from a template">从内容模版开始</label>
+          <select id="template">
+            <option value="" data-zh="选择一个模版（可再编辑）" data-en="Choose a template (editable)">选择一个模版（可再编辑）</option>
+            <option value="culture">器物与文化 / Culture</option>
+            <option value="duck">北京烤鸭 / Peking duck</option>
+            <option value="tea">下午茶 / Afternoon tea</option>
+            <option value="occasion">水岸相聚 / Gather by the Creek</option>
+          </select>
+
+          <form id="compose">
+            <label for="title" data-zh="标题" data-en="Title">标题</label>
+            <input id="title" maxlength="100" required autocomplete="off" aria-describedby="titleCount">
+            <div class="field-foot"><span data-zh="频道中英双语标题" data-en="Bilingual channel title">频道中英双语标题</span><span id="titleCount">0 / 100</span></div>
+
+            <label for="body" data-zh="正文" data-en="Message">正文</label>
+            <textarea id="body" maxlength="850" rows="7" required aria-describedby="bodyCount"></textarea>
+            <div class="field-foot"><span data-zh="支持中英文，发布前请核对经营信息" data-en="Chinese and English supported. Check business details before publishing.">支持中英文，发布前请核对经营信息</span><span id="bodyCount">0 / 850</span></div>
+
+            <label for="image" data-zh="配图" data-en="Image">配图</label>
+            <select id="image">
+              <option value="" data-zh="不使用图片" data-en="Text only">不使用图片</option>
+              <option value="menu/061.webp">北京烤鸭菜品图 / Peking duck</option>
+              <option value="venue/007.webp">餐桌细节 / Table setting</option>
+              <option value="venue/043.webp">水岸餐桌 / Waterfront table</option>
+              <option value="venue/006.webp">餐厅环境 / Dining room</option>
+              <option value="venue/001.webp">露台夜景 / Terrace at night</option>
+            </select>
+            <p id="legacyImageNotice" class="inline-notice" hidden></p>
+
+            <label for="target" data-zh="按钮跳转入口" data-en="Button destination">按钮跳转入口</label>
+            <select id="target">
+              <option value="home">首页 / Discover</option>
+              <option value="menu">菜单 / Menu</option>
+              <option value="reserve">预约 / Reserve</option>
+              <option value="ai">青瓷 / Qingci</option>
+              <option value="member">会员 / Member</option>
+              <option value="tea">下午茶 / Afternoon tea</option>
+            </select>
+
+            <div class="form-actions">
+              <button id="saveCampaign" type="submit" class="primary" data-zh="保存为草稿" data-en="Save as draft">保存为草稿</button>
+              <button id="cancelEdit" type="button" class="tertiary" hidden data-zh="取消编辑" data-en="Cancel editing">取消编辑</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="panel preview-panel" aria-labelledby="previewHeading">
+          <div class="panel-heading">
+            <div>
+              <div class="section-kicker" data-zh="发布前检查" data-en="Before publishing">发布前检查</div>
+              <h2 id="previewHeading" data-zh="频道消息预览" data-en="Channel preview">频道消息预览</h2>
+            </div>
+          </div>
+          <div class="post-preview">
+            <div class="post-header"><span class="channel-avatar" aria-hidden="true">湖</span><div><strong id="channelName">HU PAN · Dubai</strong><small data-zh="官方频道" data-en="Official channel">官方频道</small></div></div>
+            <img id="previewImg" hidden alt="">
+            <h3 id="previewTitle">HU PAN 湖畔</h3>
+            <p id="previewBody">Where the East Meets the World.</p>
+            <button id="previewLink" class="post-link" type="button" disabled>Explore Hu Pan · 探索湖畔</button>
+          </div>
+          <div class="preview-destination"><span data-zh="按钮跳转" data-en="Button destination">按钮跳转</span><strong id="previewTarget">首页 / Discover</strong></div>
+          <p class="preview-note" data-zh="草稿不会发送消息。正式发布需再次确认，并只发送到官方频道。" data-en="Saving a draft sends nothing. Publishing requires a separate confirmation and posts only to the official channel.">草稿不会发送消息。正式发布需再次确认，并只发送到官方频道。</p>
+        </section>
+      </div>
+
+      <section class="panel history-panel" aria-labelledby="historyTitle">
+        <div class="panel-heading history-heading">
+          <div>
+            <div class="section-kicker" data-zh="活动管理" data-en="Campaign management">活动管理</div>
+            <h2 id="historyTitle" data-zh="草稿与发布记录" data-en="Drafts and published posts">草稿与发布记录</h2>
+          </div>
+          <button id="refresh" class="tertiary" type="button" data-zh="刷新记录" data-en="Refresh">刷新记录</button>
+        </div>
+        <div class="filters">
+          <label class="search-field" for="campaignSearch"><span data-zh="搜索内容" data-en="Search posts">搜索内容</span><input id="campaignSearch" type="search" autocomplete="off" placeholder="标题或正文 / Title or message"></label>
+          <label class="filter-field" for="statusFilter"><span data-zh="状态" data-en="Status">状态</span><select id="statusFilter"><option value="all" data-zh="全部状态" data-en="All statuses">全部状态</option><option value="draft" data-zh="草稿" data-en="Draft">草稿</option><option value="published" data-zh="已发布" data-en="Published">已发布</option><option value="sending" data-zh="发布中" data-en="Sending">发布中</option><option value="review" data-zh="待核实" data-en="Review required">待核实</option></select></label>
+          <p id="resultCount" class="result-count" aria-live="polite"></p>
+        </div>
+        <div id="campaigns" class="campaign-list" aria-live="polite"></div>
+      </section>
+      <p class="page-note" data-zh="访问量是活动链接页面访问次数，可能重复或被自动请求影响，不代表独立顾客、订单或成交。" data-en="Visits count campaign-link page loads. Repeated or automated requests can affect the total. They do not represent unique guests, orders or sales.">访问量是活动链接页面访问次数，可能重复或被自动请求影响，不代表独立顾客、订单或成交。</p>
+    </div>
+  </main>
+
+  <dialog id="confirmDialog" class="confirm-dialog" aria-labelledby="confirmTitle" aria-describedby="confirmCopy">
+    <div class="dialog-mark" aria-hidden="true">湖畔</div>
+    <h2 id="confirmTitle">确认操作</h2>
+    <p id="confirmCopy"></p>
+    <div class="dialog-actions">
+      <button id="confirmCancel" class="tertiary" type="button" data-zh="返回" data-en="Go back">返回</button>
+      <button id="confirmAccept" class="primary" type="button">确认</button>
+    </div>
+  </dialog>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="/marketing-ui.js?v=17"></script>
+</body>
+</html>
