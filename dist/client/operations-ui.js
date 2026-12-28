@@ -24,7 +24,7 @@ window.addEventListener('hashchange',showOwnerView);
 async function init(){try{
  const r=await fetch('/api/staff/me'),j=await r.json();if(r.status===401){location.replace('/staff-login?next=operations');return}if(!r.ok)throw Error(j.error);const staff=j.staff;
  if(staff.role==='marketing'){location.replace('/marketing');return}
- $('launchNavLink').hidden=!['owner','manager','cashier'].includes(staff.role);window.kbOwner=staff.role==='owner';showOwnerView()
+ $('launchNavLink').hidden=!['owner','manager','cashier','cashier_waiter'].includes(staff.role);window.kbOwner=staff.role==='owner';showOwnerView()
  $('marketingNav').hidden=staff.role!=='owner';$('staffNav').hidden=staff.role!=='owner';$('logout').hidden=false;
  await refresh(true);$('locked').hidden=true;$('studio').hidden=false;
  $('status').textContent=t('已授权 · '+(staff.label||staff.name)+' · 迪拜时间 · 试运营','Authorized · '+(staff.label||staff.name)+' · Dubai time · Trial');

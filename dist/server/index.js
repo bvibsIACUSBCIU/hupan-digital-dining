@@ -3,9 +3,11 @@ import {launchApi} from './launch.js';
 import {knowledgeApi} from './qing-knowledge.js';
 import {qingApi,qingAsk} from './qing-ai.js';
 import {sandboxPayments} from './sandbox-payments.js';
-import {staffApi,staffSession,staffBotStart,staffBotCallback,mayOpenStaff,permitted} from './staff.js';
+import {staffApi,staffSession,mayOpenStaff,permitted} from './staff.js';
 import {operations} from './operations.js';
 import {channel,channelAccess,channelStatus,marketing,publishNavigation} from './marketing.js';
+import {allow,clientIp,logLine,newRequestId,pruneRateLimits,secure} from './platform.js';
+import {verifyInit,verifyWidget,issueGuestSession,guestSession,revokeGuestSession,pruneGuestSessions,sessionCookie,GUEST_SESSION_MS} from './guest-access.js';
 const enc=new TextEncoder(),dec=new TextDecoder();
 const json=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store',...extra}});
 const bad=(code,status=400)=>json({ok:false,error:code},status);
@@ -15,24 +17,27 @@ const unb64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.
 const mac=async(key,msg)=>crypto.subtle.sign('HMAC',await crypto.subtle.importKey('raw',typeof key==='string'?enc.encode(key):key,{name:'HMAC',hash:'SHA-256'},false,['sign']),enc.encode(msg));
 function same(a,b){if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0}
 const configured=e=>!!(e.TELEGRAM_BOT_TOKEN&&e.TELEGRAM_BOT_USERNAME&&e.TELEGRAM_WEBHOOK_SECRET);
-const cookie=(value,age)=>'hp_tg='+value+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+age;
-async function verifyInit(data,token){
- if(typeof data!=='string'||!data||data.length>12000)return null;
- const p=new URLSearchParams(data), hash=p.get('hash'), date=Number(p.get('auth_date')), now=Math.floor(Date.now()/1000);
- if(!hash||!Number.isSafeInteger(date)||date>now+60||now-date>300||new Set([...p.keys()]).size!==[...p.keys()].length)return null;
- const canonical=[...p.entries()].filter(([k])=>k!=='hash').sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>k+'='+v).join('\n');
- if(!same(hex(await mac(await mac('WebAppData',token),canonical)),hash))return null;
- try{const u=JSON.parse(p.get('user'));if(!Number.isSafeInteger(u.id)||u.id<=0)return null;return {id:String(u.id),name:String(u.first_name||'')+' '+String(u.last_name||''),username:String(u.username||'')}}catch{return null}
-}
-async function sessionKey(e){return mac(e.TELEGRAM_BOT_TOKEN,'hu-pan/session/v1')}
-async function issue(e,u){const p=b64(enc.encode(JSON.stringify({...u,name:u.name.trim().slice(0,120),username:u.username.slice(0,64),exp:Math.floor(Date.now()/1000)+86400})));return p+'.'+b64(await mac(await sessionKey(e),p))}
-async function session(r,e){if(!configured(e))return null;try{const raw=(r.headers.get('cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('hp_tg='))?.slice(6);if(!raw||raw.length>3000)return null;const [p,s]=raw.split('.');if(!same(s,b64(await mac(await sessionKey(e),p))))return null;const u=JSON.parse(dec.decode(unb64(p)));if(u.exp<=Date.now()/1000)return null;return {id:u.id,name:u.name,username:u.username}}catch{return null}}
-async function tg(e,method,body={}){try{const r=await fetch('https://api.telegram.org/bot'+e.TELEGRAM_BOT_TOKEN+'/'+method,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});const j=await r.json();return j.ok?j.result:null}catch{return null}}
+const cookie=(value,age)=>sessionCookie(value,age);
+const session=(r,e)=>guestSession(r,e);
+async function tg(e,method,body={}){try{const r=await fetch('https://api.telegram.org/bot'+e.TELEGRAM_BOT_TOKEN+'/'+method,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});const j=await r.json();return j.ok?j.result:null}catch{return null}}
+// Coarse per-address limits on public writes. They are deliberately generous: every guest in the
+// restaurant shares one public address, so the per-account limits below are the real control.
+const IP_LIMITS={'/api/telegram/login':['login',30,60000],'/api/telegram/logout':['logout',60,60000],'/api/staff/widget':['staff_login',30,60000],'/api/commerce/event':['event',600,60000],'/api/marketing/visit':['visit',300,60000],'/api/commerce/orders':['orders_ip',300,60000],'/api/commerce/reservations':['reservations_ip',200,60000]};
+const USER_LIMITS={'/api/commerce/orders':['orders',10,60000],'/api/commerce/reservations':['reservations',6,60000],'/api/commerce/coupon':['coupon',10,60000],'/api/qingci/chat':['chat',6,60000]};
+const tooMany=windowMs=>json({ok:false,error:'rate_limited'},429,{'retry-after':String(Math.ceil(windowMs/1000))});
 async function handler(r,e,execution){
  const SITE=typeof e.SITE==='string'?e.SITE.replace(/\/$/,''):'';
  if(!SITE)return bad('site_not_configured',503);
  const menuButtons=[[{text:'Open Hu Pan · 打开湖畔',web_app:{url:SITE+'/?from=tg'}}],[{text:'Menu · 菜单',web_app:{url:SITE+'/?from=tg&view=menu'}},{text:'Reserve · 订位',web_app:{url:SITE+'/?from=tg&view=reserve'}}],[{text:'Qingci · 青瓷管家',web_app:{url:SITE+'/?from=tg&view=ai'}}]];
  const u=new URL(r.url),p=u.pathname;
+ if(r.method==='POST'&&p.startsWith('/api/')&&!p.startsWith('/api/telegram/webhook')){
+  const ipRule=IP_LIMITS[p];
+  if(ipRule&&!await allow(e,ipRule[0],clientIp(r),ipRule[1],ipRule[2]))return tooMany(ipRule[2]);
+  const userRule=USER_LIMITS[p];
+  if(userRule){const who=await session(r,e);if(who&&!await allow(e,userRule[0],who.id,userRule[1],userRule[2]))return tooMany(userRule[2])}
+  // Sampled housekeeping, not a security decision.
+  if(Math.random()<0.01){await pruneRateLimits(e);await pruneGuestSessions(e)}
+ }
  if(p.startsWith('/api/operations/loyalty')||['/api/commerce/loyalty','/api/commerce/coupon','/api/commerce/review'].includes(p))return loyaltyApi(r,e,{json,bad,session,staffSession,SITE});
  if(p.startsWith('/api/operations/launch/')||['/api/commerce/catalog','/api/commerce/availability','/api/commerce/product-image','/api/commerce/profile'].includes(p))return launchApi(r,e,{json,bad,session,staffSession,SITE});
  if(p.startsWith('/api/qingci/')||p==='/api/operations/qing-usage')return qingApi(r,e,{json,bad,session,staffSession,SITE});
@@ -41,13 +46,17 @@ async function handler(r,e,execution){
  if(p.startsWith('/api/commerce/sandbox-')||p==='/api/operations/sandbox-payments')return sandboxPayments(r,e,{json,bad,tg,session,staffSession,SITE,waitUntil:execution?.waitUntil?.bind(execution)});
  if(p.startsWith('/api/commerce/')||p.startsWith('/api/operations/'))return operations(r,e,{json,bad,tg,session,staffSession,SITE,waitUntil:execution?.waitUntil?.bind(execution)});
  if(p.startsWith('/api/marketing/'))return marketing(r,e,{json,bad,tg,staffSession,SITE});
- if(p==='/api/telegram/config'&&r.method==='GET')return json({configured:configured(e),username:configured(e)?e.TELEGRAM_BOT_USERNAME.replace(/^@/,''):null,channel:channel(e)});
+ if(p==='/api/telegram/config'&&r.method==='GET')return json({configured:configured(e),username:configured(e)?e.TELEGRAM_BOT_USERNAME.replace(/^@/,''):null,botId:configured(e)&&/^[1-9][0-9]{0,15}:/.test(e.TELEGRAM_BOT_TOKEN)?e.TELEGRAM_BOT_TOKEN.split(':')[0]:null,channel:channel(e)});
  if(p==='/api/telegram/session'&&r.method==='GET')return json({user:await session(r,e)});
- if(p==='/api/telegram/logout'&&r.method==='POST'){if(r.headers.get('origin')!==SITE)return bad('origin',403);return json({ok:true},200,{'set-cookie':cookie('',0)})}
+ if(p==='/api/telegram/logout'&&r.method==='POST'){if(r.headers.get('origin')!==SITE)return bad('origin',403);try{await revokeGuestSession(r,e)}catch{}return json({ok:true},200,{'set-cookie':cookie('',0)})}
  if(p==='/api/telegram/login'&&r.method==='POST'){
   if(!configured(e))return bad('not_configured',503);
   if(r.headers.get('origin')!==SITE)return bad('origin',403);
-  try{const {initData}=await r.json(),user=await verifyInit(initData,e.TELEGRAM_BOT_TOKEN);if(!user)return bad('invalid_or_expired_data',401);return json({user},200,{'set-cookie':cookie(await issue(e,user),86400)})}catch{return bad('invalid_request')}
+  let x;try{x=await r.json()}catch{return bad('invalid_request')}
+  // 小程序内用 initData；浏览器用 Telegram 登录组件的签名数据。两者都校验 Telegram 签名。
+  const user=x?.initData?await verifyInit(x.initData,e.TELEGRAM_BOT_TOKEN):x?.widget?await verifyWidget(x.widget,e.TELEGRAM_BOT_TOKEN):null;
+  if(!user)return bad('invalid_or_expired_data',401);
+  try{const token=await issueGuestSession(e,user);return json({user},200,{'set-cookie':cookie(token,GUEST_SESSION_MS/1000)})}catch{return bad('save_failed',500)}
  }
  if(p==='/api/telegram/navigation'&&r.method==='POST'){
   if(!configured(e)||!e.TELEGRAM_SETUP_SECRET)return bad('not_configured',503);
@@ -71,11 +80,10 @@ async function handler(r,e,execution){
   if(!configured(e))return bad('not_configured',503);
   if(!same(r.headers.get('X-Telegram-Bot-Api-Secret-Token'),e.TELEGRAM_WEBHOOK_SECRET))return bad('unauthorized',401);
   let payload;try{payload=await r.json()}catch{return bad('invalid_request')}
-  if(payload.callback_query){await staffBotCallback(e,{tg},payload.callback_query);return json({ok:true})}
+  if(payload.callback_query)return json({ok:true});
   const m=payload.message;if(m?.chat?.type!=='private'||typeof m.text!=='string')return json({ok:true});
   const cmd=m.text.trim().split(/\s/)[0].split('@')[0].toLowerCase();
   const arg=m.text.trim().split(/\s+/)[1]||'';
-  if(cmd==='/start'&&arg.startsWith('staff_')){await staffBotStart(e,{tg},m,arg.slice(6));return json({ok:true})}
   if(cmd==='/whoami'){const sent=await tg(e,'sendMessage',{chat_id:m.chat.id,text:'Your Telegram user ID / 你的 Telegram 用户 ID: '+String(m.from.id)+'\n仅在餐厅负责人需要授权员工账号时提供。'});return sent?json({ok:true}):bad('delivery_failed',502)}
   if(cmd==='/admin'){
    if(!await mayOpenStaff(e,tg,m.from?.id)){await tg(e,'sendMessage',{chat_id:m.chat.id,text:'员工后台仅限老板授权的账号使用。 / Staff access is restricted.'});return json({ok:true})}
@@ -98,5 +106,13 @@ async function handler(r,e,execution){
  if(!e.ASSETS)return new Response('Site assets unavailable',{status:503});
  return e.ASSETS.fetch(r);
 }
-export default {async fetch(r,e,execution){try{return await handler(r,e,execution)}catch{return bad('request_failed',500)}}};
+export default {async fetch(r,e,execution){
+ const id=newRequestId(),started=Date.now(),p=new URL(r.url).pathname;
+ let res;
+ try{res=await handler(r,e,execution)}
+ catch(err){logLine('error',{id,method:r.method,path:p,error:String(err?.name||'Error')});res=bad('request_failed',500)}
+ res=secure(res,p,id);
+ if(p.startsWith('/api/'))logLine('log',{id,method:r.method,path:p,status:res.status,ms:Date.now()-started});
+ return res
+}};
 export {verifyInit,handler};

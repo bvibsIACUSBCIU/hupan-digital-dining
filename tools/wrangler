@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Run the Wrangler CLI with this repository's local state and settings.
+# Resolution order: HUPAN_WRANGLER, a cached Wrangler CLI, wrangler on PATH.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+if [ -n "${HUPAN_WRANGLER:-}" ]; then W="$HUPAN_WRANGLER"
+elif [ -x "$HOME/.bun/install/cache/.bunx-501/wrangler@latest/node_modules/.bin/wrangler" ]; then W="$HOME/.bun/install/cache/.bunx-501/wrangler@latest/node_modules/.bin/wrangler"
+elif [ -x "/tmp/hupan-local/node_modules/.bin/wrangler" ]; then W="/tmp/hupan-local/node_modules/.bin/wrangler"
+elif command -v wrangler >/dev/null 2>&1; then W="$(command -v wrangler)"
+else echo "wrangler not found; install wrangler or set HUPAN_WRANGLER=/path/to/wrangler" >&2; exit 1; fi
+export XDG_CONFIG_HOME="${HUPAN_XDG_CONFIG_HOME:-$ROOT/.wrangler/xdg}"
+export WRANGLER_SEND_METRICS="${WRANGLER_SEND_METRICS:-false}"
+export NO_COLOR="${NO_COLOR:-1}"
+exec "$W" "$@"

@@ -10,6 +10,11 @@
 - Before owner activates live: verify menu and imagery rights, hours, slots, policies, staff IDs, real credentials, end-to-end bot receipt and recovery/backup procedure. Keep payment credentials out of source code; rotate previously shared keys.
 - Local tests: node tests/launch-test.mjs and other tests/*.mjs. Local test fixtures do not enter production data.
 
+## Identity upgrade (phase 1B)
+- Guest sign-in is Telegram-only: automatic inside the Mini App, Telegram Login widget in a browser. The site domain must be linked to the bot in BotFather (`/setdomain`) before browser sign-in works.
+- Guest sessions are server-side, last 7 days and are revoked on sign-out. Signed-out visitors can browse only: no ordering, reservation, pickup or Qingci replies. Guests without Telegram see WhatsApp and phone contact entries.
+- Staff sign in at /staff-login with their own Telegram account; the previous link-approval flow is removed. Roles: owner, manager, cashier_waiter, waiter, cashier, kitchen, marketing. Refunds can be recorded only by a manager or owner. Multiple owners are allowed. Changing a role or disabling a member revokes all of that member's sessions.
+
 ## V22 additions
 - Owner-controlled loyalty program: disabled by default; review bilingual terms and points/tier rules before enabling. Points awarded only once for completed paid enrolled-member orders; full refunds reverse points. Owner-generated coupons use fixed AED discounts, minimum spend, expiry, global usage caps and one active redemption per guest. Guest reviews accepted once for paid completed live orders. No automatic promotional message is sent.
 - Live availability by time and party size, preselected dishes attached to booking, optional linkage from confirmed reservation to order.

@@ -1,0 +1,2721 @@
+{
+  "source": "assets/湖畔菜单 menu2026.pdf",
+  "categories": [
+    {
+      "id": "cold-appetizers",
+      "nameZh": "凉菜",
+      "nameEn": "Cold Appetizers",
+      "page": 2
+    },
+    {
+      "id": "cantonese-soups",
+      "nameZh": "广式靓汤",
+      "nameEn": "Cantonese Soups",
+      "page": 3
+    },
+    {
+      "id": "dim-sum",
+      "nameZh": "点心",
+      "nameEn": "Handcrafted Dim Sum",
+      "page": "4–5"
+    },
+    {
+      "id": "sashimi",
+      "nameZh": "刺身",
+      "nameEn": "Sashimi",
+      "page": 6
+    },
+    {
+      "id": "nigiri-sushi",
+      "nameZh": "手握寿司",
+      "nameEn": "Nigiri Sushi",
+      "page": 7
+    },
+    {
+      "id": "rolls-gunkan",
+      "nameZh": "寿司卷与军舰",
+      "nameEn": "Rolls & Gunkan",
+      "page": 8
+    },
+    {
+      "id": "tempura-specialties",
+      "nameZh": "天妇罗与日式精选",
+      "nameEn": "Tempura & Specialties",
+      "page": 9
+    },
+    {
+      "id": "cantonese-roasts",
+      "nameZh": "烧味精选",
+      "nameEn": "Cantonese Roasts",
+      "page": 10
+    },
+    {
+      "id": "live-seafood",
+      "nameZh": "生猛海鲜",
+      "nameEn": "Live Seafood",
+      "page": 11
+    },
+    {
+      "id": "crab-shellfish",
+      "nameZh": "青蟹与海鲜精选",
+      "nameEn": "Crab & Shellfish",
+      "page": 12
+    },
+    {
+      "id": "fresh-fish",
+      "nameZh": "鲜鱼精选",
+      "nameEn": "Fresh Fish",
+      "page": 13
+    },
+    {
+      "id": "wok-specialties",
+      "nameZh": "小炒",
+      "nameEn": "Wok & Specialties",
+      "page": "14–15"
+    },
+    {
+      "id": "rice-noodles",
+      "nameZh": "主食",
+      "nameEn": "Rice & Noodles",
+      "page": 16
+    },
+    {
+      "id": "noodles",
+      "nameZh": "拉面与面食",
+      "nameEn": "Noodles",
+      "page": 17
+    },
+    {
+      "id": "vegetables",
+      "nameZh": "素菜",
+      "nameEn": "Vegetables",
+      "page": 18
+    },
+    {
+      "id": "desserts",
+      "nameZh": "甜品",
+      "nameEn": "Desserts",
+      "page": 19
+    },
+    {
+      "id": "signature-drinks",
+      "nameZh": "招牌饮品",
+      "nameEn": "Signature Drinks",
+      "page": 20
+    },
+    {
+      "id": "fresh-refreshing",
+      "nameZh": "鲜果与清爽饮品",
+      "nameEn": "Fresh & Refreshing",
+      "page": 21
+    },
+    {
+      "id": "tea-refreshments",
+      "nameZh": "茶饮与饮品",
+      "nameEn": "Tea & Refreshments",
+      "page": 22
+    }
+  ],
+  "items": [
+    {
+      "category": "cold-appetizers",
+      "nameZh": "风生水起",
+      "nameEn": "Salmon and Sea Bass Mixed Salad",
+      "price": {
+        "type": "fixed",
+        "amountAed": 388
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 2,
+      "notes": ""
+    },
+    {
+      "category": "cold-appetizers",
+      "nameZh": "水墨红薯慕斯",
+      "nameEn": "Sweet Potato Mousse Cake",
+      "price": {
+        "type": "fixed",
+        "amountAed": 98
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 2,
+      "notes": ""
+    },
+    {
+      "category": "cold-appetizers",
+      "nameZh": "凉拌黄瓜",
+      "nameEn": "Cucumber in Sauce",
+      "price": {
+        "type": "fixed",
+        "amountAed": 58
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 2,
+      "notes": ""
+    },
+    {
+      "category": "cold-appetizers",
+      "nameZh": "麻酱菠菜",
+      "nameEn": "Spinach Salad",
+      "price": {
+        "type": "fixed",
+        "amountAed": 48
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 2,
+      "notes": ""
+    },
+    {
+      "category": "cold-appetizers",
+      "nameZh": "凉拌木耳",
+      "nameEn": "Black Fungus Salad",
+      "price": {
+        "type": "fixed",
+        "amountAed": 58
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 2,
+      "notes": ""
+    },
+    {
+      "category": "cold-appetizers",
+      "nameZh": "盐水毛豆（凉）",
+      "nameEn": "Boiled Edamame with Salt (Cold)",
+      "price": {
+        "type": "fixed",
+        "amountAed": 58
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 2,
+      "notes": ""
+    },
+    {
+      "category": "cold-appetizers",
+      "nameZh": "吞拿鱼土豆沙拉仔",
+      "nameEn": "Tuna with Potato Salad",
+      "price": {
+        "type": "fixed",
+        "amountAed": 108
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 2,
+      "notes": ""
+    },
+    {
+      "category": "cold-appetizers",
+      "nameZh": "柠檬无骨凤爪",
+      "nameEn": "Marinated Spicy Chicken Feet",
+      "price": {
+        "type": "fixed",
+        "amountAed": 68
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 2,
+      "notes": ""
+    },
+    {
+      "category": "cantonese-soups",
+      "nameZh": "金汤蟹肉烩金钩翅",
+      "nameEn": "Shark’s Fin, Crab Meat & Pumpkin Soup",
+      "price": {
+        "type": "fixed",
+        "amountAed": 268
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 3,
+      "notes": ""
+    },
+    {
+      "category": "cantonese-soups",
+      "nameZh": "金汤小米辽参",
+      "nameEn": "Sea Cucumber with Millet & Pumpkin Soup",
+      "price": {
+        "type": "fixed",
+        "amountAed": 238
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 3,
+      "notes": ""
+    },
+    {
+      "category": "cantonese-soups",
+      "nameZh": "花胶炖老鸡汤",
+      "nameEn": "Fish Maw & Chicken Soup",
+      "price": {
+        "type": "fixed",
+        "amountAed": 108
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 3,
+      "notes": ""
+    },
+    {
+      "category": "cantonese-soups",
+      "nameZh": "五指毛桃鸡汤",
+      "nameEn": "Five-Finger Fig Root Chicken Soup",
+      "price": {
+        "type": "fixed",
+        "amountAed": 68
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 3,
+      "notes": ""
+    },
+    {
+      "category": "cantonese-soups",
+      "nameZh": "鲜人参炖乌鸡汤",
+      "nameEn": "Ginseng & Black Chicken Soup",
+      "price": {
+        "type": "fixed",
+        "amountAed": 98
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 3,
+      "notes": ""
+    },
+    {
+      "category": "cantonese-soups",
+      "nameZh": "牛腱炖苦瓜汤",
+      "nameEn": "Stewed Beef Shank with Bitter Melon",
+      "price": {
+        "type": "fixed",
+        "amountAed": 58
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 3,
+      "notes": ""
+    },
+    {
+      "category": "cantonese-soups",
+      "nameZh": "天麻炖老鸽汤",
+      "nameEn": "Gastrodia & Pigeon Soup",
+      "price": {
+        "type": "fixed",
+        "amountAed": 88
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 3,
+      "notes": ""
+    },
+    {
+      "category": "dim-sum",
+      "nameZh": "鸡汤小笼包",
+      "nameEn": "Chicken Xiao Long Bao",
+      "price": {
+        "type": "fixed",
+        "amountAed": 50
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 4,
+      "notes": ""
+    },
+    {
+      "category": "dim-sum",
+      "nameZh": "赢记虾饺皇",
+      "nameEn": "Steamed Shrimp Har Gow",
+      "price": {
+        "type": "fixed",
+        "amountAed": 50
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 4,
+      "notes": ""
+    },
+    {
+      "category": "dim-sum",
+      "nameZh": "鲜虾烧卖皇",
+      "nameEn": "Chicken & Shrimp Shumai",
+      "price": {
+        "type": "fixed",
+        "amountAed": 48
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 4,
+      "notes": ""
+    },
+    {
+      "category": "dim-sum",
+      "nameZh": "蟹籽凤眼饺",
+      "nameEn": "Phoenix’s Eye Dumplings",
+      "price": {
+        "type": "fixed",
+        "amountAed": 60
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 4,
+      "notes": ""
+    },
+    {
+      "category": "dim-sum",
+      "nameZh": "豉汁蒸凤爪",
+      "nameEn": "Chicken Feet in Black Bean Sauce",
+      "price": {
+        "type": "fixed",
+        "amountAed": 50
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 4,
+      "notes": ""
+    },
+    {
+      "category": "dim-sum",
+      "nameZh": "爆浆流沙包",
+      "nameEn": "Egg Custard Buns",
+      "price": {
+        "type": "fixed",
+        "amountAed": 45
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 4,
+      "notes": ""
+    },
+    {
+      "category": "dim-sum",
+      "nameZh": "爽滑牛肉球",
+      "nameEn": "Steamed Beef Balls",
+      "price": {
+        "type": "fixed",
+        "amountAed": 50
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 4,
+      "notes": ""
+    },
+    {
+      "category": "dim-sum",
+      "nameZh": "红米鲜虾肠粉",
+      "nameEn": "Red Rice Shrimp Cheung Fun",
+      "price": {
+        "type": "fixed",
+        "amountAed": 55
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 5,
+      "notes": ""
+    },
+    {
+      "category": "dim-sum",
+      "nameZh": "和牛生煎包",
+      "nameEn": "Pan-Fried Wagyu Beef Buns",
+      "price": {
+        "type": "fixed",
+        "amountAed": 60
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 5,
+      "notes": ""
+    },
+    {
+      "category": "dim-sum",
+      "nameZh": "牛肉肠粉",
+      "nameEn": "Beef Cheung Fun",
+      "price": {
+        "type": "fixed",
+        "amountAed": 45
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 5,
+      "notes": ""
+    },
+    {
+      "category": "dim-sum",
+      "nameZh": "鲜虾肠粉",
+      "nameEn": "Shrimp Cheung Fun",
+      "price": {
+        "type": "fixed",
+        "amountAed": 45
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 5,
+      "notes": ""
+    },
+    {
+      "category": "dim-sum",
+      "nameZh": "椰香小玉兔",
+      "nameEn": "Coconut Milk Pudding",
+      "price": {
+        "type": "fixed",
+        "amountAed": 45
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 5,
+      "notes": ""
+    },
+    {
+      "category": "dim-sum",
+      "nameZh": "虾仁春卷",
+      "nameEn": "Shrimp Spring Rolls",
+      "price": {
+        "type": "fixed",
+        "amountAed": 50
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 5,
+      "notes": ""
+    },
+    {
+      "category": "dim-sum",
+      "nameZh": "黑松露翡翠饺",
+      "nameEn": "Black Truffle Mushroom Dumplings",
+      "price": {
+        "type": "fixed",
+        "amountAed": 60
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 5,
+      "notes": ""
+    },
+    {
+      "category": "sashimi",
+      "nameZh": "刺身拼盘（厨师特选5种）",
+      "nameEn": "Sashimi Platter (Chef’s Selection of 5)",
+      "price": {
+        "type": "fixed",
+        "amountAed": 298
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 6,
+      "notes": ""
+    },
+    {
+      "category": "sashimi",
+      "nameZh": "至尊刺身拼盘（厨师特选7类）",
+      "nameEn": "Premium Sashimi Platter (Chef’s Selection of 7)",
+      "price": {
+        "type": "fixed",
+        "amountAed": 568
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 6,
+      "notes": ""
+    },
+    {
+      "category": "sashimi",
+      "nameZh": "吞拿鱼大腹刺身",
+      "nameEn": "Otoro Sashimi",
+      "price": {
+        "type": "fixed",
+        "amountAed": 138
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 6,
+      "notes": ""
+    },
+    {
+      "category": "sashimi",
+      "nameZh": "吞拿鱼刺身",
+      "nameEn": "Tuna Sashimi",
+      "price": {
+        "type": "fixed",
+        "amountAed": 88
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 6,
+      "notes": ""
+    },
+    {
+      "category": "sashimi",
+      "nameZh": "三文鱼刺身",
+      "nameEn": "Salmon Sashimi",
+      "price": {
+        "type": "fixed",
+        "amountAed": 68
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 6,
+      "notes": ""
+    },
+    {
+      "category": "sashimi",
+      "nameZh": "狮鱼刺身",
+      "nameEn": "Hamachi Sashimi",
+      "price": {
+        "type": "fixed",
+        "amountAed": 58
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 6,
+      "notes": ""
+    },
+    {
+      "category": "sashimi",
+      "nameZh": "甜虾刺身",
+      "nameEn": "Ama Ebi Sashimi",
+      "price": {
+        "type": "fixed",
+        "amountAed": 80
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 6,
+      "notes": ""
+    },
+    {
+      "category": "sashimi",
+      "nameZh": "鲷鱼刺身",
+      "nameEn": "Kinme Tai Sashimi",
+      "price": {
+        "type": "fixed",
+        "amountAed": 58
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 6,
+      "notes": ""
+    },
+    {
+      "category": "nigiri-sushi",
+      "nameZh": "甜虾手握寿司",
+      "nameEn": "Ama Ebi Nigiri",
+      "price": {
+        "type": "fixed",
+        "amountAed": 98
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 7,
+      "notes": ""
+    },
+    {
+      "category": "nigiri-sushi",
+      "nameZh": "吞拿鱼大腹手握寿司",
+      "nameEn": "Otoro Nigiri",
+      "price": {
+        "type": "fixed",
+        "amountAed": 98
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 7,
+      "notes": ""
+    },
+    {
+      "category": "nigiri-sushi",
+      "nameZh": "炙烤三文鱼手握寿司",
+      "nameEn": "Aburi Salmon Nigiri",
+      "price": {
+        "type": "fixed",
+        "amountAed": 50
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 7,
+      "notes": ""
+    },
+    {
+      "category": "nigiri-sushi",
+      "nameZh": "炙烤吞拿鱼手握寿司",
+      "nameEn": "Aburi Otoro Nigiri",
+      "price": {
+        "type": "fixed",
+        "amountAed": 108
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 7,
+      "notes": ""
+    },
+    {
+      "category": "nigiri-sushi",
+      "nameZh": "三文鱼手握寿司",
+      "nameEn": "Salmon Nigiri",
+      "price": {
+        "type": "fixed",
+        "amountAed": 48
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 7,
+      "notes": ""
+    },
+    {
+      "category": "nigiri-sushi",
+      "nameZh": "鳗鱼手握寿司",
+      "nameEn": "Unagi Nigiri",
+      "price": {
+        "type": "fixed",
+        "amountAed": 68
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 7,
+      "notes": ""
+    },
+    {
+      "category": "nigiri-sushi",
+      "nameZh": "吞拿鱼手握寿司",
+      "nameEn": "Tuna Nigiri",
+      "price": {
+        "type": "fixed",
+        "amountAed": 58
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 7,
+      "notes": ""
+    },
+    {
+      "category": "nigiri-sushi",
+      "nameZh": "狮鱼手握寿司",
+      "nameEn": "Hamachi Nigiri",
+      "price": {
+        "type": "fixed",
+        "amountAed": 48
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 7,
+      "notes": ""
+    },
+    {
+      "category": "nigiri-sushi",
+      "nameZh": "鲷鱼手握",
+      "nameEn": "Kinme Tai Nigiri",
+      "price": {
+        "type": "fixed",
+        "amountAed": 44
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 7,
+      "notes": ""
+    },
+    {
+      "category": "rolls-gunkan",
+      "nameZh": "吞拿鱼海胆手卷",
+      "nameEn": "Ikura Uni Otoro Hand Roll",
+      "price": {
+        "type": "fixed",
+        "amountAed": 108
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 8,
+      "notes": ""
+    },
+    {
+      "category": "rolls-gunkan",
+      "nameZh": "海胆军舰",
+      "nameEn": "Uni Gunkan",
+      "price": {
+        "type": "fixed",
+        "amountAed": 138
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 8,
+      "notes": ""
+    },
+    {
+      "category": "rolls-gunkan",
+      "nameZh": "三文鱼籽军舰",
+      "nameEn": "Ikura Gunkan",
+      "price": {
+        "type": "fixed",
+        "amountAed": 88
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 8,
+      "notes": ""
+    },
+    {
+      "category": "rolls-gunkan",
+      "nameZh": "三文鱼手卷",
+      "nameEn": "Salmon Hand Roll",
+      "price": {
+        "type": "fixed",
+        "amountAed": 78
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 8,
+      "notes": ""
+    },
+    {
+      "category": "rolls-gunkan",
+      "nameZh": "日式加州卷",
+      "nameEn": "California Roll",
+      "price": {
+        "type": "fixed",
+        "amountAed": 98
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 8,
+      "notes": ""
+    },
+    {
+      "category": "rolls-gunkan",
+      "nameZh": "牛油果三文鱼寿司卷",
+      "nameEn": "Avocado Salmon Roll",
+      "price": {
+        "type": "fixed",
+        "amountAed": 98
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 8,
+      "notes": ""
+    },
+    {
+      "category": "rolls-gunkan",
+      "nameZh": "特制葱鲔细卷",
+      "nameEn": "Special Negitoro Roll",
+      "price": {
+        "type": "fixed",
+        "amountAed": 98
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 8,
+      "notes": ""
+    },
+    {
+      "category": "rolls-gunkan",
+      "nameZh": "什锦寿司卷",
+      "nameEn": "Vegetable Roll",
+      "price": {
+        "type": "fixed",
+        "amountAed": 48
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 8,
+      "notes": ""
+    },
+    {
+      "category": "tempura-specialties",
+      "nameZh": "大虾天妇罗（4只）",
+      "nameEn": "Prawn Tempura (4 pcs)",
+      "price": {
+        "type": "fixed",
+        "amountAed": 98
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 9,
+      "notes": ""
+    },
+    {
+      "category": "tempura-specialties",
+      "nameZh": "什锦天妇罗",
+      "nameEn": "Assorted Tempura",
+      "price": {
+        "type": "fixed",
+        "amountAed": 98
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 9,
+      "notes": ""
+    },
+    {
+      "category": "tempura-specialties",
+      "nameZh": "素天妇罗",
+      "nameEn": "Vegetable Tempura",
+      "price": {
+        "type": "fixed",
+        "amountAed": 88
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 9,
+      "notes": ""
+    },
+    {
+      "category": "tempura-specialties",
+      "nameZh": "日式海鲜饭",
+      "nameEn": "Seafood Rice Bowl: Salmon, Sweet Shrimp, Roe & Otoro",
+      "price": {
+        "type": "fixed",
+        "amountAed": 168
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 9,
+      "notes": ""
+    },
+    {
+      "category": "tempura-specialties",
+      "nameZh": "蟹肉棒牛油果沙拉",
+      "nameEn": "Crab Stick & Avocado Salad",
+      "price": {
+        "type": "fixed",
+        "amountAed": 98
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 9,
+      "notes": ""
+    },
+    {
+      "category": "tempura-specialties",
+      "nameZh": "味噌汤",
+      "nameEn": "Miso Soup",
+      "price": {
+        "type": "fixed",
+        "amountAed": 28
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 9,
+      "notes": ""
+    },
+    {
+      "category": "cantonese-roasts",
+      "nameZh": "北京烤鸭",
+      "nameEn": "Peking Duck",
+      "price": {
+        "type": "fixed",
+        "amountAed": 680
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": {
+        "min": 40,
+        "max": 45
+      },
+      "page": 10,
+      "notes": "招牌推荐徽标印在同一行右侧照片上"
+    },
+    {
+      "category": "cantonese-roasts",
+      "nameZh": "脆皮乳鸽",
+      "nameEn": "Crispy Pigeon",
+      "price": {
+        "type": "fixed",
+        "amountAed": 108
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 10,
+      "notes": ""
+    },
+    {
+      "category": "cantonese-roasts",
+      "nameZh": "广式烧鹅",
+      "nameEn": "Cantonese Roast Goose",
+      "price": {
+        "type": "variants"
+      },
+      "variants": [
+        {
+          "labelZh": "一例",
+          "labelEn": "Quarter",
+          "amountAed": 180
+        },
+        {
+          "labelZh": "半只",
+          "labelEn": "Half",
+          "amountAed": 330
+        },
+        {
+          "labelZh": "整只",
+          "labelEn": "Whole",
+          "amountAed": 598
+        }
+      ],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 10,
+      "notes": ""
+    },
+    {
+      "category": "live-seafood",
+      "nameZh": "帝王蟹三吃",
+      "nameEn": "King Crab, Three Ways",
+      "price": {
+        "type": "by_weight",
+        "amountAed": 1288,
+        "unit": "kg"
+      },
+      "variants": [],
+      "options": [
+        {
+          "nameZh": "避风塘",
+          "nameEn": "Typhoon Shelter Style"
+        },
+        {
+          "nameZh": "粉丝蒸蟹钳",
+          "nameEn": "Steamed Crab Claws with Vermicelli"
+        },
+        {
+          "nameZh": "蟹肉蒸蛋",
+          "nameEn": "Steamed Egg with Crab Meat"
+        }
+      ],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 11,
+      "notes": "页面上同时印有三种做法"
+    },
+    {
+      "category": "live-seafood",
+      "nameZh": "波士顿龙虾",
+      "nameEn": "Boston Lobster",
+      "price": {
+        "type": "fixed",
+        "amountAed": 666
+      },
+      "variants": [],
+      "options": [
+        {
+          "nameZh": "酸萝卜龙虾烧豆面",
+          "nameEn": "Pickled Radish & Vermicelli"
+        },
+        {
+          "nameZh": "龙腾四海",
+          "nameEn": "Steamed Lobster with Egg"
+        },
+        {
+          "nameZh": "避风塘龙虾",
+          "nameEn": "Typhoon Shelter Style"
+        }
+      ],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": {
+        "min": 30,
+        "max": 40
+      },
+      "page": 11,
+      "notes": "三款做法任选一款；照片下方印有其中一种做法及等待时间"
+    },
+    {
+      "category": "crab-shellfish",
+      "nameZh": "新加坡辣椒炒青蟹",
+      "nameEn": "Singapore Chili Crab",
+      "price": {
+        "type": "fixed",
+        "amountAed": 388
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 12,
+      "notes": ""
+    },
+    {
+      "category": "crab-shellfish",
+      "nameZh": "避风塘炒青蟹",
+      "nameEn": "Typhoon Shelter Crab",
+      "price": {
+        "type": "fixed",
+        "amountAed": 388
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 12,
+      "notes": ""
+    },
+    {
+      "category": "crab-shellfish",
+      "nameZh": "活生蚝",
+      "nameEn": "Steamed Live Oyster",
+      "price": {
+        "type": "fixed",
+        "amountAed": 48
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 12,
+      "notes": ""
+    },
+    {
+      "category": "crab-shellfish",
+      "nameZh": "豉油皇煎焗大虾",
+      "nameEn": "Tiger Prawn with Soy Sauce",
+      "price": {
+        "type": "fixed",
+        "amountAed": 268
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 12,
+      "notes": ""
+    },
+    {
+      "category": "crab-shellfish",
+      "nameZh": "青蟹",
+      "nameEn": "Live Crab",
+      "price": {
+        "type": "fixed",
+        "amountAed": 388
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": {
+        "min": 30,
+        "max": 40
+      },
+      "page": 12,
+      "notes": "英文行原文为“Live Crab | 30–40 min”"
+    },
+    {
+      "category": "crab-shellfish",
+      "nameZh": "麻辣小龙虾",
+      "nameEn": "Spicy Crayfish",
+      "price": {
+        "type": "fixed",
+        "amountAed": 298
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 12,
+      "notes": ""
+    },
+    {
+      "category": "fresh-fish",
+      "nameZh": "沸腾鱼",
+      "nameEn": "Sizzling Tilapia in Chili Oil",
+      "price": {
+        "type": "fixed",
+        "amountAed": 198
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 13,
+      "notes": ""
+    },
+    {
+      "category": "fresh-fish",
+      "nameZh": "湘味红烧鱼",
+      "nameEn": "Braised Tilapia in Chili Sauce",
+      "price": {
+        "type": "fixed",
+        "amountAed": 175
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 13,
+      "notes": ""
+    },
+    {
+      "category": "fresh-fish",
+      "nameZh": "鲜藤椒蒸石斑鱼",
+      "nameEn": "Steamed Hammour with Sichuan Pepper",
+      "price": {
+        "type": "fixed",
+        "amountAed": 298
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 13,
+      "notes": ""
+    },
+    {
+      "category": "fresh-fish",
+      "nameZh": "蟹肉蒸水蛋",
+      "nameEn": "Steamed Egg with Crab Meat",
+      "price": {
+        "type": "fixed",
+        "amountAed": 388
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 13,
+      "notes": ""
+    },
+    {
+      "category": "fresh-fish",
+      "nameZh": "酸菜鱼",
+      "nameEn": "Hammour with Pickled Vegetables",
+      "price": {
+        "type": "fixed",
+        "amountAed": 298
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 13,
+      "notes": ""
+    },
+    {
+      "category": "fresh-fish",
+      "nameZh": "水煮鱼",
+      "nameEn": "Poached Tilapia in Chili Oil",
+      "price": {
+        "type": "fixed",
+        "amountAed": 185
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 13,
+      "notes": ""
+    },
+    {
+      "category": "fresh-fish",
+      "nameZh": "清蒸石斑鱼",
+      "nameEn": "Steamed Hammour with Ginger & Spring Onion",
+      "price": {
+        "type": "fixed",
+        "amountAed": 298
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 13,
+      "notes": ""
+    },
+    {
+      "category": "fresh-fish",
+      "nameZh": "黄椒酱蒸海鲈鱼",
+      "nameEn": "Steamed Sea Bass in Yellow Chili Sauce",
+      "price": {
+        "type": "fixed",
+        "amountAed": 258
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 13,
+      "notes": ""
+    },
+    {
+      "category": "wok-specialties",
+      "nameZh": "酸甜咕噜鸡",
+      "nameEn": "Sweet & Sour Chicken",
+      "price": {
+        "type": "fixed",
+        "amountAed": 138
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 14,
+      "notes": ""
+    },
+    {
+      "category": "wok-specialties",
+      "nameZh": "黑松露淮山炒百花酿羊肚菌",
+      "nameEn": "Shrimp-Stuffed Morels, Yam & Black Truffle",
+      "price": {
+        "type": "fixed",
+        "amountAed": 158
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 14,
+      "notes": ""
+    },
+    {
+      "category": "wok-specialties",
+      "nameZh": "椒麻炒澳洲雪花牛肉",
+      "nameEn": "Marbled Beef with Chili & Sichuan Pepper",
+      "price": {
+        "type": "fixed",
+        "amountAed": 260
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 14,
+      "notes": ""
+    },
+    {
+      "category": "wok-specialties",
+      "nameZh": "水煮牛肉",
+      "nameEn": "Poached Sliced Beef in Chili Oil",
+      "price": {
+        "type": "fixed",
+        "amountAed": 155
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 14,
+      "notes": ""
+    },
+    {
+      "category": "wok-specialties",
+      "nameZh": "冒菜",
+      "nameEn": "Mao Cai",
+      "price": {
+        "type": "fixed",
+        "amountAed": 158
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 14,
+      "notes": ""
+    },
+    {
+      "category": "wok-specialties",
+      "nameZh": "麻辣香锅",
+      "nameEn": "Mixed Spicy Pot",
+      "price": {
+        "type": "fixed",
+        "amountAed": 138
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 14,
+      "notes": ""
+    },
+    {
+      "category": "wok-specialties",
+      "nameZh": "番茄酸汤牛肉",
+      "nameEn": "Poached Beef in Spicy & Sour Tomato Soup",
+      "price": {
+        "type": "fixed",
+        "amountAed": 198
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "chefs_choice"
+      ],
+      "waitMinutes": null,
+      "page": 14,
+      "notes": ""
+    },
+    {
+      "category": "wok-specialties",
+      "nameZh": "双葱炒胸口油&牛肉",
+      "nameEn": "Wok-Fried Beef Brisket Fat & Beef",
+      "price": {
+        "type": "fixed",
+        "amountAed": 188
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "chefs_choice"
+      ],
+      "waitMinutes": null,
+      "page": 14,
+      "notes": ""
+    },
+    {
+      "category": "wok-specialties",
+      "nameZh": "椒盐虾",
+      "nameEn": "Salt & Pepper Shrimp",
+      "price": {
+        "type": "fixed",
+        "amountAed": 118
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 14,
+      "notes": ""
+    },
+    {
+      "category": "wok-specialties",
+      "nameZh": "小炒皇",
+      "nameEn": "XO Shrimp, Squid & Chives",
+      "price": {
+        "type": "fixed",
+        "amountAed": 168
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "chefs_choice"
+      ],
+      "waitMinutes": null,
+      "page": 14,
+      "notes": ""
+    },
+    {
+      "category": "wok-specialties",
+      "nameZh": "农家腐竹炒牛肉",
+      "nameEn": "Beef with Bean Curd Sticks",
+      "price": {
+        "type": "fixed",
+        "amountAed": 155
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 15,
+      "notes": ""
+    },
+    {
+      "category": "wok-specialties",
+      "nameZh": "川香辣子鸡",
+      "nameEn": "Sichuan Wok-Fried Chili Chicken",
+      "price": {
+        "type": "fixed",
+        "amountAed": 155
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 15,
+      "notes": ""
+    },
+    {
+      "category": "wok-specialties",
+      "nameZh": "风味牛排骨",
+      "nameEn": "Deep-Fried Short Ribs",
+      "price": {
+        "type": "fixed",
+        "amountAed": 188
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 15,
+      "notes": ""
+    },
+    {
+      "category": "wok-specialties",
+      "nameZh": "豆花牛肉",
+      "nameEn": "Dou Hua Beef",
+      "price": {
+        "type": "fixed",
+        "amountAed": 155
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 15,
+      "notes": ""
+    },
+    {
+      "category": "wok-specialties",
+      "nameZh": "小炒牛肉",
+      "nameEn": "Stir-Fried Beef with Coriander",
+      "price": {
+        "type": "fixed",
+        "amountAed": 128
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "chefs_choice"
+      ],
+      "waitMinutes": null,
+      "page": 15,
+      "notes": ""
+    },
+    {
+      "category": "wok-specialties",
+      "nameZh": "干煸四季豆",
+      "nameEn": "String Beans with Minced Beef",
+      "price": {
+        "type": "fixed",
+        "amountAed": 98
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 15,
+      "notes": ""
+    },
+    {
+      "category": "wok-specialties",
+      "nameZh": "虾仁滑蛋",
+      "nameEn": "Shrimps with Egg",
+      "price": {
+        "type": "fixed",
+        "amountAed": 108
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 15,
+      "notes": ""
+    },
+    {
+      "category": "wok-specialties",
+      "nameZh": "麻婆豆腐",
+      "nameEn": "Mapo Tofu with Minced Beef",
+      "price": {
+        "type": "fixed",
+        "amountAed": 108
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 15,
+      "notes": ""
+    },
+    {
+      "category": "wok-specialties",
+      "nameZh": "宫保鸡丁",
+      "nameEn": "Kung Pao Chicken",
+      "price": {
+        "type": "fixed",
+        "amountAed": 140
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 15,
+      "notes": ""
+    },
+    {
+      "category": "wok-specialties",
+      "nameZh": "南非鲜鲍啫鸡",
+      "nameEn": "South African Abalone & Chicken Clay Pot (Bone-in)",
+      "price": {
+        "type": "fixed",
+        "amountAed": 368
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 15,
+      "notes": ""
+    },
+    {
+      "category": "rice-noodles",
+      "nameZh": "干炒安格斯牛河",
+      "nameEn": "Stir-Fried Rice Noodles with Angus Beef",
+      "price": {
+        "type": "fixed",
+        "amountAed": 88
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 16,
+      "notes": ""
+    },
+    {
+      "category": "rice-noodles",
+      "nameZh": "黑松露和牛炒饭",
+      "nameEn": "Fried Rice with Wagyu Beef & Black Truffle",
+      "price": {
+        "type": "fixed",
+        "amountAed": 168
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 16,
+      "notes": ""
+    },
+    {
+      "category": "rice-noodles",
+      "nameZh": "瑶柱蛋白炒饭",
+      "nameEn": "Egg White & Scallop Fried Rice",
+      "price": {
+        "type": "fixed",
+        "amountAed": 128
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 16,
+      "notes": ""
+    },
+    {
+      "category": "rice-noodles",
+      "nameZh": "妈妈手工水饺",
+      "nameEn": "Boiled Mama Dumplings",
+      "price": {
+        "type": "fixed",
+        "amountAed": 78
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 16,
+      "notes": ""
+    },
+    {
+      "category": "rice-noodles",
+      "nameZh": "香菇鸡肉炒饭",
+      "nameEn": "Chicken & Mushroom Fried Rice",
+      "price": {
+        "type": "fixed",
+        "amountAed": 88
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 16,
+      "notes": ""
+    },
+    {
+      "category": "rice-noodles",
+      "nameZh": "斋炒饭",
+      "nameEn": "Vegetable Fried Rice",
+      "price": {
+        "type": "fixed",
+        "amountAed": 58
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 16,
+      "notes": ""
+    },
+    {
+      "category": "rice-noodles",
+      "nameZh": "扬州炒饭（虾仁）",
+      "nameEn": "Yangzhou Fried Rice (Shrimp)",
+      "price": {
+        "type": "fixed",
+        "amountAed": 88
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 16,
+      "notes": ""
+    },
+    {
+      "category": "rice-noodles",
+      "nameZh": "斋炒河粉",
+      "nameEn": "Vegetarian Ho Fun",
+      "price": {
+        "type": "fixed",
+        "amountAed": 58
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 16,
+      "notes": ""
+    },
+    {
+      "category": "rice-noodles",
+      "nameZh": "蛋炒饭",
+      "nameEn": "Egg Fried Rice",
+      "price": {
+        "type": "fixed",
+        "amountAed": 68
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 16,
+      "notes": ""
+    },
+    {
+      "category": "rice-noodles",
+      "nameZh": "白米饭",
+      "nameEn": "Steamed Rice",
+      "price": {
+        "type": "fixed",
+        "amountAed": 10
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 16,
+      "notes": ""
+    },
+    {
+      "category": "noodles",
+      "nameZh": "赢记牛肉拉面",
+      "nameEn": "Beef Noodles in Soup",
+      "price": {
+        "type": "fixed",
+        "amountAed": 68
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 17,
+      "notes": ""
+    },
+    {
+      "category": "noodles",
+      "nameZh": "赢记牛腩面",
+      "nameEn": "Noodles with Braised Beef",
+      "price": {
+        "type": "fixed",
+        "amountAed": 68
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 17,
+      "notes": ""
+    },
+    {
+      "category": "noodles",
+      "nameZh": "牛肉刀削面",
+      "nameEn": "Knife-Cut Noodles with Beef",
+      "price": {
+        "type": "fixed",
+        "amountAed": 68
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 17,
+      "notes": ""
+    },
+    {
+      "category": "noodles",
+      "nameZh": "凉拌牛肉拉面",
+      "nameEn": "Cold Noodles with Beef",
+      "price": {
+        "type": "fixed",
+        "amountAed": 68
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 17,
+      "notes": ""
+    },
+    {
+      "category": "noodles",
+      "nameZh": "炸酱面",
+      "nameEn": "Noodles with Beef & Bean Sauce",
+      "price": {
+        "type": "fixed",
+        "amountAed": 68
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 17,
+      "notes": ""
+    },
+    {
+      "category": "noodles",
+      "nameZh": "炒面",
+      "nameEn": "Chow Mein",
+      "price": {
+        "type": "fixed",
+        "amountAed": 88
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 17,
+      "notes": ""
+    },
+    {
+      "category": "noodles",
+      "nameZh": "烧鹅面",
+      "nameEn": "Roast Goose Noodles",
+      "price": {
+        "type": "to_be_confirmed"
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 17,
+      "notes": ""
+    },
+    {
+      "category": "noodles",
+      "nameZh": "烧鹅腿面",
+      "nameEn": "Roast Goose Leg Noodles",
+      "price": {
+        "type": "to_be_confirmed"
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 17,
+      "notes": ""
+    },
+    {
+      "category": "vegetables",
+      "nameZh": "白灼西生菜",
+      "nameEn": "Poached Iceberg Lettuce with Soy Sauce",
+      "price": {
+        "type": "fixed",
+        "amountAed": 58
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 18,
+      "notes": ""
+    },
+    {
+      "category": "vegetables",
+      "nameZh": "生炒菜心",
+      "nameEn": "Stir-fried Choy Sum with Garlic",
+      "price": {
+        "type": "fixed",
+        "amountAed": 68
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 18,
+      "notes": ""
+    },
+    {
+      "category": "vegetables",
+      "nameZh": "酸辣土豆丝",
+      "nameEn": "Spicy & Sour Shredded Potato",
+      "price": {
+        "type": "fixed",
+        "amountAed": 80
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 18,
+      "notes": ""
+    },
+    {
+      "category": "vegetables",
+      "nameZh": "青椒煎蛋",
+      "nameEn": "Pan-fried Egg with Green Chilli",
+      "price": {
+        "type": "fixed",
+        "amountAed": 88
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 18,
+      "notes": ""
+    },
+    {
+      "category": "vegetables",
+      "nameZh": "清炒淮山木耳",
+      "nameEn": "Stir Fried Chinese Yam with Black Fungus",
+      "price": {
+        "type": "fixed",
+        "amountAed": 65
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 18,
+      "notes": ""
+    },
+    {
+      "category": "vegetables",
+      "nameZh": "豆豉鲮鱼油麦菜",
+      "nameEn": "Stir Fried Leaf Lettuce with Dace Fish and Black Bean",
+      "price": {
+        "type": "fixed",
+        "amountAed": 88
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 18,
+      "notes": ""
+    },
+    {
+      "category": "vegetables",
+      "nameZh": "上汤娃娃菜",
+      "nameEn": "Chinese Baby Cabbage",
+      "price": {
+        "type": "fixed",
+        "amountAed": 68
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 18,
+      "notes": ""
+    },
+    {
+      "category": "vegetables",
+      "nameZh": "西红柿炒蛋",
+      "nameEn": "Scrambled eggs with tomato",
+      "price": {
+        "type": "fixed",
+        "amountAed": 88
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 18,
+      "notes": ""
+    },
+    {
+      "category": "vegetables",
+      "nameZh": "素炒地三鲜",
+      "nameEn": "Stir Fried Mixed Vegetable",
+      "price": {
+        "type": "fixed",
+        "amountAed": 88
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 18,
+      "notes": ""
+    },
+    {
+      "category": "vegetables",
+      "nameZh": "清炒莴笋",
+      "nameEn": "Stir-Fried Asparagus Lettuce",
+      "price": {
+        "type": "fixed",
+        "amountAed": 65
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 18,
+      "notes": ""
+    },
+    {
+      "category": "vegetables",
+      "nameZh": "蒜蓉空心菜",
+      "nameEn": "Stir-Fried Morning Glory with Garlic",
+      "price": {
+        "type": "fixed",
+        "amountAed": 65
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 18,
+      "notes": ""
+    },
+    {
+      "category": "desserts",
+      "nameZh": "椰奶炖燕窝",
+      "nameEn": "Stewed Bird’s Nest with Coconut Milk",
+      "price": {
+        "type": "fixed",
+        "amountAed": 298
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 19,
+      "notes": ""
+    },
+    {
+      "category": "desserts",
+      "nameZh": "日本芝麻雪糕甜品",
+      "nameEn": "Japanese Dessert with Sesame Ice Cream",
+      "price": {
+        "type": "fixed",
+        "amountAed": 88
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 19,
+      "notes": ""
+    },
+    {
+      "category": "desserts",
+      "nameZh": "杨枝甘露",
+      "nameEn": "Chilled Mango Sago with Pomelo",
+      "price": {
+        "type": "fixed",
+        "amountAed": 50
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "chefs_choice"
+      ],
+      "waitMinutes": null,
+      "page": 19,
+      "notes": ""
+    },
+    {
+      "category": "desserts",
+      "nameZh": "雪媚娘",
+      "nameEn": "Snowball Mochi",
+      "price": {
+        "type": "fixed",
+        "amountAed": 58
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 19,
+      "notes": ""
+    },
+    {
+      "category": "desserts",
+      "nameZh": "鲜果盒子蛋糕",
+      "nameEn": "Fresh Fruit Cake Box",
+      "price": {
+        "type": "fixed",
+        "amountAed": 58
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 19,
+      "notes": ""
+    },
+    {
+      "category": "desserts",
+      "nameZh": "日式抹茶卷（抹茶冰淇淋）",
+      "nameEn": "Japanese Matcha Roll with Matcha Ice Cream",
+      "price": {
+        "type": "fixed",
+        "amountAed": 78
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 19,
+      "notes": ""
+    },
+    {
+      "category": "desserts",
+      "nameZh": "鲜果蛋糕",
+      "nameEn": "Fresh Fruit Cake",
+      "price": {
+        "type": "variants"
+      },
+      "variants": [
+        {
+          "labelZh": "4寸",
+          "labelEn": "",
+          "amountAed": 188
+        },
+        {
+          "labelZh": "6寸",
+          "labelEn": "",
+          "amountAed": 298
+        },
+        {
+          "labelZh": "8寸",
+          "labelEn": "",
+          "amountAed": 398
+        },
+        {
+          "labelZh": "10寸",
+          "labelEn": "",
+          "amountAed": 498
+        }
+      ],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 19,
+      "notes": ""
+    },
+    {
+      "category": "signature-drinks",
+      "nameZh": "莓桃乌龙",
+      "nameEn": "Berry Peach Oolong Iced Tea",
+      "price": {
+        "type": "fixed",
+        "amountAed": 55
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 20,
+      "notes": ""
+    },
+    {
+      "category": "signature-drinks",
+      "nameZh": "百香果莫吉托",
+      "nameEn": "Passion Fruit Mojito",
+      "price": {
+        "type": "fixed",
+        "amountAed": 55
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 20,
+      "notes": ""
+    },
+    {
+      "category": "signature-drinks",
+      "nameZh": "莓果莫吉托",
+      "nameEn": "Mixed Berry Mojito",
+      "price": {
+        "type": "fixed",
+        "amountAed": 55
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 20,
+      "notes": ""
+    },
+    {
+      "category": "signature-drinks",
+      "nameZh": "草莓冰沙",
+      "nameEn": "Strawberry Smoothie",
+      "price": {
+        "type": "fixed",
+        "amountAed": 48
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 20,
+      "notes": ""
+    },
+    {
+      "category": "signature-drinks",
+      "nameZh": "牛油果冰沙",
+      "nameEn": "Avocado Smoothie",
+      "price": {
+        "type": "fixed",
+        "amountAed": 48
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 20,
+      "notes": ""
+    },
+    {
+      "category": "signature-drinks",
+      "nameZh": "椰林飘香",
+      "nameEn": "Pina Colada",
+      "price": {
+        "type": "fixed",
+        "amountAed": 55
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 20,
+      "notes": ""
+    },
+    {
+      "category": "fresh-refreshing",
+      "nameZh": "泰国椰青",
+      "nameEn": "Fresh Coconut",
+      "price": {
+        "type": "fixed",
+        "amountAed": 45
+      },
+      "variants": [],
+      "options": [],
+      "tags": [
+        "signature"
+      ],
+      "waitMinutes": null,
+      "page": 21,
+      "notes": ""
+    },
+    {
+      "category": "fresh-refreshing",
+      "nameZh": "原味莫吉托",
+      "nameEn": "Virgin Mojito",
+      "price": {
+        "type": "fixed",
+        "amountAed": 50
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 21,
+      "notes": ""
+    },
+    {
+      "category": "fresh-refreshing",
+      "nameZh": "鲜榨橙汁",
+      "nameEn": "Fresh Orange Juice",
+      "price": {
+        "type": "fixed",
+        "amountAed": 45
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 21,
+      "notes": ""
+    },
+    {
+      "category": "fresh-refreshing",
+      "nameZh": "鲜榨西瓜汁",
+      "nameEn": "Fresh Watermelon Juice",
+      "price": {
+        "type": "fixed",
+        "amountAed": 45
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 21,
+      "notes": ""
+    },
+    {
+      "category": "fresh-refreshing",
+      "nameZh": "青苹果汁",
+      "nameEn": "Green Apple Juice",
+      "price": {
+        "type": "fixed",
+        "amountAed": 40
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 21,
+      "notes": ""
+    },
+    {
+      "category": "tea-refreshments",
+      "nameZh": "红枣枸杞金丝皇菊",
+      "nameEn": "Golden Chrysanthemum Tea with Red Dates & Goji",
+      "price": {
+        "type": "fixed",
+        "amountAed": 58
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 22,
+      "notes": "子分类：茶饮 Chinese Tea"
+    },
+    {
+      "category": "tea-refreshments",
+      "nameZh": "5年陈皮普洱茶",
+      "nameEn": "5-Year Aged Tangerine Peel Pu’er Tea",
+      "price": {
+        "type": "fixed",
+        "amountAed": 98
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 22,
+      "notes": "子分类：茶饮 Chinese Tea"
+    },
+    {
+      "category": "tea-refreshments",
+      "nameZh": "英德大红袍红茶",
+      "nameEn": "Yingde Da Hong Pao Black Tea",
+      "price": {
+        "type": "fixed",
+        "amountAed": 58
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 22,
+      "notes": "子分类：茶饮 Chinese Tea"
+    },
+    {
+      "category": "tea-refreshments",
+      "nameZh": "铁观音",
+      "nameEn": "Tie Guan Yin Oolong Tea",
+      "price": {
+        "type": "fixed",
+        "amountAed": 58
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 22,
+      "notes": "子分类：茶饮 Chinese Tea"
+    },
+    {
+      "category": "tea-refreshments",
+      "nameZh": "胖东来茉莉花茶",
+      "nameEn": "Pang Dong Lai Jasmine Tea",
+      "price": {
+        "type": "fixed",
+        "amountAed": 58
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 22,
+      "notes": "子分类：茶饮 Chinese Tea"
+    },
+    {
+      "category": "tea-refreshments",
+      "nameZh": "冰红茶",
+      "nameEn": "Chinese Iced Black Tea",
+      "price": {
+        "type": "fixed",
+        "amountAed": 28
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 22,
+      "notes": "子分类：清爽饮品 Refreshments"
+    },
+    {
+      "category": "tea-refreshments",
+      "nameZh": "王老吉",
+      "nameEn": "Wang Lao Ji Herbal Tea",
+      "price": {
+        "type": "fixed",
+        "amountAed": 28
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 22,
+      "notes": "子分类：清爽饮品 Refreshments"
+    },
+    {
+      "category": "tea-refreshments",
+      "nameZh": "酸梅汤",
+      "nameEn": "Plum Juice",
+      "price": {
+        "type": "fixed",
+        "amountAed": 28
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 22,
+      "notes": "子分类：清爽饮品 Refreshments"
+    },
+    {
+      "category": "tea-refreshments",
+      "nameZh": "气泡水（大）",
+      "nameEn": "Sparkling Water (Large)",
+      "price": {
+        "type": "fixed",
+        "amountAed": 40
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 22,
+      "notes": "子分类：饮用水 Water"
+    },
+    {
+      "category": "tea-refreshments",
+      "nameZh": "气泡水（小）",
+      "nameEn": "Sparkling Water (Small)",
+      "price": {
+        "type": "fixed",
+        "amountAed": 20
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 22,
+      "notes": "子分类：饮用水 Water"
+    },
+    {
+      "category": "tea-refreshments",
+      "nameZh": "矿泉水",
+      "nameEn": "Still Water",
+      "price": {
+        "type": "fixed",
+        "amountAed": 20
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 22,
+      "notes": "子分类：饮用水 Water"
+    },
+    {
+      "category": "tea-refreshments",
+      "nameZh": "可口可乐",
+      "nameEn": "Coca-Cola",
+      "price": {
+        "type": "fixed",
+        "amountAed": 28
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 22,
+      "notes": "子分类：汽水 Soft Drinks"
+    },
+    {
+      "category": "tea-refreshments",
+      "nameZh": "无糖可乐",
+      "nameEn": "Coca-Cola Zero",
+      "price": {
+        "type": "fixed",
+        "amountAed": 28
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 22,
+      "notes": "子分类：汽水 Soft Drinks"
+    },
+    {
+      "category": "tea-refreshments",
+      "nameZh": "七喜",
+      "nameEn": "7 Up",
+      "price": {
+        "type": "fixed",
+        "amountAed": 28
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 22,
+      "notes": "子分类：汽水 Soft Drinks"
+    },
+    {
+      "category": "tea-refreshments",
+      "nameZh": "红牛",
+      "nameEn": "Red Bull",
+      "price": {
+        "type": "fixed",
+        "amountAed": 35
+      },
+      "variants": [],
+      "options": [],
+      "tags": [],
+      "waitMinutes": null,
+      "page": 22,
+      "notes": "子分类：汽水 Soft Drinks"
+    }
+  ]
+}

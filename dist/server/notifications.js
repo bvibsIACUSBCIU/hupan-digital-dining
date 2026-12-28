@@ -10,7 +10,7 @@ export async function alertEnabled(e,user){
  return permitted(user,'alerts')&&(p?p.subscribed===1:user.role==='owner')
 }
 export async function recipientRows(e){
- const x=await e.DB.prepare(`SELECT m.user_id,m.role FROM staff_members m LEFT JOIN operation_staff s ON s.user_id=m.user_id WHERE m.enabled=1 AND m.role IN ('owner','manager','cashier') AND COALESCE(s.subscribed,CASE WHEN m.role='owner' THEN 1 ELSE 0 END)=1 ORDER BY CASE WHEN m.role='owner' THEN 0 ELSE 1 END LIMIT 50`).all();
+ const x=await e.DB.prepare(`SELECT m.user_id,m.role FROM staff_members m LEFT JOIN operation_staff s ON s.user_id=m.user_id WHERE m.enabled=1 AND m.role IN ('owner','manager','cashier','cashier_waiter') AND COALESCE(s.subscribed,CASE WHEN m.role='owner' THEN 1 ELSE 0 END)=1 ORDER BY CASE WHEN m.role='owner' THEN 0 ELSE 1 END LIMIT 50`).all();
  return x.results||[];
 }
 async function message(e,type,id,event){

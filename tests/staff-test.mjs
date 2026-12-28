@@ -1,32 +1,115 @@
+// 员工身份测试：Telegram 登录组件验签登录、角色权限、多个老板、停用与改角色即撤销会话。
+// 站点、令牌、用户均为虚构值，不访问网络。
 import {DatabaseSync} from 'node:sqlite';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import {staffApi,staffSession,staffBotStart,staffBotCallback,mayOpenStaff,permitted} from '../dist/server/staff.js';
+import {staffApi,staffSession,mayOpenStaff,permitted} from '../dist/server/staff.js';
 import {marketing} from '../dist/server/marketing.js';
 const db=new DatabaseSync(':memory:');for(const f of fs.readdirSync('drizzle').filter(x=>x.endsWith('.sql')).sort())db.exec(fs.readFileSync('drizzle/'+f,'utf8'));
 const DB={prepare(sql){let args=[];const s={bind(...a){args=a;return s},async first(){return db.prepare(sql).get(...args)||null},async all(){return{results:db.prepare(sql).all(...args)}},async run(){return{meta:db.prepare(sql).run(...args)}}};return s}};
-const e={DB,TELEGRAM_CHANNEL:'@HUPANDDUBAI',TELEGRAM_BOT_USERNAME:'hupan976bot'};
-const SITE='https://hupan-dining-vic.eth87666.chatgpt.site';let lastMessage;
-const tg=async(e,m,b)=>m==='getChatMember'?{status:b.user_id===10?'creator':b.user_id===11?'administrator':'member',can_post_messages:true}:m==='sendMessage'?(lastMessage=b,true):true;
+const TOKEN='123456:TEST-TOKEN-NOT-REAL';
+const e={DB,TELEGRAM_BOT_TOKEN:TOKEN,TELEGRAM_CHANNEL:'@HUPANDDUBAI',TELEGRAM_BOT_USERNAME:'hupan976bot'};
+const SITE='https://staff.example.test';
+const tg=async(e,m,b)=>m==='getChatMember'?{status:b.user_id===10?'creator':b.user_id===11?'administrator':'member'}:true;
 const ctx={json:(x,s=200,headers={})=>Response.json(x,{status:s,headers}),bad:(x,s=400)=>Response.json({error:x},{status:s}),SITE,tg};
-async function call(path,body,cookie=''){const r=await staffApi(new Request(SITE+'/api/staff/'+path,{method:body===undefined?'GET':'POST',headers:{origin:SITE,cookie,'content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})}),e,ctx);return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]}}
-assert.equal(await mayOpenStaff(e,tg,11),false,'posting admin cannot bootstrap');
+const enc=new TextEncoder(),hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
+const mac=async(key,msg)=>new Uint8Array(await crypto.subtle.sign('HMAC',await crypto.subtle.importKey('raw',key,{name:'HMAC',hash:'SHA-256'},false,['sign']),enc.encode(msg)));
+async function widget(id,name='Staff',extra={}){
+  const f={id:String(id),first_name:name,auth_date:String(Math.floor(Date.now()/1000)),...extra};
+  const canonical=Object.keys(f).sort().map(k=>k+'='+f[k]).join('\n');
+  return {...f,hash:hex(await mac(await crypto.subtle.digest('SHA-256',enc.encode(TOKEN)),canonical))};
+}
+async function call(path,body,cookie='',origin=SITE){const r=await staffApi(new Request(SITE+'/api/staff/'+path,{method:body===undefined?'GET':'POST',headers:{origin,cookie,'content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})}),e,ctx);return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0],raw:r.headers.get('set-cookie')}}
+const login=async(id,name,extra)=>call('widget',{widget:await widget(id,name,extra)});
+
+// 认领老板：只有官方频道创建者，且尚无老板时
+assert.equal(await mayOpenStaff(e,tg,11),false,'频道管理员不能认领');
+assert.equal(await mayOpenStaff(e,tg,10),true,'频道创建者可以认领');
 assert.equal((await call('me')).status,401);
-const c=await call('challenge',{});assert.equal(c.status,201);const id=c.data.url.split('staff_')[1];assert.equal((await call('poll',{},'')).status,410);assert.equal((await call('poll',{},c.cookie)).data.approved,false);
-const from={id:10,first_name:'Owner'};
-await staffBotStart(e,ctx,{chat:{id:10},from},id);assert.ok(lastMessage.text.includes(c.data.code));
-await staffBotCallback(e,ctx,{id:'bad',data:'hp_allow:'+id,message:{chat:{type:'private',id:11}},from:{id:11,first_name:'Guest'}});
-assert.equal((await call('poll',{},c.cookie)).data.approved,false);
-await staffBotCallback(e,ctx,{id:'ok',data:'hp_allow:'+id,message:{chat:{type:'private',id:10}},from});
-const s=await call('poll',{},c.cookie);assert.equal(s.data.role,'owner');assert.equal((await call('poll',{},c.cookie)).status,409);
-const m=await call('me',undefined,s.cookie);assert.equal(m.data.staff.role,'owner');assert.equal(permitted(m.data.staff,'staff'),true);
-assert.equal((await call('members',{id:'20',role:'kitchen',label:'Cook'},s.cookie)).status,200);
-assert.equal(await mayOpenStaff(e,tg,20),true);
-assert.equal(await mayOpenStaff(e,tg,11),false);
-const c2=await call('challenge',{}),id2=c2.data.url.split('staff_')[1];
-await staffBotCallback(e,ctx,{id:'ok2',data:'hp_allow:'+id2,message:{chat:{type:'private',id:20}},from:{id:20,first_name:'Cook'}});
-const s2=await call('poll',{},c2.cookie);assert.equal(s2.data.role,'kitchen');assert.equal((await call('members',undefined,s2.cookie)).status,403);
-let r=await marketing(new Request(SITE+'/api/marketing/status',{headers:{cookie:s2.cookie}}),e,{...ctx,staffSession});assert.equal(r.status,403);
-assert.equal((await call('disable',{id:'20'},s.cookie)).status,200);assert.equal((await call('me',undefined,s2.cookie)).status,401);
-assert.equal((await call('logout',{},s.cookie)).status,200);assert.equal((await call('me',undefined,s.cookie)).status,401);
-console.log('PASS owner bootstrap is creator-only; browser-bound approval; no guest/admin elevation; staff role and membership; kitchen cannot access marketing/admin; disabled staff sessions revoked; logout.');
+assert.equal((await call('challenge',{})).status,401,'未登录不暴露接口');
+assert.equal((await call('poll',{})).status,401,'未登录不暴露接口');
+assert.equal((await login(10,'Owner',{hash:'0'.repeat(64)})).status,401,'签名错误');
+assert.equal((await login(11,'Admin')).status,403,'非员工不能登录');
+assert.equal((await call('widget',{widget:await widget(10,'Owner')},'','https://evil.example')).status,403,'来源不符');
+assert.equal(db.prepare("SELECT COUNT(*) AS n FROM staff_members").get().n,0,'未通过验证前不建档');
+const s=await login(10,'Owner');assert.equal(s.status,200);assert.equal(s.data.role,'owner');
+assert.match(s.raw,/^hp_staff_session=[0-9a-f]{64}; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=43200$/);
+assert.equal(db.prepare("SELECT COUNT(*) AS n FROM staff_sessions").get().n,1);
+assert.equal(db.prepare("SELECT COUNT(*) AS n FROM staff_access_log WHERE action='bootstrap_owner'").get().n,1);
+assert.equal((await call('challenge',{},s.cookie)).status,404,'旧的链接批准接口已移除');
+assert.equal((await call('poll',{},s.cookie)).status,404,'旧的轮询接口已移除');
+
+// 已有老板后，频道创建者也不能再自行认领；普通员工表外账号一律拒绝
+assert.equal(await mayOpenStaff(e,tg,10),true,'已在员工表内');
+assert.equal(await mayOpenStaff(e,tg,12),false);
+assert.equal((await login(12,'Stranger')).status,403);
+assert.equal((await login('abc','Bad')).status,401,'非法用户');
+
+// 权限清单
+const m=await call('me',undefined,s.cookie);assert.equal(m.data.staff.role,'owner');
+for(const p of ['operations','manage_orders','manage_reservations','financial_view','refund','alerts','marketing','staff'])assert.ok(m.data.permissions.includes(p),p);
+assert.equal(permitted(m.data.staff,'refund'),true);
+const expect={
+ owner:['operations','manage_orders','manage_reservations','financial_view','refund','alerts','marketing','staff'],
+ manager:['operations','manage_orders','manage_reservations','financial_view','refund','alerts'],
+ cashier_waiter:['operations','manage_orders','manage_reservations','financial_view','alerts'],
+ waiter:['operations','manage_orders','manage_reservations','alerts'],
+ cashier:['operations','financial_view','alerts'],
+ kitchen:['kitchen'],
+ marketing:['marketing']
+};
+for(const [role,list] of Object.entries(expect)){
+  assert.equal((await call('members',{id:'900',role,label:'TEST '+role},s.cookie)).status,200,role);
+  const t=await login(900,'TEST');assert.equal(t.status,200);assert.equal(t.data.role,role);
+  const me=await call('me',undefined,t.cookie);assert.deepEqual(me.data.permissions,list,role);
+  assert.equal((await call('members',undefined,t.cookie)).status,role==='owner'?200:403,role+' 管理员工的权限');
+  assert.equal(permitted({role},'refund'),role==='owner'||role==='manager',role+' 退款权限');
+  assert.equal((await call('disable',{id:'900'},s.cookie)).status,200);
+  assert.equal((await call('me',undefined,t.cookie)).status,401,role+' 停用后会话失效');
+}
+assert.equal((await call('members',{id:'901',role:'boss',label:'x'},s.cookie)).status,400,'未知角色');
+assert.equal((await call('members',{id:'10',role:'waiter',label:'x'},s.cookie)).status,400,'不能改自己');
+assert.equal((await call('members',{id:'902',role:'waiter',label:''},s.cookie)).status,400,'缺少名称');
+assert.equal((await call('members',{id:'0',role:'waiter',label:'x'},s.cookie)).status,400,'非法账号');
+
+// 厨房与营销互不可见
+const k=await call('members',{id:'20',role:'kitchen',label:'Cook'},s.cookie);assert.equal(k.status,200);
+const ks=await login(20,'Cook');assert.equal(ks.data.role,'kitchen');
+let r=await marketing(new Request(SITE+'/api/marketing/status',{headers:{cookie:ks.cookie}}),e,{...ctx,staffSession});assert.equal(r.status,403);
+const mk=await call('members',{id:'21',role:'marketing',label:'Marketer'},s.cookie);
+const ms=await login(21,'Marketer');assert.equal(ms.data.role,'marketing');
+r=await marketing(new Request(SITE+'/api/marketing/status',{headers:{cookie:ms.cookie}}),e,{...ctx,staffSession});assert.equal(r.status,200);
+
+// 改角色后旧会话作废
+const w0=await call('members',{id:'30',role:'waiter',label:'Waiter'},s.cookie);
+const w=await login(30,'Waiter');assert.equal(w.data.role,'waiter');
+assert.equal((await call('members',{id:'30',role:'cashier',label:'Cashier'},s.cookie)).status,200);
+assert.equal((await call('me',undefined,w.cookie)).status,401,'改角色后须重新登录');
+const w2=await login(30,'Cashier');assert.equal(w2.data.role,'cashier');
+
+// 多个老板；不能停用最后一位老板
+assert.equal((await call('members',{id:'40',role:'owner',label:'Second owner'},s.cookie)).status,200);
+const o2=await login(40,'Second');assert.equal(o2.data.role,'owner');
+const o1=await login(10,'Owner');assert.equal(o1.status,200,'允许多个老板同时在线');
+assert.equal((await call('disable',{id:'40'},s.cookie)).status,200);
+assert.equal((await call('me',undefined,o2.cookie)).status,401,'停用老板后会话失效');
+assert.equal((await call('disable',{id:'10'},o2.cookie)).status,401,'被停用者不能再操作');
+const s2=await login(10,'Owner');assert.equal(s2.status,200);
+assert.equal((await call('disable',{id:'10'},s2.cookie)).status,400,'不能停用自己');
+assert.equal((await call('disable',{id:'999'},s2.cookie)).status,404);
+assert.equal((await call('disable',{id:'40'},s2.cookie)).status,404,'已停用');
+
+// 停用员工立即撤销其全部会话
+const c1=await login(20,'Cook'),c2=await login(20,'Cook');
+assert.equal((await call('me',undefined,c1.cookie)).status,200);assert.equal((await call('me',undefined,c2.cookie)).status,200);
+assert.equal((await call('disable',{id:'20'},s2.cookie)).status,200);
+assert.equal((await call('me',undefined,c1.cookie)).status,401);assert.equal((await call('me',undefined,c2.cookie)).status,401);
+assert.equal((await login(20,'Cook')).status,403,'停用后不能登录');
+assert.equal(db.prepare("SELECT COUNT(*) AS n FROM staff_sessions WHERE user_id='20'").get().n,0);
+const members=await call('members',undefined,s2.cookie);assert.ok(members.data.members.length>=4);assert.ok(members.data.logs.length>0);
+
+// 登出
+assert.equal((await call('logout',{},s2.cookie)).status,200);assert.equal((await call('me',undefined,s2.cookie)).status,401);
+assert.match((await call('logout',{})).raw,/^hp_staff_session=; .*Max-Age=0$/);
+assert.equal(await staffSession(new Request(SITE+'/api/staff/me',{headers:{cookie:'hp_staff_session='+'a'.repeat(64)}}),e),null,'伪造令牌');
+console.log('PASS staff: widget signature login; creator-only one-time owner bootstrap; seven roles with exact permissions; refunds limited to owner/manager; multiple owners; last-owner protection; role change and disable revoke all sessions; logout.');

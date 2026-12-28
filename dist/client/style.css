@@ -26,3 +26,6 @@ body{background:#e3e5e5;color:#202b32}.shell{max-width:1240px;background:var(--c
 @media(max-width:720px){:lang(en) .v4-hero h1{font-size:clamp(30px,9.5vw,43px)}}
 .channel-join{max-width:1120px;margin:32px auto;padding:28px 34px;background:#edf1f4;border:1px solid #d6dfe6;border-radius:12px;color:#203c57;display:flex;align-items:center;justify-content:space-between;gap:20px}.channel-join p{font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:#8f7244}.channel-join h2{font-family:Georgia,serif;font-size:27px;margin:7px 0}.channel-join span{font-size:15px;color:#637783}.channel-join a{text-decoration:none;white-space:nowrap}@media(max-width:700px){.channel-join{margin:20px 16px;display:block;padding:20px}.channel-join a{display:flex;margin-top:16px;white-space:normal}}
 .sandbox-amount{display:grid;text-align:center;gap:6px;background:#edf2f5;border-radius:12px;padding:25px 10px;margin:20px 0;color:#203c57}.sandbox-amount strong{font-family:Georgia,serif;font-size:38px}.sandbox-amount strong span{font-size:20px}.sandbox-amount small{color:#657783}
+
+/* 联系入口：WhatsApp 与电话 */
+.contact-links{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px}.contact-links .btn{text-decoration:none}
