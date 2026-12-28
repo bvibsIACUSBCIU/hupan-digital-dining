@@ -453,6 +453,7 @@ async function resumeDining(){
 }
 document.addEventListener('visibilitychange',resumeDining);
 setInterval(resumeDining,20000);
+setTelegramLayout(telegramLaunch().platform);
 if(tableCode)S.fulfil='dinein';
 try{history.replaceState(pageState(),'')}catch{}
 refreshCatalog(true);

@@ -69,7 +69,7 @@ function ai(){
   ${btn(T('Sign in with Telegram','使用 Telegram 登录'),"loginPage('ai')",'primary',true)}${contactLinks()}</div></section>`;
  return `<section class="qing">${intro}<div class="qbody">
   <div class="row"><b>${T('How can I help?','想了解什么？')}</b>
-   <button class="textbtn" onclick="Q=freshQ();render();window.scrollTo(0,0)">${T('Start over','重新开始')}</button></div>
+   <button class="textbtn" onclick="Q=freshQ();render();scrollPageTop()">${T('Start over','重新开始')}</button></div>
   <p>${T('Ask about a dish, opening hours or a table. Include your date and party size for availability.',
    '可以查菜价、营业时间和可预约时段。订位请告诉我日期和人数。')}</p>
   <div class="qs">${prompts().map((x,i)=>'<button type="button" '+(Q.busy?'disabled':'')+' onclick="askQ(prompts()['+i+'])">'+E(x)+'</button>').join('')}</div>

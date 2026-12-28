@@ -7,6 +7,20 @@ body{background:#e5e7df;color:#223a31}.brand-logo{width:112px;height:46px;object
 #main-nav a{touch-action:manipulation;-webkit-tap-highlight-color:#37564524;text-decoration:none;cursor:pointer;align-content:center}
 #main-nav svg{pointer-events:none}
 
+/* Keep controls in the stable viewport when Telegram resizes its Apple WebView. */
+body.telegram-apple{
+ display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden;
+ height:100vh;height:min(100dvh,var(--tg-viewport-stable-height,100dvh));
+ padding-top:max(env(safe-area-inset-top,0px),var(--tg-content-safe-area-inset-top,0px));
+}
+.telegram-apple #app{min-height:0;overflow:auto;overscroll-behavior-y:contain}
+.telegram-apple .shell{min-height:100%;padding-bottom:16px}
+.telegram-apple #main-nav{position:static}
+.telegram-apple #main-nav:empty{display:none}
+.telegram-apple #live{position:absolute;pointer-events:none}
+.telegram-apple .basket-bar{bottom:12px}
+.telegram-apple #app :is(a,button,summary){touch-action:manipulation}
+
 .table-context{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;position:sticky;top:0;z-index:4}
 .new-order{margin-block:10px 15px}.new-order summary,.checkout-terms summary{cursor:pointer;min-height:44px;padding-block:10px}
 .checkout-terms p{white-space:pre-wrap}.term-check input{flex:0 0 20px;width:20px;min-height:20px;accent-color:var(--green)}

@@ -1,7 +1,21 @@
 'use strict';
 const get=(k,d)=>{try{return JSON.parse(localStorage.getItem('hp3-'+k))??d}catch{return d}};
 const set=(k,v)=>{try{localStorage.setItem('hp3-'+k,JSON.stringify(v))}catch{}};
-const S={lang:get('language','en'),page:'home',filter:'all',query:'',cart:{},orders:[],reservations:[],user:null,member:false,consent:false,item:0,qty:1,itemNote:'',fulfil:'pickup',time:'19:00',guests:2,occasion:'casual',bookingDate:'',bookingDraft:{},context:null,story:'porcelain',pay:'cash',messages:[],chatType:'menu',planGuests:2,planBudget:500,lastPlan:[],profileReturn:'member'};
+const telegramParams=new URLSearchParams(location.hash.slice(1));
+function telegramLaunch(web=window.Telegram?.WebApp){
+ const initData=telegramParams.get('tgWebAppData')||web?.initData||'';
+ const data=new URLSearchParams(initData);
+ let user=null;try{user=JSON.parse(data.get('user'))}catch{}
+ return {initData,user,start:data.get('start_param')||'',platform:telegramParams.get('tgWebAppPlatform')||web?.platform};
+}
+function preferredLanguage(){
+ const saved=get('language',null);
+ if(saved==='zh'||saved==='en')return saved;
+ try{return sessionStorage.getItem('hp3-language')}catch{return null}
+}
+const savedLanguage=preferredLanguage();
+const initialLanguage=['zh','en'].includes(savedLanguage)?savedLanguage:/^zh(?:[-_]|$)/i.test(telegramLaunch().user?.language_code||'')?'zh':'en';
+const S={lang:initialLanguage,page:'home',filter:'all',query:'',cart:{},orders:[],reservations:[],user:null,member:false,consent:false,item:0,qty:1,itemNote:'',fulfil:'pickup',time:'19:00',guests:2,occasion:'casual',bookingDate:'',bookingDraft:{},context:null,story:'porcelain',pay:'cash',messages:[],chatType:'menu',planGuests:2,planBudget:500,lastPlan:[],profileReturn:'member'};
 const T=(en,zh)=>S.lang==='zh'?zh:en;
 const tm=(obj,k)=>T(obj[k],obj[k+'Zh']);
 const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -29,15 +43,19 @@ close:'<path d="m6 6 12 12M18 6 6 18"/>'
 };
 const icon=k=>'<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">'+(I[k]||I.spark)+'</svg>';
 const btn=(txt,call,kind='primary',wide=false)=>'<button type="button" class="btn '+kind+(wide?' wide':'')+'" onclick="'+call+'">'+txt+'</button>';
-function basketLink(content,kind,label=''){
+function pageHref(page){
  const url=new URL(location.href);
  url.searchParams.delete('tgWebAppStartParam');
- url.searchParams.set('view','cart');
- return '<a class="'+kind+'" href="'+E(url.pathname+url.search)+'" data-basket'+(label?' aria-label="'+E(label)+'"':'')+'>'+content+'</a>';
+ url.searchParams.set('view',page);
+ return E(url.pathname+url.search);
+}
+function basketLink(content,kind,label=''){
+ return '<a class="'+kind+'" href="'+pageHref('cart')+'" data-basket'+(label?' aria-label="'+E(label)+'"':'')+'>'+content+'</a>';
 }
 const img=(src,alt='',cls='')=>'<img class="'+cls+'" src="'+pics+src+'" alt="'+E(alt)+'" loading="'+(cls==='hero-pic'?'eager':'lazy')+'">';
 let telegramBackBound=false,navigationDepth=0;
 const pageState=()=>({hupan:true,depth:navigationDepth,page:S.page,item:S.item,story:S.story,profileReturn:S.profileReturn,order:S.page==='order'?focusedOrder:null});
+function scrollPageTop(){appRoot.scrollTop=0;window.scrollTo(0,0)}
 function syncTelegramBackButton(){
  try{
   const back=window.Telegram?.WebApp?.BackButton;
@@ -50,7 +68,7 @@ const go=(page,{replace=false}={})=>{
  const changed=S.page!==page||history.state?.page!==page||history.state?.item!==S.item||(page==='order'&&history.state?.order!==focusedOrder);
  S.page=page;
  if(changed)try{if(!replace)navigationDepth++;history[replace?'replaceState':'pushState'](pageState(),'')}catch{}
- render();window.scrollTo(0,0);trackPage(page);syncTelegramBackButton();if(page==='orders'||page==='order')loadMyActivity()
+ render();scrollPageTop();trackPage(page);syncTelegramBackButton();if(page==='orders'||page==='order')loadMyActivity()
 };
 window.addEventListener('popstate',event=>{
  if(!event.state?.hupan)return;
@@ -61,10 +79,14 @@ window.addEventListener('popstate',event=>{
  navigationDepth=event.state.depth||0;
  if(event.state.page==='order')focusedOrder=event.state.order;
  Object.assign(S,{page:event.state.page||'home',item:event.state.item||0,story:event.state.story||'porcelain',profileReturn:event.state.profileReturn||'member'});
- render();window.scrollTo(0,0);syncTelegramBackButton();if(S.page==='orders'||S.page==='order')loadMyActivity();
+ render();scrollPageTop();syncTelegramBackButton();if(S.page==='orders'||S.page==='order')loadMyActivity();
 });
 const openMenu=(filter='all')=>{S.filter=filter;S.query='';go('menu');refreshCatalog()};
-const language=()=>{S.lang=S.lang==='zh'?'en':'zh';set('language',S.lang);render()};
+const language=()=>{
+ S.lang=S.lang==='zh'?'en':'zh';set('language',S.lang);
+ try{sessionStorage.setItem('hp3-language',S.lang)}catch{}
+ render();
+};
 const qtyTotal=()=>Object.values(S.cart).reduce((a,b)=>a+(b.qty||0),0);
 const subtotal=()=>Object.entries(S.cart).reduce((a,[id,x])=>a+(menu.find(m=>m.id===id)?.price||0)*x.qty,0);
 const persist=()=>{try{sessionStorage.setItem('hp-basket',JSON.stringify({scope:basketScope(),owner:basketOwner(),fulfil:S.fulfil,items:Object.fromEntries(cartLines().map(({id,qty})=>[id,{qty}]))}))}catch{};set('member',S.member);set('consent',S.consent)};
@@ -111,8 +133,8 @@ function reviewForm(id){
 }
 let launchCfg={live:false};
 const liveMode=()=>launchCfg.live===true;
-const telegramEntry=new URLSearchParams(location.search).get('from')==='tg'||new URLSearchParams(location.hash.slice(1)).has('tgWebAppData');
-let tgConfig={configured:false},identityReady=false,telegramSignInFailed=false;
+const telegramEntry=new URLSearchParams(location.search).get('from')==='tg'||telegramParams.has('tgWebAppData')||telegramParams.has('tgWebAppPlatform');
+let tgConfig={configured:false},identityReady=false,telegramSignInFailed=false,telegramInitAttempted=false,activeTelegram=null;
 // 没有 Telegram 的顾客：直接联系餐厅（号码来自品牌资料中的预订热线）。
 function contactLinks(){return '<div class="contact-links"><a class="btn outline" href="https://wa.me/971585886266?text=Hello%20HU%20PAN" target="_blank" rel="noopener">'+T('WhatsApp us','WhatsApp 联系')+'</a><a class="btn outline" href="tel:+971585886266">'+T('Call +971 58 588 6266','致电 +971 58 588 6266')+'</a><a class="btn outline" href="tel:+97145761932">'+T('Call +971 4 576 1932','致电 +971 4 576 1932')+'</a></div>'}
 async function signedIn({user}){
@@ -187,13 +209,15 @@ function readTelegramSession(){
  return fetchTimeout('/api/telegram/session',{},6000,r=>r.json()).catch(()=>null);
 }
 async function resolveIdentity(web,session,initial){
+ const {initData,user:telegramUser}=telegramLaunch(web);
  try{
   let user=(await session)?.user||null;
-  if(web?.initData){
+  if(initData){
+   telegramInitAttempted=true;
    // A shared device can switch Telegram accounts while retaining its cookies.
-   const current=web.initDataUnsafe?.user?.id;
+   const current=telegramUser?.id;
    if(!current||String(current)!==String(user?.id)){
-    const login=await fetchTimeout('/api/telegram/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({initData:web.initData})},8000,r=>{
+    const login=await fetchTimeout('/api/telegram/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({initData})},8000,r=>{
      if(!r.ok)throw Error('telegram_login_failed');
      return r.json();
     });
@@ -202,7 +226,7 @@ async function resolveIdentity(web,session,initial){
    if(!user)throw Error('telegram_login_failed');
   }else if(telegramEntry){throw Error('telegram_unavailable')}
   S.user=user;
- }catch{telegramSignInFailed=telegramEntry||!!web?.initData}
+ }catch{telegramSignInFailed=telegramEntry||!!initData}
  try{await readTable()}catch{}
  restoreBasket(true,initial);
  if(S.user)loadProfile();
@@ -216,7 +240,8 @@ async function retryTelegramSignIn(){
  render();
  loadTelegramConfig();
  const session=readTelegramSession();
- await resolveIdentity(await waitForTelegram(),session,false);
+ const web=telegramLaunch().initData?window.Telegram?.WebApp:await waitForTelegram();
+ await resolveIdentity(web,session,false);
 }
 function telegramSignInNotice(){
  if(!identityReady)return '<p role="status">'+T('Checking your sign-in…','正在确认登录状态…')+'</p>';
@@ -224,20 +249,38 @@ function telegramSignInNotice(){
  return '<p role="alert">'+T('Telegram could not sign you in automatically. Retry or use a Hu Pan code.','Telegram 自动登录未完成，请重试或使用湖畔登录码。')+'</p>'+
   btn(T('Retry Telegram sign-in','重试 Telegram 登录'),'retryTelegramSignIn()','outline');
 }
-async function initTelegram(){
+function setTelegramLayout(platform){
+ if(platform&&platform!=='unknown')document.body.classList.toggle('telegram-apple',platform==='ios'||platform==='macos');
+}
+function activateTelegram(web){
+ if(!web||activeTelegram===web)return;
+ activeTelegram=web;
+ setTelegramLayout(telegramLaunch(web).platform);
+ try{web.ready?.()}catch{}
+ try{if(web.initData&&!document.body.classList.contains('telegram-apple'))web.expand?.()}catch{}
+ syncTelegramBackButton();
+}
+function initTelegram(){
+ const identity=startTelegram();
+ document.getElementById('telegram-sdk')?.addEventListener('load',async()=>{
+  const web=window.Telegram?.WebApp;
+  activateTelegram(web);
+  await identity;
+  if(web?.initData&&!telegramInitAttempted&&!S.user)await retryTelegramSignIn();
+ },{once:true});
+}
+async function startTelegram(){
  const params=new URLSearchParams(location.search),depth=navigationDepth;
  loadTelegramConfig();
- const session=readTelegramSession(),web=await waitForTelegram();
- try{web?.ready();if(web?.initData)web.expand()}catch{}
- const start=web?.initDataUnsafe?.start_param||params.get('tgWebAppStartParam')||'';
+ const session=readTelegramSession();
+ const web=telegramLaunch().initData||params.has('view')||params.has('tgWebAppStartParam')?window.Telegram?.WebApp:await waitForTelegram();
+ activateTelegram(web);
+ const start=telegramLaunch(web).start||params.get('tgWebAppStartParam')||'';
  const targets=['home','menu','cart','reserve','ai','member','tea','orders'];
- let dest=params.get('view')||'home',cid=params.get('campaign');
+ const view=params.get('view');
  const campaign=start.match(/^c_([a-f0-9-]{36})_(home|menu|reserve|ai|member|tea)$/);
- if(campaign)cid=campaign[1];
- if(dest!=='cart'){if(campaign)dest=campaign[2];else if(targets.includes(start))dest=start}
- if(tableCode&&!params.has('view'))dest='menu';
- if(!targets.includes(dest))dest='home';
- if(!get('language','')&&web?.initDataUnsafe?.user?.language_code?.startsWith('zh'))S.lang='zh';
+ const cid=campaign?.[1]||params.get('campaign');
+ const dest=targets.includes(view)?view:tableCode?'menu':campaign?.[2]||(targets.includes(start)?start:'home');
  if(tableCode)S.fulfil='dinein';
  if(navigationDepth===depth&&S.page==='home'){if(dest==='tea')book('tea');else if(dest!=='home')go(dest);else render()}
  syncTelegramBackButton();
@@ -273,14 +316,20 @@ const nav=[['home','home','Discover','首页'],['menu','menu','Menu','菜单'],[
 // The navigation stays mounted across menu fetches, sign-in and content updates.
 // Links also have real destinations for WebViews which handle taps as native navigation.
 const bar=document.getElementById('main-nav');
+function isPlainClick(event){return !event.defaultPrevented&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey}
+function followTab(event){
+ if(!isPlainClick(event))return;
+ const target=event.currentTarget.dataset.page;
+ if(target==='menu')openMenu();
+ else if(target==='reserve')book('casual');
+ else go(target);
+ event.preventDefault();
+}
 function drawNav(page){
  if(bar.lang!==S.lang){
   bar.lang=S.lang;
-  bar.innerHTML=nav.map(([key,glyph,en,zh])=>{
-   const url=new URL(location.href);
-   url.hash='';url.searchParams.delete('tgWebAppStartParam');url.searchParams.set('view',key);
-   return '<a href="'+E(url.pathname+url.search)+'" data-page="'+key+'">'+icon(glyph)+T(en,zh)+'</a>';
-  }).join('');
+  bar.innerHTML=nav.map(([key,glyph,en,zh])=>'<a href="'+pageHref(key)+'" data-page="'+key+'">'+icon(glyph)+T(en,zh)+'</a>').join('');
+  for(const link of bar.children)link.addEventListener('click',followTab);
  }
  const active=['cart','checkout','detail'].includes(page)?'menu':page;
  for(const link of bar.children){
@@ -289,19 +338,11 @@ function drawNav(page){
   if(selected)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');
  }
 }
-bar.addEventListener('click',event=>{
- const a=event.target.closest('a[data-page]');
- if(!a||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
- const target=a.dataset.page;
- if(target==='menu')openMenu();
- else if(target==='reserve')book('casual');
- else go(target);
- event.preventDefault();
-});
 const appRoot=document.getElementById('app');
 appRoot.addEventListener('click',event=>{
- const link=event.target.closest('a[data-basket]');
- if(!link||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+ const node=event.target;
+ const link=(node instanceof Element?node:node.parentElement)?.closest('a[data-basket]');
+ if(!link||!isPlainClick(event))return;
  go('cart');
  event.preventDefault();
 });
