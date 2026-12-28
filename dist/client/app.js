@@ -337,12 +337,12 @@ const nav=[['home','home','Discover','首页'],['menu','menu','Menu','菜单'],[
 const bar=document.getElementById('main-nav');
 function isPlainClick(event){return !event.defaultPrevented&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey}
 function followTab(event){
- if(!isPlainClick(event))return;
+ if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
  const target=event.currentTarget.dataset.page;
+ event.preventDefault();
  if(target==='menu')openMenu();
  else if(target==='reserve')book('casual');
  else go(target);
- event.preventDefault();
 }
 function drawNav(page){
  if(bar.lang!==S.lang){
@@ -461,7 +461,14 @@ function render(){
   }
  }
  mountedPage=page;mountedLanguage=lang;
- if(document.getElementById('menu-intro'))renderMenuPage();
+ if(document.getElementById('menu-intro')){
+  try{renderMenuPage()}catch(error){
+   console.error('Menu render failed',error);
+   const intro=document.getElementById('menu-intro'),browser=document.getElementById('menu-browser');
+   if(intro)setMarkup(intro,'<div class="panel error-state" role="alert"><p>'+T('The menu could not be displayed.','菜单暂时无法显示。')+'</p>'+btn(T('Try again','重新加载'),'refreshCatalog','outline')+'</div>');
+   if(browser)browser.hidden=true;
+  }
+ }
  renderMenuBasket();
  appRoot.querySelector('.status-note').textContent=!catalogReady?'':liveMode()?T('HU PAN · Pay at the restaurant or on delivery','湖畔 · 到店或货到付款'):T('Trial only · No actual orders or payments','试运营演练 · 不实际出餐或收款');
  drawNav(page);

@@ -234,7 +234,7 @@ function categoryButton(id,label){
 }
 function menuPage(){
  const search=T('Search dishes','搜索菜品');
- return `<div id="menu-intro"></div><div id="menu-browser" hidden>
+ return `<div id="menu-intro"><div class="panel blank loading-state" role="status"><span class="loading-dot"></span><p>${T('Checking today’s menu…','正在确认今日菜单…')}</p></div></div><div id="menu-browser" hidden>
  <div class="lookup"><input type="search" id="menu-search" aria-label="${search}" placeholder="${search}" autocomplete="off">
  <div id="menu-categories" role="group" aria-label="${T('Category','分类')}"></div></div>
  <div id="plates" aria-live="polite"></div></div>`;
