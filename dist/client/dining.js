@@ -3,6 +3,7 @@ let tableCode=new URLSearchParams(location.search).get('table');
 let manual=false,manualId=null,table=null,tableLoading=false,tableEnded=false;
 let catalogReady=false,catalogLoading=false,catalogError=false,catalogRequest=null,catalogErrorDetail='',working=false,invoice=null;
 let catalogFetchedAt=0,catalogSlow=false;
+const catalogUrl='/api/commerce/catalog';
 let orderDraft={},orderError='',focusedOrder=null;
 const basketOwner=()=>manual?'staff-'+manualId:String(S.user?.id??'');
 const basketScope=()=>[basketOwner(),S.fulfil,table?.open?tableCode:null,table?.open?table.diningId:null].join('|');
@@ -85,7 +86,7 @@ function serviceNotice(){
 }
 function catalogNotice(){
  const retry=()=>S.page==='menu'?'<button type="button" class="btn outline" data-menu-retry>'+T('Try again','重新加载')+'</button>':btn(T('Try again','重新加载'),'refreshCatalog','outline');
- const result=catalogErrorDetail?'<p class="small catalog-request-result">GET /api/commerce/catalog · '+E(catalogErrorDetail.slice(0,300))+'</p>':'';
+ const result=catalogErrorDetail?'<p class="small catalog-request-result">GET '+catalogUrl+' · '+E(catalogErrorDetail)+'</p>':'';
  if(!catalogReady){
   if(catalogError)return '<div class="panel error-state" role="alert"><p>'+T('Menu could not be loaded.','菜单暂时无法加载。')+'</p>'+result+retry()+contactLinks()+'</div>';
   const loading=catalogSlow?T('Connection is slow. Still trying to load the menu…','网络较慢，正在重试加载菜单…'):T('Checking today’s menu…','正在确认今日菜单…');
@@ -132,11 +133,10 @@ function applyCatalog(c){
  menu.splice(0,menu.length,...items);
  catalogReady=true;catalogError=false;
 }
-function refreshCatalog({initial=false,force=false}={}){
+function refreshCatalog({force=false}={}){
  if(catalogRequest)return catalogRequest;
  if(!force&&catalogReady&&!catalogError&&Date.now()-catalogFetchedAt<90000)return Promise.resolve();
- const deadline=(initial?0:performance.now())+26000;
- catalogRequest=loadCatalog(deadline).finally(()=>{catalogRequest=null});
+ catalogRequest=loadCatalog().finally(()=>{catalogRequest=null});
  return catalogRequest;
 }
 function catalogSnapshot(){
@@ -165,7 +165,7 @@ function warmMenuImages(){
  };
  if(typeof requestIdleCallback==='function')requestIdleCallback(warm);else setTimeout(warm,1600);
 }
-async function loadCatalog(deadline){
+async function loadCatalog(){
  const update=()=>{if(['menu','cart','checkout','home','reserve','detail'].includes(S.page))render()};
  // Only the public catalog is saved for offline browsing. The server revalidates orders.
  if(!catalogReady)try{const saved=catalogSnapshot();if(saved)applyCatalog(saved.data)}catch{}
@@ -176,24 +176,25 @@ async function loadCatalog(deadline){
   update();
   if(navigator.onLine===false){catalogErrorDetail='OFFLINE · Request was not sent';return}
   for(let attempt=0;attempt<3;attempt++){
-   const remaining=deadline-performance.now();
-   if(remaining<=0)break;
    let responseResult='No HTTP response received';
    try{
-    const c=await commerce('catalog',undefined,Math.min(8000,remaining),result=>{
-     responseResult='HTTP '+result.status+(result.ok?' · OK':' · error');
+    const c=await fetchTimeout(catalogUrl+'?_='+Date.now(),{cache:'no-store',credentials:'omit'},5000,r=>{
+     const requestId=r.headers.get('x-request-id');
+     responseResult='HTTP '+r.status+(requestId?' · '+requestId.slice(0,64):'');
+     if(!r.ok)throw Error('Catalog request rejected');
+     return r.json();
     });
     applyCatalog(c);
     updated=true;catalogErrorDetail='';catalogFetchedAt=Date.now();saveCatalog(c);warmMenuImages();
     return;
    }catch(error){
-    catalogErrorDetail='Attempt '+(attempt+1)+'/3 · '+responseResult+' · '+String(error?.name||'Error')+': '+String(error?.message||error);
-    const delay=Math.min(600*(attempt+1),deadline-performance.now());
-    if(attempt<2&&delay>0)await new Promise(resolve=>setTimeout(resolve,delay));
+    const reason=error?.name==='AbortError'?'Timed out after 5 s':String(error?.name||'Error');
+    catalogErrorDetail='Attempt '+(attempt+1)+'/3 · '+responseResult+' · '+reason;
+    if(attempt<2)await new Promise(resolve=>setTimeout(resolve,600*(attempt+1)));
    }
   }
  }finally{
-  if(!updated&&!catalogErrorDetail)catalogErrorDetail='TIMEOUT · No catalog response within 26 seconds';
+  if(!updated&&!catalogErrorDetail)catalogErrorDetail='Catalog refresh ended unexpectedly';
   clearTimeout(slowTimer);catalogLoading=false;catalogSlow=false;catalogError=!updated;update();
  }
 }
@@ -595,5 +596,13 @@ setTelegramLayout(telegramLaunch().platform);
 if(tableCode)S.fulfil='dinein';
 try{history.replaceState(pageState(),'')}catch{}
 mountApp();
-refreshCatalog({initial:true});
+const catalogBootstrap=document.getElementById('catalog-bootstrap');
+if(catalogBootstrap)try{
+ const catalog=JSON.parse(catalogBootstrap.textContent);
+ applyCatalog(catalog);
+ catalogFetchedAt=Date.now();
+ saveCatalog(catalog);
+ warmMenuImages();
+}catch{}
+refreshCatalog();
 initTelegram();

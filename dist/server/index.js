@@ -5,7 +5,7 @@ import {tablesApi} from './tables.js';
 import {scheduleApi} from './schedule.js';
 import {settlementApi} from './settlement.js';
 import {loyaltyApi} from './loyalty.js';
-import {launchApi} from './launch.js';
+import {launchApi,publicCatalog} from './launch.js';
 import {knowledgeApi} from './qing-knowledge.js';
 import {qingApi,consult,telegramReply} from './qing-ai.js';
 import {sandboxPayments} from './sandbox-payments.js';
@@ -17,6 +17,22 @@ import {verifyInit,verifyWidget,issueGuestSession,guestSession,revokeGuestSessio
 const enc=new TextEncoder(),dec=new TextDecoder();
 const json=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store',...extra}});
 const bad=(code,status=400)=>json({ok:false,error:code},status);
+async function guestApp(r,e){
+ // Static HTML validators cannot validate the live catalog inserted into the page.
+ const asset=await e.ASSETS.fetch(new Request(r.url));
+ if(asset.status!==200||!asset.headers.get('content-type')?.startsWith('text/html')||!e.DB)return asset;
+ let timer;
+ const catalog=await Promise.race([
+  publicCatalog(e).catch(()=>null),
+  new Promise(resolve=>{timer=setTimeout(()=>resolve(null),1500)})
+ ]).finally(()=>clearTimeout(timer));
+ if(!catalog)return asset;
+ const data=JSON.stringify(catalog).replace(/</g,'\\u003c');
+ const html=(await asset.text()).replace('<!-- public-catalog -->',()=>'<script id="catalog-bootstrap" type="application/json">'+data+'</script>');
+ const headers=new Headers(asset.headers);
+ for(const name of ['content-length','content-encoding','etag','last-modified','cf-cache-status'])headers.delete(name);
+ return new Response(html,{headers});
+}
 const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
 const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const unb64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
@@ -135,6 +151,7 @@ async function handler(r,e,execution){
  }
  if(p.startsWith('/api/telegram/'))return bad('not_found',404);
  if(!e.ASSETS)return new Response('Site assets unavailable',{status:503});
+ if(r.method==='GET'&&(p==='/'||p==='/index.html'))return guestApp(r,e);
  return e.ASSETS.fetch(r);
 }
 export default {

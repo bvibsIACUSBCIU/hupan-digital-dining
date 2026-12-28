@@ -179,14 +179,13 @@ async function fetchTimeout(url,opts={},ms=8000,readResponse=r=>r){
   return await Promise.race([fetch(url,{...opts,signal:ctl.signal}).then(readResponse),timeout]);
  }finally{clearTimeout(timer)}
 }
-async function commerce(path,data,ms=data===undefined?8000:15000,onResponse){
+async function commerce(path,data,ms=data===undefined?8000:15000){
  const opts=data===undefined?{}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)};
  return fetchTimeout('/api/commerce/'+path,opts,ms,async r=>{
-  if(typeof onResponse==='function')onResponse({status:r.status,ok:r.ok});
   const j=await r.json();
   if(!r.ok){
    if(r.status===401&&S.user){const page=S.page;resetGuest();loginPage(page)}
-   const error=Error(j.error||'request_failed');error.status=r.status;throw error;
+   throw Error(j.error||'request_failed');
   }
   return j;
  });

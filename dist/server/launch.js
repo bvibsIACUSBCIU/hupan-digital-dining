@@ -11,13 +11,17 @@ export async function menuCatalog(e){
  const [cfg,rows]=await Promise.all([settings(e),products(e)]);
  return {cfg,rows,items:visibleProducts(rows,cfg.live)};
 }
+export async function publicCatalog(e){
+ const {cfg,items}=await menuCatalog(e);
+ return {live:cfg.live,paused:cfg.paused,locationEnabled:!!cfg.origin,deliveryLive:cfg.live&&cfg.deliveryApproved,slotMinutes:90,minDeliveryFils:cfg.minDeliveryFils,deliveryArea:cfg.deliveryArea,policyZh:cfg.policyZh,policyEn:cfg.policyEn,categories,items:items.map(({updatedAt,printed,...item})=>item)};
+}
 async function input(r,max=40000){try{const t=await r.text();return t.length<=max?JSON.parse(t):null}catch{return null}}
 function parseSettings(x){if(!x||!time(x.opening)||!time(x.closing)||x.opening>=x.closing||![30,60,90,120].includes(x.slotMinutes)||!Array.isArray(x.tables)||x.tables.length>100||!int(x.deliveryFeeFils,0,100000)||!int(x.minDeliveryFils,0,1000000))return null;const origin=x.origin;
  if(origin!=null&&(!Number.isFinite(origin.lat)||!Number.isFinite(origin.lng)||Math.abs(origin.lat)>90||Math.abs(origin.lng)>180))return null;
  const tables=x.tables.map(t=>({id:text(t.id,40),capacity:t.capacity}));if(tables.some(t=>!t.id||!int(t.capacity,1,30))||new Set(tables.map(t=>t.id)).size!==tables.length)return null;return {live:x.live===true,paused:x.paused===true,deliveryApproved:x.deliveryApproved===true,
  origin:origin?{lat:origin.lat,lng:origin.lng}:null,approved:x.approved===true,opening:x.opening,closing:x.closing,slotMinutes:x.slotMinutes,tables,deliveryFeeFils:x.deliveryFeeFils,minDeliveryFils:x.minDeliveryFils,deliveryArea:text(x.deliveryArea,500),policyZh:text(x.policyZh,5000),policyEn:text(x.policyEn,5000)}}
 export async function launchApi(r,e,ctx){const u=new URL(r.url),p=u.pathname;const {json,bad}=ctx;if(!e.DB)return bad('database_unavailable',503);if(r.method==='POST'&&r.headers.get('origin')!==ctx.SITE)return bad('origin',403);
- if(p==='/api/commerce/catalog'&&r.method==='GET'){const {cfg,items}=await menuCatalog(e);return json({live:cfg.live,paused:cfg.paused,locationEnabled:!!cfg.origin,deliveryLive:cfg.live&&cfg.deliveryApproved,slotMinutes:90,minDeliveryFils:cfg.minDeliveryFils,deliveryArea:cfg.deliveryArea,policyZh:cfg.policyZh,policyEn:cfg.policyEn,categories,items:items.map(({updatedAt,printed,...v})=>v)})}
+ if(p==='/api/commerce/catalog'&&r.method==='GET')return json(await publicCatalog(e));
  if(p==='/api/commerce/product-image'&&r.method==='GET'){const key=u.searchParams.get('key');if(!/^[a-f0-9-]{36}\.(jpg|png|webp)$/.test(key||'')||!e.KB_FILES)return bad('not_found',404);const item=await e.KB_FILES.get('product/'+key);if(!item)return bad('not_found',404);return new Response(item.body,{headers:{'content-type':key.endsWith('.png')?'image/png':key.endsWith('.webp')?'image/webp':'image/jpeg','cache-control':'public,max-age=86400','x-content-type-options':'nosniff'}})}
  if(p==='/api/commerce/profile'){const user=await ctx.session(r,e);if(!user)return bad('telegram_login_required',401);if(r.method==='POST'){const x=await input(r);if(typeof x?.marketing_consent!=='boolean')return bad('invalid_request');await e.DB.prepare('INSERT INTO guest_preferences(user_id,marketing_consent,notes,updated_at) VALUES (?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET marketing_consent=excluded.marketing_consent,notes=excluded.notes,updated_at=excluded.updated_at').bind(user.id,x.marketing_consent?1:0,text(x.notes,500),Date.now()).run()}const profile=await e.DB.prepare('SELECT marketing_consent,notes FROM guest_preferences WHERE user_id=?').bind(user.id).first();return json({profile:profile||{marketing_consent:0,notes:''}})}
  const staff=await ctx.staffSession(r,e);if(!staff)return bad('staff_login_required',401);
