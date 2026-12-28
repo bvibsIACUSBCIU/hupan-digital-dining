@@ -1,5 +1,5 @@
 'use strict';
-const $=id=>document.getElementById(id);let lang='zh',data=null,tab='order',offset=0,loading=false;const t=(zh,en)=>lang==='zh'?zh:en;
+const $=id=>document.getElementById(id);let lang='zh',data=null,tab='order',offset=0,loading=false,staffPermissions=[],queue='';const t=(zh,en)=>lang==='zh'?zh:en;
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const labels={sandbox_confirmed:['USDT 模拟到账','USDT sandbox confirmed'],submitted:['待审核','Pending review'],reviewed:['已审核','Reviewed'],preparing:['备餐中','Preparing'],ready:['已备妥','Ready'],completed:['已完成','Completed'],rejected:['已拒绝','Declined'],cancelled:['已撤销','Cancelled']};
 const label=k=>labels[k]?.[lang==='zh'?0:1]||k;
@@ -23,12 +23,13 @@ function showOwnerView(){
 window.addEventListener('hashchange',showOwnerView);
 async function init(){try{
  const r=await fetch('/api/staff/me'),j=await r.json();if(r.status===401){location.replace('/staff-login?next=operations');return}if(!r.ok)throw Error(j.error);const staff=j.staff;
+ staffPermissions=j.permissions||[];
  if(staff.role==='marketing'){location.replace('/marketing');return}
- $('launchNavLink').hidden=!['owner','manager','cashier','cashier_waiter'].includes(staff.role);window.kbOwner=staff.role==='owner';showOwnerView()
- $('marketingNav').hidden=staff.role!=='owner';$('staffNav').hidden=staff.role!=='owner';$('logout').hidden=false;
+ $('launchNavLink').hidden=!['owner','manager'].includes(staff.role);window.kbOwner=staff.role==='owner';showOwnerView()
+ $('marketingNav').hidden=!staffPermissions.includes('marketing');$('staffNav').hidden=!staffPermissions.includes('staff');$('logout').hidden=false;
  await refresh(true);$('locked').hidden=true;$('studio').hidden=false;
  $('status').textContent=t('已授权 · '+(staff.label||staff.name)+' · 迪拜时间','Authorized · '+(staff.label||staff.name)+' · Dubai time');
- setInterval(()=>{if(!document.hidden&&!document.querySelector('details[open]')&&!loading&&!document.activeElement?.matches('input,select,textarea'))refresh().catch(()=>{})},15000)
+ setInterval(()=>{if(!document.hidden&&!document.querySelector('details[open],dialog[open]')&&!loading&&!document.activeElement?.matches('input,select,textarea'))refresh().catch(()=>{})},15000)
  }catch(e){$('status').textContent=t('需要员工授权','Staff authorization required');$('reason').textContent=reason(e.message)}}
 async function refresh(first=false){if(loading)return;loading=true;try{data=await api('overview?offset='+offset);draw()}catch(e){if(first)throw e;toast(reason(e.message))}finally{loading=false}}
 function drawMetrics(){const os=data.stats.filter(x=>x.kind==='orders'),bs=data.stats.filter(x=>x.kind==='reservations');const sum=(a,k)=>a.reduce((n,x)=>n+Number(x[k]||0),0);$('ordersCount').textContent=sum(os,'count');$('pendingCount').textContent=sum(os.filter(x=>x.status==='submitted'),'count');$('reservationCount').textContent=sum(bs,'count');$('quotedTotal').textContent=(sum(os.filter(x=>!['cancelled','rejected'].includes(x.status)),'fils')/100).toLocaleString('en-AE');$('notify').checked=data.notify;
@@ -62,10 +63,28 @@ function actions(o){
  if(o.pos_ref&&['preparing','ready'].includes(o.status)&&['owner','manager'].includes(data.role))html+=b('cancelled','已在收银机撤销','Cancelled in POS');
  return '<div class="opactions">'+html+'</div>';
 }
+function orderQueue(o){
+ if(o.status==='submitted')return 'submitted';
+ if(o.status==='reviewed')return o.dispatch?.confirmFee?'guest':'pos';
+ if(o.status==='preparing')return 'preparing';
+ if(o.status==='ready')return o.delivered_at?'settle':'ready';
+ return '';
+}
+function drawQueues(){
+ const queues={submitted:t('待核','Review'),guest:t('待客确认','Guest approval'),pos:t('待录 POS','POS entry'),
+  preparing:t('备餐中','Preparing'),ready:t('待交付','Handover'),settle:t('待完结','Complete')};
+ const options=data.kitchen?['preparing','ready']:Object.keys(queues);
+ $('queues').innerHTML=Object.entries({'':t('全部','All'),...Object.fromEntries(options.map(k=>[k,queues[k]]))}).map(([k,label])=>{
+  const count=data.orders.filter(o=>(!data.kitchen||o.pos_ref)&&(!k||orderQueue(o)===k)).length;
+  return `<button type="button" class="tertiary" data-queue="${k}" aria-pressed="${queue===k}">${label} · ${count}</button>`;
+ }).join('');
+}
 function drawList(){
  if(!data)return;
  const q=$('search').value.toLowerCase().trim(),st=$('statusFilter').value,pay=$('paymentFilter').value;
- const list=data.orders.filter(o=>(!q||[o.id,o.contact_name,o.phone,o.table_id,o.pos_ref].some(v=>String(v||'').toLowerCase().includes(q)))&&(!st||o.status===st)&&(!pay||o.payment_method===pay));
+ const list=data.orders.filter(o=>(!data.kitchen||o.pos_ref)&&(!queue||orderQueue(o)===queue)&&(!q||[o.id,o.contact_name,o.phone,o.table_id,o.pos_ref].some(v=>String(v||'').toLowerCase().includes(q)))&&(!st||o.status===st)&&(!pay||o.payment_method===pay));
+ list.sort((a,b)=>Number(!!b.mine)-Number(!!a.mine));
+ drawQueues();
  $('list').innerHTML=list.map(o=>{
   const state=o.status==='ready'?(o.delivered_at?'deliver':o.dispatch?.driver?'dispatch':'ready'):o.status;
   const late=o.status==='submitted'&&Date.now()-o.created_at>600000;
@@ -88,31 +107,83 @@ function drawList(){
 function draw(){
  $('serviceMode').textContent=data.paused?t('暂停接单','Paused'):data.live?t('正式营业','Live service'):t('演练','Trial');
  const manager=['owner','manager'].includes(data.role);$('notify').checked=data.notify;
+ const title=({owner:t('经营工作台','Business dashboard'),manager:t('门店营运工作台','Service dashboard'),cashier:t('收银工作台','Cashier workspace'),waiter:t('桌台与核单','Tables & order review'),cashier_waiter:t('服务与收银工作台','Service & cashier workspace'),kitchen:t('厨房 POS 备餐看板','Kitchen POS board')})[data.role];
+ if(title)$('workspaceTitle').textContent=title;
+ $('queueScope').textContent=data.kitchen?t('仅显示本页已录 POS 的批次','POS batches on this page') :t('当前页分组 · 自己认领的订单优先','This page · My claimed orders first');
  $('opmetrics').hidden=!manager;$('funnelPanel').hidden=!manager;$('notifySection').hidden=!data.canAlert;
  $('resTab').hidden=!data.canManageReservations;$('sandboxPanel').hidden=true;$('qingPanel').hidden=!manager;
  $('paymentFilter').hidden=data.kitchen||data.role==='waiter';
  $('search').placeholder=t('当前页桌号、开单号、订单号、电话','Table, POS, order ID, phone');
- $('serviceNav').innerHTML=(data.canManageOrders?`<a href="/tables">${t('桌台与桌码','Tables & QR')}</a><a href="/reservations">${t('预约与营业时间','Bookings & hours')}</a><a href="/?staff=1&view=menu">${t('代录自提或外卖','Manual order')}</a>`:'')+(!data.kitchen&&data.role!=='waiter'?'<a href="/settlement">'+t('收银与日结','Settlement')+'</a>':'')+(data.kitchen?t('仅查看收银机已录入批次 · 以收银机出单为准','Read only · Follow POS tickets only'):'');
+ $('serviceNav').innerHTML=(data.canManageOrders?`<a href="/tables">${t('桌台与桌码','Tables & QR')}</a><a href="/?staff=1&view=menu">${t('代录自提或外卖','Manual order')}</a>`:'')+(staffPermissions.includes('manage_reservations')?'<a href="/reservations">'+t('预约与营业时间','Bookings & hours')+'</a>':'')+(staffPermissions.includes('financial_view')?'<a href="/settlement">'+t('收银与日结','Settlement')+'</a>':'')+(data.kitchen?t('仅查看收银机已录入批次 · 以收银机出单为准','Read only · Follow POS tickets only'):'');
  drawList();
  if(manager){drawMetrics();drawAttribution();loadQingMetrics();api('settlement').then(j=>{$('actualTotal').textContent=j.mode==='live'?money(j.total.net_fils):'—'}).catch(()=>{})}
+}
+function statusError(error){
+ return ({
+  fee_pending:t('请等待顾客确认运费。','Wait for the guest to approve the delivery amount.'),
+  claimed:t('已被其他员工认领，请关闭并刷新。','Another teammate has claimed this order. Close and refresh.'),
+  order_number_required:t('订单号不匹配。','Order ID does not match.'),
+  outside_hours:t('请核对日期和核准时间。','Check the date and approved time.'),
+  outside_delivery_area:t('请核对配送距离（上限 20 公里）。','Check the delivery distance (20 km maximum).'),
+  payment_required:t('请先核对小票并结平。','Reconcile the receipt first.'),
+  pos_required:t('请核对原 POS 开单号。','Check the original POS reference.'),
+  conflict:t('订单状态已更新，请关闭并刷新。','The order changed. Close and refresh.')
+ })[error.message]||reason(error.message);
+}
+function openOrderAction(o,status){
+ const dialog=$('orderAction'),form=dialog.querySelector('form');
+ const review=status==='reviewed',delivery=o.fulfil==='delivery';
+ const label=review?t('确认并核单','Confirm and review'):t('确认已核对并录入 POS','Confirm verified POS entry');
+ form.innerHTML=`<h2 id="actionTitle">${review?t('核单与核价','Review order'):t('登记原 POS','Record original POS entry')}</h2>
+ <p class="action-ref">${esc(o.table_id||fulfil(o.fulfil))} · ${esc(o.id)}</p>
+ <p>${o.items.map(item=>esc(lang==='zh'?item.nameZh:item.name)+' × '+item.qty+(item.note?' · '+esc(item.note):'')).join('<br>')}</p>
+ ${review&&o.notes?'<p>'+esc(o.notes)+'</p>':''}
+ ${review&&o.fulfil!=='dinein'?`<label>${t('核准时间 · 迪拜','Approved time · Dubai')} · ${esc(o.pickup_date)}
+ <input name="time" type="time" required value="${esc(o.preferred_time)}"></label>`:''}
+ ${review&&delivery?`<p>${esc(o.address)} · ${t('菜品小计','Food subtotal')} ${money(o.subtotal_fils)}</p>
+ ${o.dispatch?.km==null?'':`<p>${t('顾客定位估算','Guest location estimate')} · ${esc(o.dispatch.km)} km</p>`}
+ <label>${t('实际核实距离（公里）','Verified distance (km)')}<input name="km" type="number" min="0" max="20" step="any" required></label>
+ <label>${t('员工核实的免运区域','Verified delivery zone')}<select name="zone" required>
+ <option value="">${t('请选择','Choose a zone')}</option><option value="creek">${t('迪拜云溪港','Dubai Creek Harbour')}</option>
+ <option value="city">${t('迪拜市内其他区域','Other Dubai city area')}</option><option value="other">${t('其他可配送区域','Other eligible area')}</option></select></label>
+ <p>${t('核价后须等待顾客同意总额。','Wait for guest approval of the total before preparation.')}</p>`:''}
+ ${review?`<p>${t('提交即确认已与顾客核对菜品、规格、过敏和时间。有变更请拒绝原申请，请顾客重新提交。','Submitting confirms the items, specifications, allergies and time. Decline changes and ask the guest to resubmit.')}</p>`:
+ `<p>${t('请先在原 POS 查重，并确认本批已手工录入。','Check the original POS for duplicates and verify that this batch has been entered.')}</p>
+ <label>${t('原 POS 开单号','Original POS reference')}<input name="pos_ref" maxlength="80" required></label>`}
+ <p role="alert" class="action-error"></p>
+ <div class="opactions"><button type="button" class="tertiary" data-close>${t('取消','Cancel')}</button><button type="submit" class="primary">${label}</button></div>`;
+ const cancel=form.querySelector('[data-close]'),submit=form.querySelector('[type=submit]');
+ cancel.onclick=()=>dialog.close();
+ dialog.oncancel=event=>{if(submit.disabled)event.preventDefault()};
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  if(submit.disabled)return;
+  const fields=new FormData(form),x={type:'order',id:o.id,status};
+  if(review&&o.fulfil!=='dinein')x.time=fields.get('time');
+  if(review&&delivery){
+   const zone=fields.get('zone');x.km=Number(fields.get('km'));x.creek=zone==='creek';x.city=zone==='city'||x.creek;
+  }
+  if(!review){
+   x.pos_ref=String(fields.get('pos_ref')).trim();
+   if(!x.pos_ref){form.querySelector('[role=alert]').textContent=t('请输入原 POS 开单号。','Enter the original POS reference.');return}
+   x.verified=true;
+  }
+  submit.disabled=cancel.disabled=true;
+  submit.textContent=t('提交中…','Submitting…');
+  try{await api('status',x);dialog.close();toast(t('已记录','Recorded'))}
+  catch(error){form.querySelector('[role=alert]').textContent=statusError(error)}
+  finally{submit.disabled=cancel.disabled=false;submit.textContent=label}
+ };
+ dialog.onclose=()=>{form.replaceChildren();refresh()};
+ dialog.showModal();
 }
 $('list').onclick=async e=>{
  const b=e.target.closest('[data-act]');if(!b)return;
  const status=b.dataset.act,id=b.dataset.id,o=data.orders.find(x=>x.id===id);
+ if(!o)return;
+ if(status==='reviewed'||status==='preparing'){openOrderAction(o,status);return}
  const x={type:'order',id,status};
- if(status==='reviewed'){
-  if(o.fulfil!=='dinein'){x.time=prompt(t('核准时间（迪拜 HH:mm）','Confirm Dubai time HH:mm'),o.preferred_time);if(!x.time)return}
-  if(o.fulfil==='delivery'){
-   const km=prompt(t('核实配送距离（公里）','Verified distance in km'),o.dispatch?.km??'');if(!km?.trim())return;
-   x.km=Number(km);x.creek=confirm(t('地址在云溪港内？','Inside Dubai Creek Harbour?'));x.city=x.creek||confirm(t('迪拜市内？','In Dubai city?'));
-  }
-  if(!confirm(t('已向顾客核对菜品、规格、过敏及时间？如有变更请拒绝原申请并请顾客重新提交。','Confirmed items, allergies and time? Decline changes and ask the guest to resubmit.')))return;
- }
  if(status==='release'&&!confirm(t('请先核对收银机，确认本批尚未录入。已录入请补登，禁止释放后重复录入。','Check POS first. Release only if this batch has not been entered.')))return;
- if(status==='preparing'){
-  x.pos_ref=prompt(t('先查收银机防止重复出单。输入已录入的开单号','Check POS for duplicates. Enter existing POS reference'));if(!x.pos_ref)return;
-  x.verified=confirm(t('确认本批已核对且已手工录入原收银机？','Batch verified and entered in POS?'));if(!x.verified)return;
- }
  if(['rejected','cancelled'].includes(status)){x.note=prompt(t('原因（顾客可见）','Reason visible to guest'));if(!x.note)return}
  if(status==='dispatch'){x.driver=prompt(t('司机编号','Driver ID'));if(!x.driver)return}
  if(status==='deliver'&&o.fulfil==='delivery'){x.proof=prompt(t('签收凭据编号','Delivery confirmation reference'));if(!x.proof)return}
@@ -120,11 +191,13 @@ $('list').onclick=async e=>{
  if(!confirm(esc(o.table_id||'')+' '+id+'\n'+b.textContent+'?'))return;
  b.disabled=true;
  try{await api('status',x);toast(t('已记录','Recorded'))}
- catch(err){toast(({fee_pending:'请等待顾客确认运费',claimed:'已被其他员工认领',order_number_required:'订单号不匹配',outside_hours:'请检查日期与时间',outside_delivery_area:'请核对配送距离（上限 20 公里）',payment_required:'请先核对小票并结平'}[err.message])||reason(err.message))}
+ catch(err){toast(statusError(err))}
  finally{await refresh();b.disabled=false}
 };
 $('ordersTab').onclick=()=>{tab='order';offset=0;$('ordersTab').classList.add('selected');$('resTab').classList.remove('selected');$('paymentFilter').hidden=false;refresh()};
 $('resTab').onclick=()=>location.assign('/reservations');
+$('queues').onclick=event=>{const b=event.target.closest('[data-queue]');if(!b)return;queue=b.dataset.queue;$('statusFilter').value='';drawList();$('queues').querySelector('[aria-pressed=true]')?.focus()};
+$('statusFilter').addEventListener('change',()=>{queue='';drawList()});
 ['search','statusFilter','paymentFilter'].forEach(id=>$(id).addEventListener('input',drawList));
 $('prev').onclick=()=>{offset=Math.max(0,offset-50);refresh()};$('next').onclick=()=>{offset+=50;refresh()};$('refresh').onclick=()=>refresh();
 let sandboxOffset=0,sandboxLoading=false;

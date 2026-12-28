@@ -4,7 +4,11 @@ let lang='zh',cfg;
 const next=new URLSearchParams(location.search).get('next');
 function route(x){
  const role=x.staff?.role||x.role;
- location.replace(role==='marketing'?'/marketing':role==='owner'&&['staff','marketing','operations'].includes(next)?'/'+next:'/operations');
+ const defaults={owner:'/operations',manager:'/operations',cashier:'/settlement',waiter:'/tables',
+  cashier_waiter:'/operations',kitchen:'/operations',marketing:'/marketing'};
+ const requested=next==='operations'&&role!=='marketing'||
+  ['staff','marketing'].includes(next)&&role==='owner';
+ location.replace(requested?'/'+next:defaults[role]||'/operations');
 }
 function draw(){mountLogin($('staffCode'),cfg,true,lang==='zh',route)}
 $('lang').onclick=()=>{
