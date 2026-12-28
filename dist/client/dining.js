@@ -84,7 +84,7 @@ function serviceNotice(){
  return warning()+(S.fulfil==='delivery'&&deliveryClosed()?'<p class="notice" role="status">'+T('Delivery is not open. You can choose pickup instead.','外卖暂未开放，可选择到店自提。')+'</p>':'');
 }
 function catalogNotice(){
- const retry=()=>btn(T('Try again','重新加载'),'refreshCatalog','outline');
+ const retry=()=>S.page==='menu'?'<button type="button" class="btn outline" data-menu-retry>'+T('Try again','重新加载')+'</button>':btn(T('Try again','重新加载'),'refreshCatalog','outline');
  if(!catalogReady){
   if(catalogError)return '<div class="panel error-state" role="alert"><p>'+T('Menu could not be loaded.','菜单暂时无法加载。')+'</p>'+retry()+contactLinks()+'</div>';
   const loading=catalogSlow?T('Connection is slow. Still trying to load the menu…','网络较慢，正在重试加载菜单…'):T('Checking today’s menu…','正在确认今日菜单…');
@@ -247,8 +247,9 @@ function renderMenuPage(){
  if(!catalogReady)return;
  const search=document.getElementById('menu-search');
  if(search.value!==S.query)search.value=S.query;
- const rank=({id})=>menuCategoryOrder.get(id)??menuCategoryOrder.size;
- const categories=[...(launchCfg.categories||[])].sort((a,b)=>rank(a)-rank(b));
+ const categories=Array.isArray(launchCfg.categories)?launchCfg.categories.filter(category=>category&&typeof category.id==='string'):[];
+ const rank=category=>menuCategoryOrder.get(category.id)??menuCategoryOrder.size;
+ categories.sort((a,b)=>rank(a)-rank(b));
  setMarkup(document.getElementById('menu-categories'),categoryButton('all',T('All','全部'))+
   categories.map(c=>categoryButton(c.id,T(c.nameEn||c.name,c.nameZh)||c.id)).join(''));
  syncMenuCategory();

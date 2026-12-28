@@ -365,12 +365,30 @@ function handlePrimaryNavigation(event){
  if(control.hasAttribute('data-menu-entry'))openMenu();
  else go('cart');
 }
+function handleMenuRetry(event){
+ if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+ event.preventDefault();
+ refreshCatalog({force:true});
+}
 function bindPrimaryNavigation(){
  for(const control of appRoot.querySelectorAll('[data-menu-entry],[data-basket-entry],a[data-basket]')){
   if(control.primaryNavigationBound)continue;
   control.primaryNavigationBound=true;
   control.addEventListener('click',handlePrimaryNavigation,true);
  }
+ for(const control of appRoot.querySelectorAll('[data-menu-retry]')){
+  if(control.menuRetryBound)continue;
+  control.menuRetryBound=true;
+  control.addEventListener('click',handleMenuRetry,true);
+ }
+}
+function renderMenuFailure(error){
+ const intro=document.getElementById('menu-intro'),browser=document.getElementById('menu-browser');
+ const detail=String(error?.message||error||'Unknown render error').slice(0,240);
+ const message=T('The menu could not be displayed.','菜单暂时无法显示。');
+ const retry='<button type="button" class="btn outline" data-menu-retry>'+T('Try again','重新加载')+'</button>';
+ if(intro)setMarkup(intro,head(T('Menu','湖畔菜单'))+'<div class="panel error-state" role="alert"><p>'+message+'</p><p class="small">'+E(error?.name||'Error')+': '+E(detail)+'</p>'+retry+'</div>');
+ if(browser)browser.hidden=true;
 }
 let mountedPage,mountedLanguage,videoObserver;
 function mountApp(){
@@ -464,9 +482,7 @@ function render(){
  if(document.getElementById('menu-intro')){
   try{renderMenuPage()}catch(error){
    console.error('Menu render failed',error);
-   const intro=document.getElementById('menu-intro'),browser=document.getElementById('menu-browser');
-   if(intro)setMarkup(intro,'<div class="panel error-state" role="alert"><p>'+T('The menu could not be displayed.','菜单暂时无法显示。')+'</p>'+btn(T('Try again','重新加载'),'refreshCatalog','outline')+'</div>');
-   if(browser)browser.hidden=true;
+   renderMenuFailure(error);
   }
  }
  renderMenuBasket();
