@@ -136,7 +136,9 @@ export async function bookingAvailability(e,date,guests){
     const time=clock(n);
     const available=eligible && !cfg.paused && !!serviceDay(days,time,STAY) &&
       seats.some(t=>t.capacity>=guests && !busy.get(t.id)?.some(m=>Math.abs(n-m)<STAY));
-    return {time,available};
+    /* inHours: 该时刻落在营业窗口内（开市至截单）；顾客端只展示窗口内时段，
+       避免 00:00 起整日禁用时段刷屏（设计图 07 只列可订时段）。 */
+    return {time,available,inHours:!!serviceDay(days,time,0)};
   });
   return {live:cfg.live,paused:cfg.paused,eligible,slots};
 }

@@ -243,3 +243,10 @@ input,select,textarea{font-size:16px}
 }
 .term-check{min-width:0}
 .term-check input{flex:none}
+
+/* v66 顶栏品牌字标（对齐设计图 01）：书法 logo 右侧 HU PAN / DUBAI 双行字标 */
+.brand{align-items:center}
+.brand-word{display:flex;flex-direction:column;line-height:1.05;text-align:left}
+.brand-word b{font-family:var(--serif);font-size:19px;letter-spacing:.14em;color:var(--ink)}
+.brand-word small{font-size:9.5px;letter-spacing:.42em;color:var(--soft)}
+@media(max-width:650px){.brand-word b{font-size:16px}}

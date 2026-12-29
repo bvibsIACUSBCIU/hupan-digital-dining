@@ -11,7 +11,10 @@ function homeChannel(){
 }
 function homeStatus(){
  const paused=launchCfg&&launchCfg.paused;
- return '<span class="home-status-dot'+(paused?' paused':'')+'"></span><b>'+(paused?T('Ordering paused','暂停接单'):T('Open now','营业中'))+'</b><span class="muted">'+(paused?T('You can still browse the menu and check orders.','仍可浏览菜单与查看订单。'):T('See the visit section below for hours and last-order times.','营业与截单时间见下方到店指南。'))+'</span><a class="home-guide-link" href="#home-visit">'+T('Visit guide','到店指南')+' ›</a>';
+ /* 截单时间与服务端 schedule.normal 同口径：周五至周日 23:45，其余 22:45（迪拜时间）。 */
+ const wd=new Intl.DateTimeFormat('en-US',{weekday:'short',timeZone:'Asia/Dubai'}).format(new Date());
+ const cutoff=['Fri','Sat','Sun'].includes(wd)?'23:45':'22:45';
+ return '<span class="home-status-dot'+(paused?' paused':'')+'"></span><b>'+(paused?T('Ordering paused','暂停接单'):T('Open now','营业中'))+'</b><span class="muted">'+(paused?T('You can still browse the menu and check orders.','仍可浏览菜单与查看订单。'):T('Last order today '+cutoff,'今日 '+cutoff+' 截单'))+'</span><a class="home-guide-link" href="#home-visit">'+T('Visit guide','到店指南')+' ›</a>';
 }
 function homeSignature(){
  if(typeof menu==='undefined'||!catalogReady)return '';
@@ -19,7 +22,7 @@ function homeSignature(){
  const dishes=(signed.length?signed:menu.filter(d=>d.active)).slice(0,4);
  if(!dishes.length)return '';
  return '<div class="home-signature-head"><h2>'+T('Hu Pan signatures','湖畔招牌')+'</h2><a href="'+menuHash+'" data-menu-entry>'+T('Full menu','全部菜单')+' ›</a></div><div class="home-signature-grid">'+
-  dishes.map(d=>'<article class="sig-card">'+picture(d)+'<div class="sig-card-body"><h3>'+E(tm(d,'name'))+'</h3><div class="sig-card-foot"><b>'+E(amount(d.price))+'</b><span class="plate-action" data-plate-action="'+d.id+'">'+dishActionHtml(d)+'</span></div></div></article>').join('')+'</div>';
+  dishes.map(d=>'<article class="sig-card">'+picture(d)+'<div class="sig-card-body"><h3>'+E(tm(d,'name'))+'</h3><div class="sig-card-foot"><b>'+E(amount(d.priceFils??(Number(d.price)||0)*100))+'</b><span class="plate-action" data-plate-action="'+d.id+'">'+dishActionHtml(d)+'</span></div></div></article>').join('')+'</div>';
 }
 function home(){
  return `<section class="waterfront">
