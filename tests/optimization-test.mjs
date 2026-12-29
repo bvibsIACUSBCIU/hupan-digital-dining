@@ -10,10 +10,10 @@ for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>
 for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>x.endsWith('.html'))){
   const src=read('dist/client/'+f);
   assert(!src.includes('v46'),f+' still references v45');
-  for(const m of src.matchAll(/\?v=(\d+)/g))assert.equal(m[1],'63',f+' has ?v='+m[1]);
+  for(const m of src.matchAll(/\?v=(\d+)/g))assert.equal(m[1],'65',f+' has ?v='+m[1]);
 }
 const index=read('dist/client/index.html');
-assert(index.includes('data-release="63"')&&index.includes('/v63/app.js?v=63')&&index.includes('/v63/dining.js?v=63'));
+assert(index.includes('data-release="65"')&&index.includes('/v65/app.js?v=65')&&index.includes('/v65/dining.js?v=65'));
 assert(index.indexOf('confirm-modal.js')<index.indexOf('/v63/app.js'));
 assert(read('dist/server/index.js').includes('versionedScript'),'worker serves versioned scripts');
 // v60 admin shell on every management page, legacy entries converged.
