@@ -80,6 +80,14 @@ try{
   assert.equal(stored(first.id).deposit_fils,null);
   assert.equal(stored(first.id).source,'web');
   assert.equal((await slots())['19:00'],true);
+  /* v66: inHours 标记营业窗口（周二 12:00 开市、22:45 截单），顾客端据此过滤整日禁用时段 */
+  const rawSlots=(await call('/api/commerce/availability?date='+date+'&guests=3','anon')).slots;
+  const inHoursOf=t=>rawSlots.find(x=>x.time===t)?.inHours;
+  assert.equal(inHoursOf('00:00'),false);
+  assert.equal(inHoursOf('11:45'),false);
+  assert.equal(inHoursOf('12:00'),true);
+  assert.equal(inHoursOf('19:00'),true);
+  assert.equal(inHoursOf('23:30'),false);
   const second=await create({time:'19:30'});
   await change(first.id,'completed',409);
   await change(first.id,'reviewed',409,{table_id:'disabled'});

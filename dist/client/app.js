@@ -509,7 +509,7 @@ function render(){
  document.documentElement.lang=lang==='zh'?'zh-CN':'en';
  updateNetworkStatus();
  const header=appRoot.querySelector('header'),main=appRoot.querySelector('main');
- setMarkup(header,'<button type="button" class="brand" '+actionAttrs(['go','home'])+'><img class="brand-logo" src="/assets/logo.png" alt="HU PAN 湖畔"></button>'+
+ setMarkup(header,'<button type="button" class="brand" '+actionAttrs(['go','home'])+'><img class="brand-logo" src="/assets/logo.png" alt="HU PAN 湖畔"><span class="brand-word"><b>HU PAN</b><small>DUBAI</small></span></button>'+
   '<div class="tools"><button type="button" class="tool lang" '+actionAttrs('language')+' aria-label="Change language">'+T('中文','EN')+'</button>'+
   '<button type="button" class="tool" '+actionAttrs(['go','orders'])+' aria-label="'+T('Orders','订单')+'">'+icon('order')+'</button>'+
   '<button type="button" class="tool" data-basket-entry '+actionAttrs(['go','cart'])+' aria-label="'+T('Basket','购物车')+'">'+icon('bag')+(qtyTotal()?'<em>'+qtyTotal()+'</em>':'')+'</button>'+

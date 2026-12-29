@@ -580,7 +580,7 @@ function couponBox(d){
 }
 function checkout(){
  const delivery=S.fulfil==='delivery',dine=S.fulfil==='dinein',d=orderDraft;
- const intro=pageHeading(T('Review & submit','核对并提交'),fulfilLabel(S.fulfil))+tableInfo()+serviceNotice()+catalogNotice()+
+ const intro=pageHeading(T('Confirm order','确认订单'),fulfilLabel(S.fulfil))+tableInfo()+serviceNotice()+catalogNotice()+
  btn(T('Continue choosing dishes','继续选菜'),['go','menu'],'outline')+
  (qtyTotal()&&catalogReady?'<section class="panel">'+cartRows()+'</section>':catalogReady&&!qtyTotal()?'<p>'+T('Your basket is empty.','购物车为空。')+'</p>':'')+
  '<p class="notice order-error" role="alert" tabindex="-1" '+(orderError?'':'hidden')+'>'+E(orderError)+'</p>';
@@ -698,8 +698,10 @@ function resTime(value){
 }
 function renderTimeChips(form,times,selected){
  const host=form.querySelector('#res-time-chips');if(!host)return;
- if(!times.length){host.innerHTML='<span class="muted">'+T('No bookable times for this selection. Try another date or contact us.','该日期暂无可订时段，可换一天或联系餐厅。')+'</span>';return}
- host.innerHTML=times.map(slot=>slot.available
+ /* 只展示营业窗口内时段（服务端 inHours）；旧响应无此字段时不过滤。窗口内订满的仍以禁用态展示。 */
+ const shown=times.filter(slot=>slot.inHours!==false);
+ if(!shown.length){host.innerHTML='<span class="muted">'+T('No bookable times for this selection. Try another date or contact us.','该日期暂无可订时段，可换一天或联系餐厅。')+'</span>';return}
+ host.innerHTML=shown.map(slot=>slot.available
   ?'<button type="button" class="res-time'+(slot.time===selected?' active':'')+'" data-res-time="'+slot.time+'" '+actionAttrs(['resTime',slot.time])+'>'+slot.time+'</button>'
   :'<button type="button" class="res-time full" disabled aria-disabled="true">'+slot.time+'</button>').join('');
 }

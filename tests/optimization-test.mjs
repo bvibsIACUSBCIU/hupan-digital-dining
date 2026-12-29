@@ -10,17 +10,17 @@ for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>
 for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>x.endsWith('.html'))){
   const src=read('dist/client/'+f);
   assert(!src.includes('v46'),f+' still references v45');
-  for(const m of src.matchAll(/\?v=(\d+)/g))assert.equal(m[1],'65',f+' has ?v='+m[1]);
+  for(const m of src.matchAll(/\?v=(\d+)/g))assert.equal(m[1],'66',f+' has ?v='+m[1]);
 }
 const index=read('dist/client/index.html');
-assert(index.includes('data-release="65"')&&index.includes('/v65/app.js?v=65')&&index.includes('/v65/dining.js?v=65'));
-assert(index.indexOf('confirm-modal.js')<index.indexOf('/v65/app.js'));
+assert(index.includes('data-release="66"')&&index.includes('/v66/app.js?v=66')&&index.includes('/v66/dining.js?v=66'));
+assert(index.indexOf('confirm-modal.js')<index.indexOf('/v66/app.js'));
 assert(read('dist/server/index.js').includes('versionedScript'),'worker serves versioned scripts');
 // v60 admin shell on every management page, legacy entries converged.
 for(const f of ['operations.html','tables.html','settlement.html','marketing.html','launch.html','audit.html','staff.html','reservations.html','staff-login.html']){
   const src=read('dist/client/'+f);
-  assert(src.includes('/admin.css?v=65'),f+' missing admin.css');
-  assert(src.includes('/role-nav.js?v=65'),f+' missing role shell');
+  assert(src.includes('/admin.css?v=66'),f+' missing admin.css');
+  assert(src.includes('/role-nav.js?v=66'),f+' missing role shell');
 }
 const shell=read('dist/client/role-nav.js');
 assert(shell.includes('hp-shell-nav')&&shell.includes('shortcutBlocked')&&shell.includes('pushLayer')&&shell.includes('aria-current'));
