@@ -222,5 +222,24 @@ html,body{overflow-x:clip}
 .res-time.full{opacity:.45;text-decoration:line-through;cursor:not-allowed}
 .res-time-select{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .order-form .res-when{position:relative}
+/* v63 polish pass: hierarchy, touch feedback, motion and rendering quality */
+.menu-cats button{min-height:38px;font-weight:600;transition:background .15s ease,color .15s ease,border-color .15s ease}
+.menu-cats button.active{box-shadow:0 3px 10px rgb(32 56 46/.25)}
+.menu-group h3{font-size:21px}
+.plate{padding:14px 0}
+.plate-stepper button{transition:transform .08s ease,background .15s ease}
+.plate-stepper button:active{transform:scale(.92)}
+.bind-bar-btn,.res-time,.res-chip{transition:background .15s ease,color .15s ease,border-color .15s ease}
+.bind-bar-btn:active,.res-time:active{transform:scale(.98)}
+.plate-photo img,.sig-card>img{animation:hp-fade-in .3s ease both}
+@keyframes hp-fade-in{from{opacity:.25}to{opacity:1}}
+.basket-dock{box-shadow:0 -6px 24px rgb(32 56 46/.13)}
+.checkout-panel,.order-form{border-radius:14px}
+.member-order-live{border-radius:14px}
+input,select,textarea{font-size:16px}
+@media (prefers-reduced-motion:reduce){
+ .plate-photo img,.sig-card>img{animation:none}
+ .plate-stepper button:active,.bind-bar-btn:active,.res-time:active{transform:none}
+}
 .term-check{min-width:0}
 .term-check input{flex:none}
