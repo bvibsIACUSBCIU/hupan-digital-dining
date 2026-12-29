@@ -1,63 +1,137 @@
-# HU PAN 湖畔 · Dubai
-AI-powered digital dining and restaurant operations platform · Phase 1 in production. Phase 2A covers Qingci and the knowledge center.
+# HU PAN 湖畔 · 餐厅数字化系统
 
-Chinese/English Telegram Mini App, customer menu and reservations, owner/employee operations dashboard, Qingci AI concierge and published knowledge center, marketing, membership and loyalty, trial USDT invoice flow. The production domain is live. Submit simulated orders only to an isolated local or staging database. **USDT is an isolated cart demo. It never creates an order or records a payment.** In-person checkout records staff-confirmed receipts, not card or blockchain collection.
+迪拜湖畔餐厅的数字化经营系统：顾客通过 Telegram 小程序点餐（堂食桌码 / 自提 / 外卖 / 预约），老板与员工通过角色化后台处理订单、收银、桌台、菜单与营销，Telegram Bot 按角色推送待办通知。青瓷 AI 管家提供菜单问答与推荐。
 
-Sign-in is Telegram-only. Guests sign in automatically inside the Mini App and with a private bot code (/login) in a browser. Staff request a separate /stafflogin code from their authorized Telegram account. Signed-out visitors can browse, but cannot order, reserve or use Qingci.
-Guest orders start in dine-in mode. Guests can choose dishes before scanning a table QR code. Submitting a dine-in order requires a valid open table and a signed-in guest.
+- 线上地址：<https://hupan.getlantis.ai>（当前为**测试环境**，域名与数据均为测试用途，正式对外前需清理测试数据）
+- 顾客入口：Telegram Bot 小程序（桌码为 `t.me` startapp 深链，旧 `?table=` 链接兼容）
+- 员工入口：`/staff-login`（用授权 Telegram 账号向 Bot 发送 `/stafflogin` 取码登录）
+- 当前版本：前端资源 v56（2026-12-29 角色化重设计五步完成）
 
-## 首批营业流程
+> 登录方式为 Telegram 专用：顾客在小程序内自动登录，浏览器访客用 Bot 私聊 `/login` 私密代码登录；未登录可浏览菜单，不能下单、预约或使用青瓷。
 
-- 先看 [门店操作卡](docs/湖畔_首批门店操作卡.md) 和 [发布验收单](docs/湖畔_首批发布验收.md)。当前代码需要数据库迁移 0013–0020。生产域名已开启正式接单，勿在正式站跑演练脚本。
-- 员工从 `/staff-login` 进入，登录即工作台（v52）：老板驾驶舱、店长指挥台（与老板功能全等，仅不可动老板/同级店长账号）、收银台、服务员桌台地图、收银兼服务员双模式（默认落在待办更忙的一边）、厨房 KDS 出餐屏、营销工作台；导航按角色收敛并带待办徽标。收银/服务员/收银兼服务员可编辑核单、桌台、预约、收款、菜单售罄/上下架与 CRM/会员，改价提交待审；取消审批、员工管理、营业正式开关、退款、营销与知识发布仅老板/店长（营销可发营销与知识草稿、发券），服务端强制。桌台与打印在 `/tables`，核单与登记 POS 在 `/operations`（v53 收银一步化：POS 开单号按日期-桌号/渠道-序号自动生成、改号留痕，收款金额/小票号预填+现金/刷卡/其他大按钮，「核单并收款」一步、同桌多单合并结账、搜索扫码回车定位、数字键选支付方式；「其他」方式需迁移 0022），小票与日结在 `/settlement`（差异标红定位到单），预约与节假日在 `/reservations`，菜单及接单开关在 `/launch`。操作日志在 `/audit`（v54，仅老板/店长）：全角色编辑行为统一记录在 `operation_events`（谁/角色、迪拜时间、模块/对象、字段级旧值→新值、来源后台/小程序/Bot、结果），覆盖订单流转、取消审批、收款登记/更正/退款、桌台开清换并、菜单改价/上下架/售罄、营业设置、员工增删停用、营销发布下线、知识发布删除、优惠券发放核销、登录退出；可按人/角色/模块/对象/时间筛选、关键词搜索、导出 CSV，敏感操作（退款/改价/取消审批/收款更正）红标置顶筛选；日志只增不删，员工不可见。schema 见迁移 0023（运行时可幂等补齐并回填桌台/员工/菜单历史日志）。Bot 通知按角色分发（v55）：只推责任角色（老板日结/取消审批/差额退款/暂停变更，店长取消/预约/新单/超时，收银待核待收款，服务员待上桌/清台，厨房备餐/停做，营销发布结果/券核销日汇总；责任角色无人时兜底店长→老板），统一图标模板（标题行+分隔线+正文≤5行+按钮≤3直达处理页），取消申请带同意/拒绝回调按钮（仅老板/店长），同一订单多阶段合并编辑原消息防刷屏，个人分类/语言偏好可在后台通知区或私聊机器人 `/alerts` 调整，取消审批对老板/店长必达；顾客端状态通知同步新排版。偏好列见迁移 0024（运行时幂等补列）。
-- 新桌需先在后台创建并开台，扫码链接由后台生成。顾客仅能查看自己当前餐次的批次。餐桌码不可代替员工核单。
-- 自提与外卖可独立申请。菜单进入一页结算，自提及外卖访客可先选菜再登录。提交后显示该笔订单的进度及完整编号。顾客可在订单卡确认运费总额或拒绝并撤单。真实资金、厨房出单由原 POS 负责。正式外卖已核准，配送费须经顾客确认。
+## 功能全景
 
-## 阶段二首批开发 · 青瓷与知识库
+### 顾客端
+- **堂食**：扫桌码绑定餐次免登录浏览、登录后下单；小程序内可粘贴桌码链接/桌码绑桌（仅输桌号不可绑，防冒单）；到店付款。
+- **自提 / 外卖**：独立下单，菜单一页结算；外卖配送费与起送价由服务端计算，顾客确认总额后发车、签收。
+- **预约**：选日期时段与人数，员工确认分配桌位后生效；确认前顾客可直接取消，确认后取消需店家审批（见下）。
+- **青瓷 AI**：菜单/价格/余位直接查询不调模型；复杂问题结合已发布知识库回答；推荐菜品以卡片呈现（图片、价格、数量），一键全部加入购物车；回复为干净 Markdown 渲染。
+- **会员与优惠券**：会员规则、积分、银/金卡门槛、优惠券创建与核销逻辑已实现（后台可配置）；积分默认未正式启用，顾客结账页优惠码入口待补（见已知限制）。
+- **订单状态**：状态页 10 秒自动刷新；清台后已完成/已取消订单仍保留在顾客列表可回看；Bot 逐阶段通知。
+- **取消申请制**：顾客不可直接取消订单（见业务规则）。
 
-青瓷已接入顾客菜单、营业日历与订位余位。登录后可问“北京烤鸭多少钱？”或“明天 2 位，19:00 有位吗？”。直接查询不调用模型。点选时段后，订位页再次查位，顾客自行提交，员工确认后生效。查询不会下单、占桌或收款。
+### 员工 / 老板端
+- **角色化工作台**：登录即落到本角色首页，导航按角色收敛并带待办徽标，移动端底部导航。
+- **订单队列**：待核 → 待录 POS → 备餐中 → 待交付 → 待完结，另有待取消审批；操作后队列自动跟随，批量备妥/上桌，快捷键（`/` 搜索、1–6 切队列、R 刷新），新单标题徽标与可选声音提醒。
+- **收银一步化**：POS 开单号自动生成、收款预填、核单并收款一步完成、同桌多单合并结账（见下）。
+- **桌台管理**：开台/清台/换桌/并桌、桌台地图状态色块、用餐时长与本桌金额、桌码打印（Telegram 深链）。
+- **代录订单**：员工代录自提/外卖。
+- **收银与日结**：小票登记、差额标红定位到单、重复票号拦截、日结汇总与 CSV 导出。
+- **菜单管理**：分类/搜索、编辑、上下架、一键售罄/恢复、改价审核流（老板/店长直接生效，前线提交待审）。
+- **营销中心**：草稿/预览/发布到 Telegram 频道/下线删帖；配图可从系统图片库选（菜品图、环境图、已上传）或设备上传（校验压缩后存 R2），发布时图片文件直传 Telegram。
+- **青瓷知识中心**：资料草稿 → 审核发布 → 撤下/删除，供青瓷检索回答。
+- **财务 / CRM / 会员**：实收与退款、客户资产、会员规则与优惠券、客户评价。
+- **员工管理**：新增/编辑/停用员工与角色分配（权限见下）。
+- **操作日志**：全角色编辑行为记录，老板/店长可查（见下）。
 
-老板发布知识时需填写顾客可见的标题，系统检查标题及检索文字里的常见个人信息。复杂问题会向模型提供当前菜单与匹配的已发布资料。参考列表说明系统提供了哪些资料，仍需人工核对回答。
+## 角色与权限
 
-使用 Node.js 24 在仓库根目录执行 `node tests/qing-facts-test.mjs`、`node tests/qing-knowledge-test.mjs` 和 `node tests/qing-ai-test.mjs`。三组测试使用内存数据库和模拟外部接口。更多验收步骤见 [营业准备](LAUNCH.md#阶段二首批本地验收)。
+共 7 个角色。权限由**服务端强制**，前端隐藏不代替 API 授权（无权限返回 403）。
 
-## Project layout
-- `dist/client/` — browser UI and PDF extraction dependencies.
-- `dist/server/` — Worker API, database-backed operations, Telegram and AI integration.
-- `drizzle/` — ordered D1 SQL migrations.
-- `tests/` — local tests (Node.js 24).
-- `HANDOVER.md` — maintenance handover: current status, feature map, risks and the path to a safe first development cycle. **Read this first when taking over.**
-- `docs/audit/` — detailed backend/security, frontend/product and data/deployment audit notes.
-- `LAUNCH.md` — readiness and V22 features.
-- `TELEGRAM.md` — Telegram setup and version history.
+| 角色 | 登录首页 | 权限要点 |
+|---|---|---|
+| 老板 Owner | 经营驾驶舱（净收/待办/异常/图表） | 全部权限 |
+| 店长 Manager | 运营指挥台（取消审批置顶、桌台总览） | **与老板功能全等**：直接改菜单改价免审、直接退款、员工管理可改下级员工；不可修改老板与同级店长账号 |
+| 收银 Cashier | 收银台（队列+详情+操作同屏） | 核单、收款登记、桌台、预约、菜单售罄/上下架、CRM/会员可编辑；改价提交待审 |
+| 服务员 Waiter | 桌台地图 | 桌台开清换并、上桌交付、代录、核单、收款登记、预约确认、售罄标记 |
+| 收银兼服务员 | 双模式（默认落待办更忙一侧） | 收银 + 服务员合并权限 |
+| 厨房 Kitchen | 出餐屏 KDS（大字菜品、等待变色、一键备妥） | 备餐/备妥、售罄标记 |
+| 营销 Marketing | 营销工作台 | 营销发布、知识草稿、发券、营销数据 |
 
+**硬边界**（仅老板/店长）：取消审批、员工管理、营业正式开关、财务退款、营销与知识发布（营销角色可发营销与知识草稿）。前线员工（收银/服务员）的「查看」项均为可编辑，原则是能把事办完不求人，钱与权限的最终决定权在老板/店长，所有动作进操作日志。
 
-## Role-based admin pages (v52–v56) and legacy compatibility
-Staff land on role homepages (owner cockpit / manager command / cashier desk / waiter table map / kitchen KDS / marketing) with a role-scoped navigation bar (bottom bar on narrow screens). Legacy URLs are intentionally kept for one more cycle because bot buttons and bookmarks deep-link to them: `/operations` (orders + Qingci knowledge `#knowledge`), `/launch` (menu/settings/finance/CRM/loyalty panels), `/tables`, `/settlement`, `/reservations`, `/marketing`, `/staff`, `/audit`. No page is orphaned; each is now a role module reached from the role nav, and server-side permissions still gate every API. Revisit redirecting `/launch` panels into role pages only after bot deep links are migrated.
+## 核心业务规则
 
-## Development/deployment
-Run tests: `for f in tests/*.mjs; do node "$f" || exit 1; done`.
-Local development: `tools/migrate.sh` applies migrations to the local database only, then `tools/dev.sh` serves the Worker at `http://127.0.0.1:8788`.
-Provision a Cloudflare-compatible Workers runtime with D1 and private R2, replace placeholder resource identifiers in `dist/server/wrangler.json`, apply numbered SQL migrations to the new database, and configure secrets according to `.env.example` and `TELEGRAM.md`. Review deployment-specific origin, webhook and channel settings before deploying independently. Keep secrets in the hosting provider's secret store, not Git. The new menu and venue media are indexed in `dist/client/assets/manifest.json`. Build from the repository root so Wrangler can include `docs/menu/menu-2026.json`. This repo does not contain live customer data, runtime credentials or hosting metadata.
+### 取消申请审批
+顾客不可随便取消订单。顾客点「申请取消」后订单进入**待取消审批**、流程冻结、不从队列消失，顾客端显示「已申请取消 · 等待店长/老板确认」；老板/店长收到 Bot 通知（带同意/拒绝按钮），同意则取消并通知顾客，拒绝（可留言）则恢复原状态继续。堂食/自提/外卖一致；预约未确认可直接取消，已确认走申请制。已完结/已交付不可申请。
 
-### Production deployments
+### 收银与 POS 号
+- POS 开单号**自动生成**：`日期-桌号/渠道-序号`（如 `1229-03-01`），收银员确认即可，与收银机实际单号不一致时可修改，改动留痕。
+- 收款金额预填订单应收，小票号默认 POS 号，支付方式大按钮选现金/刷卡/其他，记住上次机台与方式。
+- 已付款场景「核单并收款」一步完成；同桌多单可合并结账；未登记收款时完结被拦截并弹窗提示 + 一键跳收银页预选该批次。
+- 真实资金与厨房出单由门店原 POS 负责；本系统记录员工确认的实收小票。**USDT 为模拟/试算流程，永不创建真实订单或收款，不得描述为真实收款**；无真实银行卡/Apple Pay/Google Pay/链上收款。
 
-Pushing to GitHub `main` triggers Cloudflare Workers Builds for `hupan-digital-dining`. Check the build result and active version in the Cloudflare Deployments tab.
+### 操作日志
+所有角色的编辑修改行为统一记录：谁（账号/角色）、何时（迪拜时间）、模块/对象（订单号/桌号/菜品/员工）、字段级旧值 → 新值、来源（后台/小程序/Bot）、结果。覆盖订单流转、取消审批、收款登记/更正/退款、桌台操作、菜单变更、营业设置、员工增删停用、营销发布下线、知识发布删除、优惠券发放核销、登录退出。日志页 `/audit` 仅老板/店长可见，可按人/角色/模块/对象/时间筛选、关键词搜索、导出 CSV；敏感操作（退款/改价/取消审批/收款更正）红标。日志只增不删，保留期建议 180 天。
 
-| Cloudflare production build setting | Value |
-| --- | --- |
-| Production branch | `main` |
-| Root directory | `/` |
-| Build command | Empty |
-| Deploy command | `npx wrangler deploy --config dist/server/wrangler.json --keep-vars` |
+### Bot 通知
+按角色分发，只推责任角色（无人时兜底店长 → 老板），不全员轰炸：
+老板收日结/取消审批/差额退款/暂停变更；店长收取消/预约/新单/超时；收银收待核待收款；服务员收待上桌/清台；厨房收备餐/停做；营销收发布结果/券核销日汇总。取消审批对老板/店长必达。
+统一图标模板区分类型（🆕 新订单、🚫 取消申请、✅/↩️ 审批结果、🍳 备餐、🔔 备妥、💰 收款、⚠️ 差额、📅 预约、🎉 完成、🛑 暂停接单、📊 日结等）：标题行 + 分隔线 + 正文 ≤5 行 + 直达按钮 ≤3；同一订单多阶段合并编辑原消息防刷屏；语言按接收人偏好，个人分类偏好可在后台或 Bot 私聊 `/alerts` 调整。通知不含顾客姓名、手机号或地址。
 
-The deployment targets `https://hupan.getlantis.ai` and uses the existing `hupan` D1 database and `hupan-knowledge` R2 bucket. Keep runtime secrets in Cloudflare Worker secrets. Database migrations are a separate, explicitly authorized operation. When a release needs a schema change, coordinate the migration before pushing code that depends on it. Production accepts real orders. See [HANDOVER.md](HANDOVER.md) for migration and production-readiness risks.
+## 技术栈与目录
 
-## Qingci AI configuration
-Both Mini App chat and private Telegram messages use `QING_AI_BASE_URL`, `QING_AI_MODEL` and `QING_AI_KEY` from Worker secrets. Set `QING_AI_BASE_URL` to the HTTPS API root, currently `https://modelflare.dev/v1`. The server appends `/chat/completions` and has no hardcoded provider hostname. Changes to the API root require updating the Worker secret, with no code change.
+Cloudflare Worker + D1 + R2，**无构建步骤**：没有 `src/`、`package.json` 或打包器，`dist/` 即实际运行代码（原生 HTML/JavaScript/CSS）。
 
-Signed-in Mini App guests, signed-in browser guests and private bot conversations can use the model. Signed-out visitors can still browse the menu; Qingci does not answer until they sign in. Requests have a 25-second timeout and never follow redirects. A successful production deployment probe returned a real reply and provider-reported usage of 4,109 tokens. The temporary probe secret was removed afterwards. This verifies the deployed AI backend, while a real Telegram client conversation still needs a separate end-to-end check.
+```
+dist/server/   Worker API：订单/桌台/收银/员工/营销/青瓷/通知/日志等模块，wrangler.json 配置
+dist/client/   静态前端：顾客小程序页、角色后台各页（operations/tables/settlement/
+               reservations/marketing/staff/audit/launch 等）与 assets（菜品图/品牌图）
+drizzle/       D1 SQL 迁移，按编号顺序 0000–0024（只追加，不改已部署旧迁移）
+tests/         Node.js 测试（node:sqlite + 外部服务 mock），共 19 组
+docs/          产品计划、验收单、门店操作卡、审计记录
+assets/        菜单 PDF、品牌源文件等原始素材
+tools/         本地开发/迁移脚本
+```
 
-Production target [hupan.getlantis.ai](https://hupan.getlantis.ai). A local checkout may be ahead of the deployed version.
+单店默认：AED、迪拜时区（Asia/Dubai）、中英双语、Telegram 渠道。订单价格、库存、桌台、优惠与收款均由服务端在下单/操作时复核，不信任浏览器提交的价格与权限。
 
-Public visibility does not grant a separate open-source license. Third-party dependencies retain their accompanying licenses.
+## 开发、测试与部署
+
+```bash
+# 跑全部测试（Node.js 24）
+for f in tests/*.mjs; do node "$f" || exit 1; done
+
+# 本地开发：先迁移本地库，再起 Worker（http://127.0.0.1:8788）
+tools/migrate.sh
+tools/dev.sh
+```
+
+- **分支流程**：功能在 `dev-muse` 分支开发，本地测试全绿后合并 `main`；推送用普通 git（SSH）。
+- **前端版本**：入口 HTML 不缓存；每次前端发布必须 bump 脚本/样式引用版本号（如 `?v=56` → `?v=57`，全站 HTML 同步），否则 Telegram WebView 会吃缓存旧脚本。
+- **部署**：推送 GitHub `main` 触发 Cloudflare Workers Builds 自动部署到 `hupan.getlantis.ai`（根目录 `/`，无构建命令，部署命令 `npx wrangler deploy --config dist/server/wrangler.json --keep-vars`）。部署后确认线上资源版本号与新功能。
+- **数据库迁移**：与代码部署分开、需明确授权；新代码依赖新 schema 时先协调迁移再推代码。部分迁移运行时可幂等补齐（以各迁移说明为准）。
+- **回滚**：上线复测不通过时将 `main` 回退到上一稳定版本，在 `dev-muse` 修复后再合并。
+
+### 环境变量与密钥
+密钥只放 Cloudflare Worker secrets / 本地 `.dev.vars`，**永不进 Git、日志或文档**。变量名见 `.env.example`：
+
+| 变量 | 用途 |
+|---|---|
+| `TELEGRAM_BOT_TOKEN` | Bot 令牌 |
+| `TELEGRAM_BOT_USERNAME` | Bot 用户名 |
+| `TELEGRAM_WEBHOOK_SECRET` / `TELEGRAM_SETUP_SECRET` | Webhook 与初始化校验 |
+| `TELEGRAM_CHANNEL` | 营销发布频道 |
+| `QING_AI_BASE_URL` / `QING_AI_MODEL` / `QING_AI_KEY` | 青瓷模型接口（服务端拼 `/chat/completions`，25 秒超时、不跟随重定向） |
+
+独立部署还需自备 Cloudflare Workers + D1 + 私有 R2，替换 `dist/server/wrangler.json` 中的资源标识并按序应用迁移；细节见 `TELEGRAM.md`。
+
+## 已知限制
+
+- **44/168 道菜无图片**（源菜单 PDF 亦无图），顾客端以统一文字卡呈现；补图（实拍或生成）待定。
+- **会员积分/会员价未正式启用**：规则与发放逻辑已实现，默认关闭，需老板在后台确认规则后启用。
+- **优惠券顾客入口待补**：后台可建券、服务端可核销，但顾客结账页尚无优惠码字段。
+- 营销无定时发布；上传素材库暂无删图入口；菜品无删除入口（下架代替）；改价待审期间该菜顾客端暂不显示。
+- 旧页面 URL（`/operations`、`/launch` 等）因 Bot 深链与书签保留兼容，后续再评估重定向到角色页。
+- 当前线上为测试环境，含测试订单与收款数据，正式对外前按清理清单处理。
+
+## 文档索引
+
+- `AGENTS.md` — 本仓库开发规则（改代码前必读）
+- `HANDOVER.md` — 交接指南：现状、功能地图、风险与安全开发路径（接手先读；注意其审计基线日期，重要结论回代码核实）
+- `LAUNCH.md` — 营业准备与验收
+- `TELEGRAM.md` — Telegram 配置与版本历史
+- `docs/湖畔_首批门店操作卡.md`、`docs/湖畔_首批发布验收.md` — 门店操作与发布验收
+- `docs/湖畔_分角色测试验收指南.md` — 分角色验收步骤
+
+公开可见不授予开源许可；第三方依赖保留其各自许可。
