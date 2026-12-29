@@ -1,13 +1,45 @@
 'use strict';
 
 const $ = id => document.getElementById(id);
-const AVAILABLE_IMAGES = new Set([
-  'menu/061.webp',
-  'venue/007.webp',
-  'venue/043.webp',
-  'venue/006.webp',
-  'venue/001.webp'
-]);
+let imageLibrary = [];
+const AVAILABLE_IMAGES = new Set();
+const imageUrlOf = v => !v ? '' : v.startsWith('upload/') ? '/api/marketing/image?key=' + encodeURIComponent(v.slice(7)) : '/assets/' + v;
+function renderImageGrid() {
+  const q = ($('imageSearch')?.value || '').trim().toLowerCase(), cat = $('imageCategory')?.value || '';
+  const list = imageLibrary.filter(x => (!cat || x.category === cat) && (!q || x.label.toLowerCase().includes(q))).slice(0, 120);
+  $('imageGrid').innerHTML = list.map(x => `<button type="button" role="option" aria-selected="${$('image').value === x.value}" data-image="${escapeHtml(x.value)}"><img loading="lazy" src="${escapeHtml(x.url)}" alt=""><small>${escapeHtml(x.label)}</small></button>`).join('')
+    || '<p class="small">' + t('没有匹配图片', 'No matching images') + '</p>';
+  const sel = imageLibrary.find(x => x.value === $('image').value);
+  $('imageSelected').textContent = $('image').value ? t('已选：', 'Selected: ') + (sel?.label || $('image').value) : t('未选图片（纯文字）', 'Text only');
+}
+async function loadImages() {
+  try {
+    const data = await api('images');
+    imageLibrary = data.images || [];
+    AVAILABLE_IMAGES.clear(); imageLibrary.forEach(x => AVAILABLE_IMAGES.add(x.value));
+  } catch {}
+  renderImageGrid(); updatePreview();
+}
+async function uploadImage(file) {
+  if (!file) return;
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 8000000) { toast(t('请选择 8MB 内的 JPG/PNG/WebP 图片', 'Choose a JPG/PNG/WebP under 8MB')); return; }
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bmp.width * scale); canvas.height = Math.round(bmp.height * scale);
+    canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.85));
+    const res = await fetch('/api/marketing/image', { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: blob });
+    const j = await res.json(); if (!res.ok) throw Error(j.error || 'invalid_image');
+    imageLibrary.unshift({ value: j.value, label: file.name || '已上传图片', category: 'upload', url: j.url });
+    AVAILABLE_IMAGES.add(j.value);
+    $('image').value = j.value;
+    $('legacyImageNotice').hidden = true;
+    renderImageGrid(); updatePreview();
+    toast(t('图片已上传并选中', 'Image uploaded and selected'));
+  } catch { toast(t('上传失败，请换一张图片重试', 'Upload failed, try another image')); }
+}
 
 let lang = 'zh';
 let campaigns = [];
@@ -132,10 +164,9 @@ function updateFieldCounts() {
 
 function updatePreview() {
   const image = $('image').value;
-  const selectedImage = $('image').selectedOptions[0];
   $('previewImg').hidden = !image;
-  $('previewImg').alt = image ? selectedImage.textContent : '';
-  if (image) $('previewImg').src = '/assets/' + image;
+  $('previewImg').alt = image ? (imageLibrary.find(x => x.value === image)?.label || '') : '';
+  if (image) $('previewImg').src = imageUrlOf(image);
   else $('previewImg').removeAttribute('src');
   $('previewTitle').textContent = $('title').value.trim() || 'HU PAN 湖畔';
   $('previewBody').textContent = $('body').value.trim() || 'Where the East Meets the World.';
@@ -180,7 +211,7 @@ function renderCampaign(campaign) {
   const title = escapeHtml(campaign.title);
   const body = escapeHtml(campaign.body);
   const status = escapeHtml(campaign.status);
-  const staleImage = campaign.image && !AVAILABLE_IMAGES.has(campaign.image);
+  const staleImage = campaign.image && AVAILABLE_IMAGES.size && !AVAILABLE_IMAGES.has(campaign.image);
   const reviewNote = campaign.status === 'review'
     ? `<p class="row-notice">${t('发布结果待核实。请先在频道检查消息，不要重复发布。', 'Delivery is unconfirmed. Check the channel first and do not publish again.')}</p>`
     : campaign.status === 'sending'
@@ -285,8 +316,8 @@ function startEditing(campaign) {
   $('title').value = campaign.title || '';
   $('body').value = campaign.body || '';
   $('target').value = campaign.target || 'home';
-  $('image').value = AVAILABLE_IMAGES.has(campaign.image) ? campaign.image : '';
-  if (campaign.image && !AVAILABLE_IMAGES.has(campaign.image)) {
+  $('image').value = campaign.image || ''; renderImageGrid();
+  if (campaign.image && AVAILABLE_IMAGES.size && !AVAILABLE_IMAGES.has(campaign.image)) {
     $('legacyImageNotice').textContent = t(
       '这篇草稿引用的旧图片已不在当前素材中，请重新选择图片或保留纯文字。',
       'The image used by this draft is no longer in the current media library. Choose a replacement or keep it text only.'
@@ -337,7 +368,7 @@ async function initialize() {
     $('status').textContent = t('员工身份已验证', 'Staff identity verified');
     $('locked').hidden = true;
     $('studio').hidden = false;
-    await refresh();
+    await refresh(); await loadImages();
   } catch (error) {
     initializationError = error.message;
     $('status').textContent = t('营销工作区暂不可用', 'Marketing workspace unavailable');
@@ -353,7 +384,7 @@ $('lang').addEventListener('click', () => {
 $('template').addEventListener('change', event => {
   const template = templates[event.target.value];
   if (!template) return;
-  [$('title').value, $('body').value, $('image').value, $('target').value] = template;
+  [$('title').value, $('body').value, $('image').value, $('target').value] = template; renderImageGrid();
   $('legacyImageNotice').hidden = true;
   updateFieldCounts();
   updatePreview();
@@ -365,10 +396,17 @@ $('template').addEventListener('change', event => {
     updatePreview();
   });
 });
-['image', 'target'].forEach(id => $(id).addEventListener('change', updatePreview));
-$('image').addEventListener('change', () => {
+$('target').addEventListener('change', updatePreview);
+$('imageSearch').addEventListener('input', renderImageGrid);
+$('imageCategory').addEventListener('change', renderImageGrid);
+$('imageGrid').addEventListener('click', event => {
+  const b = event.target.closest('[data-image]'); if (!b) return;
+  $('image').value = b.dataset.image;
   $('legacyImageNotice').hidden = true;
+  renderImageGrid(); updatePreview();
 });
+$('imageNone').addEventListener('click', () => { $('image').value = ''; renderImageGrid(); updatePreview(); });
+$('imageUpload').addEventListener('change', event => { uploadImage(event.target.files[0]); event.target.value = ''; });
 
 $('compose').addEventListener('submit', async event => {
   event.preventDefault();

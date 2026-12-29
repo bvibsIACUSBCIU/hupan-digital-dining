@@ -98,15 +98,24 @@
             <textarea id="body" maxlength="850" rows="7" required aria-describedby="bodyCount"></textarea>
             <div class="field-foot"><span data-zh="支持中英文，发布前请核对经营信息" data-en="Chinese and English supported. Check business details before publishing.">支持中英文，发布前请核对经营信息</span><span id="bodyCount">0 / 850</span></div>
 
-            <label for="image" data-zh="配图" data-en="Image">配图</label>
-            <select id="image">
-              <option value="" data-zh="不使用图片" data-en="Text only">不使用图片</option>
-              <option value="menu/061.webp">北京烤鸭菜品图 / Peking duck</option>
-              <option value="venue/007.webp">餐桌细节 / Table setting</option>
-              <option value="venue/043.webp">水岸餐桌 / Waterfront table</option>
-              <option value="venue/006.webp">餐厅环境 / Dining room</option>
-              <option value="venue/001.webp">露台夜景 / Terrace at night</option>
-            </select>
+            <label data-zh="配图（系统图片或设备上传）" data-en="Image (library or upload)">配图（系统图片或设备上传）</label>
+            <input type="hidden" id="image" value="">
+            <div class="image-picker">
+              <div class="row">
+                <input id="imageSearch" type="search" placeholder="搜索菜品图 / Search images" aria-label="搜索图片">
+                <select id="imageCategory" aria-label="图片分类">
+                  <option value="">全部 / All</option>
+                  <option value="menu">菜品图 / Dishes</option>
+                  <option value="venue">餐厅环境 / Venue</option>
+                  <option value="upload">已上传 / Uploaded</option>
+                </select>
+                <label class="tertiary" for="imageUpload">从设备上传 / Upload</label>
+                <input id="imageUpload" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+                <button type="button" class="tertiary" id="imageNone">不使用图片 / Text only</button>
+              </div>
+              <p id="imageSelected" class="small"></p>
+              <div id="imageGrid" class="image-grid" role="listbox" aria-label="系统图片"></div>
+            </div>
             <p id="legacyImageNotice" class="inline-notice" hidden></p>
 
             <label for="target" data-zh="按钮跳转入口" data-en="Button destination">按钮跳转入口</label>
