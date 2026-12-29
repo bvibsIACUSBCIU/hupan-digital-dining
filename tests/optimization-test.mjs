@@ -6,21 +6,21 @@ for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>
   const src=read('dist/client/'+f).replace(/\/\*[\s\S]*?\*\//g,'');
   assert(!/(^|[^.\w])(confirm|alert|prompt)\s*\(/.test(src),f+' still uses a native dialog');
 }
-// v58 everywhere, modal loaded before business scripts.
+// v59 everywhere, modal loaded before business scripts.
 for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>x.endsWith('.html'))){
   const src=read('dist/client/'+f);
   assert(!src.includes('v46'),f+' still references v45');
-  for(const m of src.matchAll(/\?v=(\d+)/g))assert.equal(m[1],'58',f+' has ?v='+m[1]);
+  for(const m of src.matchAll(/\?v=(\d+)/g))assert.equal(m[1],'59',f+' has ?v='+m[1]);
 }
 const index=read('dist/client/index.html');
-assert(index.includes('data-release="58"')&&index.includes('/v58/app.js?v=58')&&index.includes('/v58/dining.js?v=58'));
-assert(index.indexOf('confirm-modal.js')<index.indexOf('/v58/app.js'));
+assert(index.includes('data-release="59"')&&index.includes('/v59/app.js?v=59')&&index.includes('/v59/dining.js?v=59'));
+assert(index.indexOf('confirm-modal.js')<index.indexOf('/v59/app.js'));
 assert(read('dist/server/index.js').includes('versionedScript'),'worker serves versioned scripts');
-// v58 admin shell on every management page, legacy entries converged.
+// v59 admin shell on every management page, legacy entries converged.
 for(const f of ['operations.html','tables.html','settlement.html','marketing.html','launch.html','audit.html','staff.html','reservations.html','staff-login.html']){
   const src=read('dist/client/'+f);
-  assert(src.includes('/admin.css?v=58'),f+' missing admin.css');
-  assert(src.includes('/role-nav.js?v=58'),f+' missing role shell');
+  assert(src.includes('/admin.css?v=59'),f+' missing admin.css');
+  assert(src.includes('/role-nav.js?v=59'),f+' missing role shell');
 }
 const shell=read('dist/client/role-nav.js');
 assert(shell.includes('hp-shell-nav')&&shell.includes('shortcutBlocked')&&shell.includes('pushLayer')&&shell.includes('aria-current'));
@@ -69,6 +69,16 @@ assert(read('dist/client/staff-ui.js').includes('会话立即失效')&&read('dis
 assert(read('dist/client/audit.js').includes('audit-change')&&read('dist/client/audit.css').includes('position:sticky'));
 assert(read('dist/client/staff-login.html').includes('/stafflogin')&&read('dist/client/staff-login.html').includes('必达通知'));
 
+// v59 batch3 acceptance fixes: detail back truly hides layer; deep links survive staff login.
+assert(ops.includes('detailOpen')&&ops.includes("aside.hidden=true")&&ops.includes('if(!detailOpen)'),'detail close must hide layer and not reopen on refresh');
+assert(ops.includes("q.set('order',ord)")&&ops.includes("q.set('hash'"),'operations 401 must preserve order/hash through login');
+const login=read('dist/client/staff-login.js');
+assert(login.includes('nextOrder')&&login.includes('nextHash')&&login.includes("'?order='+encodeURIComponent(nextOrder)"),'staff login must restore deep-link target');
+assert(read('dist/client/launch-ui.js').includes('&hash='),'launch 401 must preserve anchor');
+assert(read('dist/client/settlement.js').includes('next=settlement&order='),'settlement login must preserve preselected order');
+assert(read('dist/client/tables.html').includes('/staff-login?next=tables'),'tables login must return to tables');
+assert(read('dist/client/reservations.html').includes('/staff-login?next=reservations'),'reservations login must return to reservations');
+
 import {execFileSync} from 'node:child_process';
 for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>x.endsWith('.js')))execFileSync(process.execPath,['--check',new URL('../dist/client/'+f,import.meta.url).pathname]);
-console.log('PASS optimization v58 batch2 + no native dialogs, v58, settle-and-complete, queue follow, clear-table prompt, startapp table code, bind entry, text cards, history retention.');
+console.log('PASS optimization v59 batch3 acceptance + no native dialogs, v58, settle-and-complete, queue follow, clear-table prompt, startapp table code, bind entry, text cards, history retention.');
