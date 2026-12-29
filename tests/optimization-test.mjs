@@ -6,15 +6,15 @@ for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>
   const src=read('dist/client/'+f).replace(/\/\*[\s\S]*?\*\//g,'');
   assert(!/(^|[^.\w])(confirm|alert|prompt)\s*\(/.test(src),f+' still uses a native dialog');
 }
-// v46 everywhere, modal loaded before business scripts.
+// v47 everywhere, modal loaded before business scripts.
 for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>x.endsWith('.html'))){
   const src=read('dist/client/'+f);
-  assert(!src.includes('v45'),f+' still references v45');
-  for(const m of src.matchAll(/\?v=(\d+)/g))assert.equal(m[1],'46',f+' has ?v='+m[1]);
+  assert(!src.includes('v46'),f+' still references v45');
+  for(const m of src.matchAll(/\?v=(\d+)/g))assert.equal(m[1],'47',f+' has ?v='+m[1]);
 }
 const index=read('dist/client/index.html');
-assert(index.includes('data-release="46"')&&index.includes('/v46/app.js?v=46')&&index.includes('/v46/dining.js?v=46'));
-assert(index.indexOf('confirm-modal.js')<index.indexOf('/v46/app.js'));
+assert(index.includes('data-release="47"')&&index.includes('/v47/app.js?v=47')&&index.includes('/v47/dining.js?v=47'));
+assert(index.indexOf('confirm-modal.js')<index.indexOf('/v47/app.js'));
 // Key behaviours wired.
 const ops=read('dist/client/operations-ui.js');
 assert(ops.includes('登记收款并完结')&&ops.includes('尚未登记收款')&&ops.includes('/settlement?order='));
@@ -24,4 +24,9 @@ assert(dining.includes('t_')&&dining.includes('bindTable')&&dining.includes('dis
 assert(read('dist/server/tables.js').includes('startapp=t_'));
 assert(read('dist/server/operations.js').includes("status IN ('completed','cancelled','rejected')"));
 assert(read('dist/client/settlement.js').includes("get('order')"));
-console.log('PASS optimization: no native dialogs, v46, settle-and-complete, queue follow, clear-table prompt, startapp table code, bind entry, text cards, history retention.');
+assert(read('dist/client/tables.js').includes('并桌：')&&read('dist/client/tables.js').includes('已用餐'));
+assert(read('dist/server/marketing.js').includes('deleteMessage')&&read('dist/client/marketing-ui.js').includes('下线并删除'));
+assert(read('dist/server/qing-knowledge.js').includes('knowledge/delete')&&read('dist/client/knowledge-ui.js').includes('kbDelete'));
+assert(ops.includes('hpTodo')&&ops.includes('hpBulk')&&ops.includes('hpSound'));
+assert(read('dist/client/launch-ui.js').includes('一键售罄'));
+console.log('PASS optimization: no native dialogs, v47, settle-and-complete, queue follow, clear-table prompt, startapp table code, bind entry, text cards, history retention.');

@@ -68,7 +68,7 @@ export async function knowledgeApi(r,e,ctx){
   let id=form.get('id')||'',title=text(form.get('title'),120),category=form.get('category'),raw=form.get('body'),body=typeof raw==='string'?raw.trim():'';
   const rev=Number(form.get('revision')||0);
   if(!title||!categories.has(category)||body.length>maxBody)return ctx.bad('invalid_document',400);
-  let doc=null;if(id){if(!idValid(id))return ctx.bad('invalid_id',400);doc=await e.DB.prepare('SELECT * FROM qing_knowledge WHERE id=?').bind(id).first();if(!doc)return ctx.bad('not_found',404);if(doc.revision!==rev)return ctx.bad('revision_conflict',409)}else{
+  let doc=null;if(id){if(!idValid(id))return ctx.bad('invalid_id',400);doc=await e.DB.prepare('SELECT * FROM qing_knowledge WHERE id=?').bind(id).first();if(!doc)return ctx.bad('not_found',404);if(doc.revision!==rev){if(doc.title===title&&doc.category===category&&doc.body===body)return ctx.json({id,revision:doc.revision,idempotent:true});return ctx.bad('revision_conflict',409)}}else{
    if(Number((await e.DB.prepare('SELECT COUNT(*) AS n FROM qing_knowledge').first())?.n)>=200)return ctx.bad('knowledge_limit',409);id=crypto.randomUUID()
   }
   let fileKey=doc?.file_key||null,fileName=doc?.file_name||null,fileSize=doc?.file_size||null,newKey=null;
@@ -104,6 +104,15 @@ export async function knowledgeApi(r,e,ctx){
   ss.push(db.prepare('UPDATE qing_knowledge SET published_revision=?,published_at=? WHERE id=? AND revision=?').bind(on?d.revision:null,on?Date.now():null,d.id,d.revision));
   const rs=await db.batch(ss);if(rs.at(-1).meta?.changes!==1)return ctx.bad('revision_conflict',409);
   return ctx.json({ok:true,published:on})
+ }
+ if(p==='/api/operations/knowledge/delete'&&method==='POST'){
+  let x;try{x=await r.json()}catch{return ctx.bad('invalid_request',400)}
+  if(!idValid(x?.id)||x.confirm!==true)return ctx.bad('confirmation_required',400);
+  const d=await e.DB.prepare('SELECT id,file_key FROM qing_knowledge WHERE id=?').bind(x.id).first();
+  if(!d)return ctx.bad('not_found',404);
+  await e.DB.batch([e.DB.prepare('DELETE FROM qing_knowledge_chunks WHERE doc_id=?').bind(d.id),e.DB.prepare('DELETE FROM qing_knowledge_revisions WHERE doc_id=?').bind(d.id),e.DB.prepare('DELETE FROM qing_knowledge WHERE id=?').bind(d.id)]);
+  if(d.file_key&&e.KB_FILES)try{await e.KB_FILES.delete(d.file_key)}catch{}
+  return ctx.json({ok:true,deleted:true})
  }
  return ctx.bad('not_found',404)
 }

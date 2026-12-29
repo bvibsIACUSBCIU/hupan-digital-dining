@@ -399,3 +399,57 @@ init();
 let qingLoading=false;
 async function loadQingMetrics(){if(qingLoading||!data||data.kitchen)return;qingLoading=true;try{const x=await api('qing-usage'),s=x.summary||{};const metric=(zh,en,n)=>row(t(zh,en),String(n??0));$('qingMetrics').innerHTML=metric('今日模型请求','Model requests today',s.calls)+metric('今日剩余次数','Calls remaining',x.remaining)+metric('服务宾客','Guests',s.guests)+metric('成功回应','Successful replies',s.successful)+metric('失败请求','Failed requests',s.failed)+metric('已报告输入 Token','Reported input tokens',s.input_tokens)+metric('已报告输出 Token','Reported output tokens',s.output_tokens)+metric('已报告总 Token','Reported total tokens',s.total_tokens)+metric('返回用量的请求','Calls reporting usage',s.reported)+metric('AI 咨询后正式订单','Live orders after AI chat',x.assisted?.orders)+metric('AI 咨询后预约','Bookings after AI chat',x.bookings?.requests)+row(t('AI 咨询关联净实收','AI-associated collected revenue'),money(x.assisted?.revenue));$('qingNote').textContent=(x.near_limit?t('今日模型额度已使用至少 80%，请关注余量。','At least 80% of daily calls used. '):'')+(x.configured?t('已配置模型接口','Model endpoint configured'):t('模型待配置','Model not configured'))+' · '+x.day+' · '+t('每日总请求上限 ','Daily total request cap ')+x.daily_global_limit+' · '+t('单客户上限 ','Per guest cap ')+x.daily_user_limit+' · '+t('仅统计供应商返回用量；成本待确认。AI 关联指下单前24小时成功咨询，不代表因果。','Provider-reported tokens only; pricing pending. Association means successful AI chat within 24 hours before order, not causal attribution.')}catch(e){$('qingNote').textContent=reason(e.message)}finally{qingLoading=false}}
 $('qingRefresh').onclick=loadQingMetrics;
+
+/* v47 管理体验：待办汇总一屏、导航/标题徽标、新单声音提醒、批量推进、快捷键、记住队列。
+   原则：减少点击与跨页，状态一眼可见；批量操作仍逐单走服务端校验。 */
+let hpPrevSubmitted=null;
+function hpBeep(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const ctx=hpBeep.ctx||(hpBeep.ctx=new C());const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=880;g.gain.setValueAtTime(.12,ctx.currentTime);g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.35);o.connect(g).connect(ctx.destination);o.start();o.stop(ctx.currentTime+.4)}catch{}}
+async function hpBulk(status,orders,label){
+ if(!orders.length)return;
+ const refs=orders.map(o=>(o.table_id||fulfil(o.fulfil))+' '+o.id.slice(0,11)).join('\n');
+ if(!await hpConfirm(t('批量','Bulk ')+label+' '+orders.length+t(' 单？\n',' orders?\n')+refs,{confirmText:t('确认批量','Confirm bulk')}))return;
+ let ok=0;const failed=[];
+ for(const o of orders){try{await api('status',{type:'order',id:o.id,status});ok++}catch{failed.push(o.id)}}
+ toast(t('批量完成：成功 ','Bulk done: ')+ok+(failed.length?t('，失败 ',' failed ')+failed.length+'（'+failed.join(', ')+'）':''));
+ await refresh();
+}
+function hpEnhance(){
+ if(!data||data.kitchen&&false)return;
+ const counts={};for(const o of data.orders||[]){const q=orderQueue(o);if(q)counts[q]=(counts[q]||0)+1}
+ const submitted=counts.submitted||0;
+ document.title=(submitted?'('+submitted+') ':'')+'HU PAN · '+t('经营运营中心','Operations');
+ if(hpPrevSubmitted!=null&&submitted>hpPrevSubmitted){toast(t('有新订单待核 · 共 ','New order to review · ')+submitted);if(localStorage.getItem('hpSound')==='1')hpBeep()}
+ hpPrevSubmitted=submitted;
+ let bar=$('hpTodo');
+ if(!bar){bar=document.createElement('div');bar.id='hpTodo';bar.className='hp-todo';$('queues').before(bar)}
+ const oldest=(data.orders||[]).filter(o=>o.status==='submitted').sort((a,b)=>a.created_at-b.created_at)[0];
+ const wait=oldest?Math.max(0,Math.round((Date.now()-oldest.created_at)/60000)):null;
+ const item=(q,zh,en)=>'<button type="button" class="tertiary'+((counts[q]||0)?' hp-hot':'')+'" data-hp-queue="'+q+'">'+t(zh,en)+' <b>'+(counts[q]||0)+'</b></button>';
+ bar.innerHTML='<strong>'+t('待办','To do')+'</strong>'+item('submitted','待核','Review')+item('pos','待录 POS','POS')+item('preparing','备餐中','Preparing')+item('ready','待交付','Handover')+item('settle','待完结','Complete')
+  +(wait!=null?'<span class="'+(wait>=10?'alert':'')+'">'+t('最久等待 ','Longest wait ')+wait+t(' 分钟',' min')+'</span>':'<span>'+t('暂无待核新单','No new orders waiting')+'</span>')
+  +'<button type="button" class="tertiary" id="hpSound">'+(localStorage.getItem('hpSound')==='1'?t('新单声音：开','New-order sound: on'):t('新单声音：关','New-order sound: off'))+'</button>'
+  +'<span class="small">'+t('快捷键：/ 搜索 · 1-6 队列 · R 刷新','Keys: / search · 1-6 queues · R refresh')+'</span>';
+ bar.querySelectorAll('[data-hp-queue]').forEach(b=>b.onclick=()=>{queue=b.dataset.hpQueue;$('statusFilter').value='';localStorage.setItem('hpQueue',queue);drawList()});
+ bar.querySelector('#hpSound').onclick=()=>{const on=localStorage.getItem('hpSound')==='1';localStorage.setItem('hpSound',on?'0':'1');if(!on)hpBeep();hpEnhance()};
+ let bulk=$('hpBulk');
+ if(!bulk){bulk=document.createElement('div');bulk.id='hpBulk';bulk.className='hp-todo';$('list').before(bulk)}
+ const prep=(data.orders||[]).filter(o=>o.status==='preparing');
+ const serve=(data.orders||[]).filter(o=>o.status==='ready'&&!o.delivered_at&&o.fulfil==='dinein');
+ bulk.innerHTML=(prep.length?'<button type="button" class="tertiary" id="hpBulkReady">'+t('批量标记备妥（','Bulk mark ready (')+prep.length+'）</button>':'')
+  +(serve.length?'<button type="button" class="tertiary" id="hpBulkServe">'+t('批量标记已上桌（','Bulk mark served (')+serve.length+'）</button>':'');
+ if(prep.length)bulk.querySelector('#hpBulkReady').onclick=()=>hpBulk('ready',prep,t('标记备妥','mark ready'));
+ if(serve.length)bulk.querySelector('#hpBulkServe').onclick=()=>hpBulk('deliver',serve,t('标记已上桌','mark served'));
+ bulk.hidden=!prep.length&&!serve.length;
+}
+const hpDraw0=draw;draw=function(){hpDraw0();try{hpEnhance()}catch{}};
+document.addEventListener('keydown',e=>{
+ if(e.metaKey||e.ctrlKey||e.altKey||document.querySelector('dialog[open]'))return;
+ const tag=document.activeElement?.tagName;
+ if(e.key==='/'&&!['INPUT','TEXTAREA','SELECT'].includes(tag)){e.preventDefault();$('search')?.focus();return}
+ if(['INPUT','TEXTAREA','SELECT'].includes(tag))return;
+ const queues=['submitted','guest','pos','preparing','ready','settle'];
+ if(/^[1-6]$/.test(e.key)){queue=queues[Number(e.key)-1];$('statusFilter').value='';localStorage.setItem('hpQueue',queue);drawList()}
+ else if(e.key.toLowerCase()==='r')refresh();
+});
+try{const saved=localStorage.getItem('hpQueue');if(saved)queue=saved}catch{}
+

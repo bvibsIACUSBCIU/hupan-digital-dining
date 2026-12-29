@@ -156,7 +156,7 @@ function formatDate(value) {
 function campaignStatus(status) {
   return ({
     draft: t('草稿', 'Draft'),
-    published: t('已发布', 'Published'),
+    published: t('已发布', 'Published'), unpublished: t('已下线（频道消息待手动删）', 'Unpublished (delete channel post manually)'),
     sending: t('发布中', 'Sending'),
     review: t('待核实', 'Review required')
   })[status] || t('状态未知', 'Status unavailable');
@@ -194,11 +194,10 @@ function renderCampaign(campaign) {
     actions = `<button class="tertiary" type="button" data-action="edit" data-id="${id}">${t('编辑', 'Edit')}</button>
       <button class="primary" type="button" data-action="publish" data-id="${id}"${staleImage ? ' disabled' : ''}>${staleImage ? t('需更换图片', 'Replace image first') : t('发布到频道', 'Publish to channel')}</button>
       <button class="text-button" type="button" data-action="delete" data-id="${id}">${t('删除', 'Delete')}</button>`;
-  } else if (campaign.status === 'published' && campaign.message_id) {
+  } else if (campaign.status === 'published' || campaign.status === 'unpublished') {
     const channel = String(window.marketingChannel || '').replace(/^@/, '');
-    if (channel) {
-      actions = `<a class="tertiary" href="https://t.me/${encodeURIComponent(channel)}/${Number(campaign.message_id)}" target="_blank" rel="noopener noreferrer">${t('查看频道消息', 'View channel post')}</a>`;
-    }
+    const view = channel && campaign.message_id ? `<a class="tertiary" href="https://t.me/${encodeURIComponent(channel)}/${Number(campaign.message_id)}" target="_blank" rel="noopener noreferrer">${t('查看频道消息', 'View channel post')}</a>` : '';
+    actions = view + `<button class="text-button" type="button" data-action="delete" data-id="${id}">${campaign.status==='published'?t('下线并删除','Unpublish & delete'):t('删除记录','Delete record')}</button>`;
   }
   return `<article class="campaign-row status-${status}">
     <div class="campaign-content">
@@ -405,14 +404,14 @@ $('campaigns').addEventListener('click', async event => {
   const message = publish
     ? t(`确认发送到官方频道？\n\n${campaign.title}`, `Publish to the official channel?\n\n${campaign.title}`)
     : t(`删除这篇草稿？\n\n${campaign.title}`, `Delete this draft?\n\n${campaign.title}`);
-  const confirmed = await askConfirm(message, publish ? t('发布', 'Publish') : t('删除草稿', 'Delete draft'));
+  const confirmed = await askConfirm(publish?message:t(`确定删除「${campaign.title}」？${campaign.status==='published'?'将同时删除频道消息；若机器人无删除权限，将标记下线并提示手动删除。':'此操作不可恢复。'}`, `Delete "${campaign.title}"? ${campaign.status==='published'?'The channel post will also be deleted if the bot has permission; otherwise it is marked unpublished for manual deletion.':'This cannot be undone.'}`), publish ? t('发布', 'Publish') : t('确认删除', 'Delete'));
   if (!confirmed) return;
 
   button.disabled = true;
   try {
-    await api(action, { id: campaign.id, confirm: true });
+    const result=await api(action, { id: campaign.id, confirm: true });
     await refresh();
-    toast(publish ? t('已发布到频道', 'Published to channel') : t('草稿已删除', 'Draft deleted'));
+    toast(publish ? t('已发布到频道', 'Published to channel') : result?.manual_delete_required ? t('已标记下线：机器人无权删除频道消息，请在 Telegram 频道手动删除该帖。','Marked unpublished: the bot cannot delete the channel post. Delete it manually in Telegram.') : result?.channel_deleted ? t('已下线，频道消息已删除','Unpublished and channel post deleted') : t('已删除', 'Deleted'));
   } catch (error) {
     toast(reason(error.message));
     await refresh().catch(() => {});
@@ -465,3 +464,13 @@ if (window.Telegram?.WebApp) {
   if (typeof window.Telegram.WebApp.expand === 'function') window.Telegram.WebApp.expand();
 }
 initialize();
+
+/* v47：记住上次营销目标入口与配图选择。 */
+(function(){try{
+ const target=$('target'),image=$('image');
+ if(target&&localStorage.getItem('hpMkTarget'))target.value=localStorage.getItem('hpMkTarget');
+ if(image&&localStorage.getItem('hpMkImage')!=null)image.value=localStorage.getItem('hpMkImage');
+ target?.addEventListener('change',()=>localStorage.setItem('hpMkTarget',target.value));
+ image?.addEventListener('change',()=>localStorage.setItem('hpMkImage',image.value));
+}catch{}})();
+
