@@ -21,7 +21,7 @@ function paintMethodAvailability(){
   const methods=book?.methods||['cash','card'];
   document.querySelectorAll('#payMethods [data-method]').forEach(b=>{
     const ok=methods.includes(b.dataset.method);
-    b.disabled=!ok;b.title=ok?'':t('待数据库迁移启用','Pending DB migration');
+    b.disabled=!ok;b.hidden=!ok; /* 支付方式来自服务端 methods，未启用不展示 */
   });
   if(!methods.includes($('method').value))setMethod('cash');
 }
@@ -103,7 +103,8 @@ function renderBatches(selected){
         if(first){$('ticket').value=String(first.pos_ref).trim();$('ticket').dataset.auto=$('ticket').value}
         preview();$('save').focus();
       });
-      btn.className='link';$('batches').append(btn);
+      btn.className='link';btn.title=t('合单只合已录 POS 的同餐次批次；待核单不在此混收','Merge covers POS-entered batches of one sitting only');
+      $('batches').append(btn);
     }
   }
   $('editor').textContent=correction?t('更正差异票','Correct discrepancy'):t('收银机小票','POS receipt');
@@ -115,7 +116,7 @@ function renderBatches(selected){
     check.checked=selected.has(order.id);
     const title=order.fulfil==='dinein'?t('桌 ','Table ')+(order.table_id||'—'):
       order.fulfil==='pickup'?t('自提','Pickup'):t('外卖','Delivery');
-    meta.append(el('strong',title+' · '+(order.pos_ref||'—')),el('small',order.id));
+    meta.append(el('strong',title+' · POS '+(order.pos_ref||'—')),el('small',order.id+' · '+(order.status==='ready'?t('已备妥','Ready'):t('备餐中','Preparing'))));
     label.dataset.orderId=order.id;label.append(check,meta,el('b',money(order.total_fils)));
     $('batches').append(label);
   }
@@ -226,6 +227,8 @@ function renderTickets(){
         $('reference').value='';
         $('refund').returnValue='';
         $('refundInfo').textContent=no+' · AED '+money(x.amount_fils)+' · '+(book.mode==='trial'?t('演练','Training'):t('正式','Live'));
+        const releaseLayer=window.hpShell?.pushLayer(()=>$('refund').close('cancel'));
+        $('refund').addEventListener('close',()=>releaseLayer?.(),{once:true});
         $('refund').showModal();
       }));
     }
@@ -367,8 +370,9 @@ sync();
  }catch{}
  document.querySelectorAll('#payMethods [data-method]').forEach(b=>b.onclick=()=>{if(!b.disabled)setMethod(b.dataset.method)});
  document.addEventListener('keydown',e=>{
-  if(e.metaKey||e.ctrlKey||e.altKey||document.querySelector('dialog[open]'))return;
-  if(['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName))return;
+  if(window.hpShell?hpShell.shortcutBlocked(e)
+    :(e.metaKey||e.ctrlKey||e.altKey||e.isComposing||document.querySelector('dialog[open]')
+      ||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)||document.activeElement?.isContentEditable))return;
   const k={'1':'cash','2':'card','3':'other'}[e.key];
   if(k&&(!$('payMethods').querySelector('[data-method="'+k+'"]')?.disabled)){e.preventDefault();setMethod(k)}
  });

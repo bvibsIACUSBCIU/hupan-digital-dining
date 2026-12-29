@@ -118,7 +118,8 @@ function dialog(action,r){
  $('confirm').textContent=t('确认','Confirm');
  $('confirm').hidden=false;
  submit=null;
- if(!panel.open)panel.showModal();
+ if(!panel.open){const releaseLayer=window.hpShell?.pushLayer(()=>panel.close());
+  panel.addEventListener('close',()=>releaseLayer?.(),{once:true});panel.showModal()}
  panel.scrollTop=0
 }
 function input(label,el){
