@@ -1,6 +1,6 @@
 'use strict';
 const catalogDiagnosticsData=document.documentElement.dataset;
-catalogDiagnosticsData.diningVersion='v42';
+catalogDiagnosticsData.diningVersion='v43';
 let tableCode=new URLSearchParams(location.search).get('table');
 let manual=false,manualId=null,table=null,tableLoading=false,tableEnded=false;
 let catalogReady=false,catalogLoading=false,catalogError=false,catalogRequest=null,working=false,invoice=null;

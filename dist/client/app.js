@@ -1,8 +1,10 @@
 'use strict';
-document.documentElement.dataset.appVersion='v42';
+document.documentElement.dataset.appVersion='v43';
 const get=(k,d)=>{try{return JSON.parse(localStorage.getItem('hp3-'+k))??d}catch{return d}};
 const set=(k,v)=>{try{localStorage.setItem('hp3-'+k,JSON.stringify(v))}catch{}};
-const telegramParams=new URLSearchParams(location.hash.slice(1));
+const menuHash='#hp-menu';
+const launchHash=location.hash===menuHash?'':location.hash;
+const telegramParams=new URLSearchParams(launchHash.slice(1));
 function telegramLaunch(web=window.Telegram?.WebApp){
  const initData=telegramParams.get('tgWebAppData')||web?.initData||'';
  const data=new URLSearchParams(initData);
@@ -67,10 +69,10 @@ function syncTelegramBackButton(){
   if(history.state?.page==='home'||!navigationDepth)back.hide();else back.show();
  }catch{}
 }
-const go=(page,{replace=false}={})=>{
+const go=(page,{replace=false,url=location.href}={})=>{
  const changed=S.page!==page||history.state?.page!==page||history.state?.item!==S.item||(page==='order'&&history.state?.order!==focusedOrder);
  S.page=page;
- if(changed)try{if(!replace)navigationDepth++;history[replace?'replaceState':'pushState'](pageState(),'')}catch{}
+ if(changed||url!==location.href)try{if(!replace)navigationDepth++;history[replace?'replaceState':'pushState'](pageState(),'',url)}catch{}
  render();scrollPageTop();trackPage(page);syncTelegramBackButton();if(page==='orders'||page==='order')loadMyActivity()
 };
 window.addEventListener('popstate',event=>{
@@ -84,7 +86,14 @@ window.addEventListener('popstate',event=>{
  Object.assign(S,{page:event.state.page||'home',item:event.state.item??null,story:event.state.story||'porcelain',profileReturn:event.state.profileReturn||'member'});
  render();scrollPageTop();syncTelegramBackButton();if(S.page==='orders'||S.page==='order')loadMyActivity();
 });
-const openMenu=(filter='all')=>{S.filter=filter;S.query='';go('menu');refreshCatalog()};
+const openMenu=(filter='all',navigation)=>{S.filter=filter;S.query='';go('menu',navigation);refreshCatalog()};
+// Native activation creates the history entry. Restore the launch fragment in that entry for Telegram's SDK.
+function enterLinkedMenu(){
+ if(location.hash!==menuHash)return;
+ navigationDepth++;
+ openMenu('all',{replace:true,url:location.pathname+location.search+launchHash});
+}
+window.addEventListener('hashchange',enterLinkedMenu);
 const language=()=>{
  S.lang=S.lang==='zh'?'en':'zh';set('language',S.lang);
  try{sessionStorage.setItem('hp3-language',S.lang)}catch{}
@@ -289,15 +298,16 @@ function initTelegram(){
  },{once:true});
 }
 async function startTelegram(){
- const params=new URLSearchParams(location.search),depth=navigationDepth;
- render();
+ const params=new URLSearchParams(location.search),view=params.get('view');
+ if(location.hash===menuHash||view==='menu')openMenu('all',{replace:true,url:location.pathname+location.search+launchHash});
+ else render();
+ const depth=navigationDepth;
  loadTelegramConfig();
  const session=readTelegramSession();
  const web=await waitForTelegram();
  activateTelegram(web);
  const start=telegramLaunch(web).start||params.get('tgWebAppStartParam')||'';
  const targets=['home','menu','cart','reserve','ai','member','tea','orders'];
- const view=params.get('view');
  const campaign=start.match(/^c_([a-f0-9-]{36})_(home|menu|reserve|ai|member|tea)$/);
  const cid=campaign?.[1]||params.get('campaign');
  const dest=targets.includes(view)?view:tableCode?'menu':campaign?.[2]||(targets.includes(start)?start:'home');
@@ -341,15 +351,14 @@ function followTab(event){
  if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
  const target=event.currentTarget.dataset.page;
  event.preventDefault();
- if(target==='menu')openMenu();
- else if(target==='reserve')book('casual');
+ if(target==='reserve')book('casual');
  else go(target);
 }
 function drawNav(page){
  if(bar.lang!==S.lang){
   bar.lang=S.lang;
-  bar.innerHTML=nav.map(([key,glyph,en,zh])=>'<a href="'+pageHref(key)+'" data-page="'+key+'">'+icon(glyph)+T(en,zh)+'</a>').join('');
-  for(const link of bar.children)link.addEventListener('click',followTab);
+  bar.innerHTML=nav.map(([key,glyph,en,zh])=>'<a href="'+(key==='menu'?menuHash:pageHref(key))+'" data-page="'+key+'">'+icon(glyph)+T(en,zh)+'</a>').join('');
+  for(const link of bar.children)if(link.dataset.page!=='menu')link.addEventListener('click',followTab);
  }
  const active=['cart','checkout','detail'].includes(page)?'menu':page;
  for(const link of bar.children){
@@ -359,12 +368,10 @@ function drawNav(page){
  }
 }
 const appRoot=document.getElementById('app');
-function handlePrimaryNavigation(event){
- const control=event.currentTarget;
- if(!control||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+function handleBasketNavigation(event){
+ if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
  event.preventDefault();
- if(control.hasAttribute('data-menu-entry'))openMenu();
- else go('cart');
+ go('cart');
 }
 function handleMenuRetry(event){
  if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
@@ -373,10 +380,10 @@ function handleMenuRetry(event){
  refreshCatalog({force:true});
 }
 function bindPrimaryNavigation(){
- for(const control of appRoot.querySelectorAll('[data-menu-entry],[data-basket-entry],a[data-basket]')){
+ for(const control of appRoot.querySelectorAll('[data-basket-entry],a[data-basket]')){
   if(control.primaryNavigationBound)continue;
   control.primaryNavigationBound=true;
-  control.addEventListener('click',handlePrimaryNavigation,true);
+  control.addEventListener('click',handleBasketNavigation,true);
  }
  for(const control of appRoot.querySelectorAll('[data-menu-retry]')){
   if(control.menuRetryBound)continue;
