@@ -22,17 +22,19 @@ async function lookup(r,e,ctx,url){
  return ctx.json(data)
 }
 
-async function list(db,ctx,canConfigure){
- const {results}=await db.prepare(`SELECT t.id,t.area,t.capacity,t.enabled,t.dining_id AS diningId,
+async function list(e,ctx,canConfigure){
+ const {results}=await e.DB.prepare(`SELECT t.id,t.area,t.capacity,t.enabled,t.dining_id AS diningId,
   ${version('t')} AS version,
   (SELECT count(*) FROM guest_orders WHERE dining_id=t.dining_id AND ${pending}) AS pending
   ${canConfigure?',t.code':''}
   FROM dining_tables t ORDER BY t.area,t.id COLLATE NOCASE`).all();
+ const bot=typeof e.TELEGRAM_BOT_USERNAME==='string'?e.TELEGRAM_BOT_USERNAME.trim().replace(/^@/,''):'';
  return ctx.json({canConfigure,tables:results.map(({code,...t})=>{
   if(canConfigure&&t.enabled){
    const link=new URL('/',ctx.SITE);
    link.searchParams.set('table',code);
    t.url=link.href;
+   if(/^[A-Za-z0-9_]{5,64}$/.test(bot))t.tgUrl='https://t.me/'+bot+'?startapp=t_'+code;
   }
   return t
  })})
@@ -117,7 +119,7 @@ export async function tablesApi(r,e,ctx){
  if(!staff?.id)return bad('staff_login_required',401);
  if(!permitted(staff,'manage_orders'))return bad('staff_permission_denied',403);
  const canConfigure=['owner','manager'].includes(staff.role);
- if(p===root&&r.method==='GET')return list(e.DB,ctx,canConfigure);
+ if(p===root&&r.method==='GET')return list(e,ctx,canConfigure);
  if(p===root+'/history'&&r.method==='GET'){
   if(!canConfigure)return bad('staff_permission_denied',403);
   const id=url.searchParams.get('id');

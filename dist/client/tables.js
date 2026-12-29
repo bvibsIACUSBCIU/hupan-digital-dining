@@ -188,7 +188,7 @@ function change(action,r){
 // Vector modules and a four-module quiet zone keep printed codes sharp.
 function slip(r){
  const qr=new QRCode(0,3); // automatic version, error correction Q
- qr.addData(r.url);qr.make();
+ qr.addData(r.tgUrl||r.url);qr.make();
  const n=qr.getModuleCount(),ns='http://www.w3.org/2000/svg';
  const svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
  svg.setAttribute('viewBox',`-4 -4 ${n+8} ${n+8}`);
@@ -197,15 +197,16 @@ function slip(r){
  for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x))d+=`M${x} ${y}h1v1h-1z`;
  path.setAttribute('d',d);svg.append(path);
  const card=node('div',null,'slip');
- card.append(node('b','HU PAN　湖畔'),node('span',r.area),node('strong',r.id),svg,node('span','扫码点菜 · Scan to order'));
+ card.append(node('b','HU PAN　湖畔'),node('span',r.area),node('strong',r.id),svg,node('span',r.tgUrl?'扫码进 Telegram 小程序点菜 · Scan to order in Telegram':'扫码点菜 · Scan to order'));
  return card
 }
 function preview(rows){
  const selected=rows.filter(r=>r.url);
  if(!selected.length)return;
  dialog('print');
- fields.append(node('p',t('共 '+selected.length+' 张。印刷前请核准桌号和正式域名，并先试扫。','Verify table numbers and the final domain before printing '+selected.length+' codes. Test a scan first.')),
-  node('small',new URL(selected[0].url).origin));
+ const viaTelegram=selected.some(r=>r.tgUrl);
+ fields.append(node('p',t('共 '+selected.length+' 张。'+(viaTelegram?'扫码进 Telegram 小程序点餐，网页链接仍可用。':'')+'印刷前请核准桌号和正式域名，并先试扫。','Printing '+selected.length+' codes.'+(viaTelegram?' Scanning opens the Telegram Mini App; the web link still works.':'')+' Verify table numbers and the final domain, and test a scan first.')),
+  node('small',(selected[0].tgUrl||selected[0].url)+' · '+new URL(selected[0].url).origin));
  const slips=selected.map(slip);
  const list=node('div');
  list.append(...slips);
@@ -213,7 +214,7 @@ function preview(rows){
  $('confirm').textContent=t('打印','Print');
  submit=async()=>{
   const latest=await api();
-  if(selected.some(r=>!latest.tables.some(o=>o.id===r.id&&o.url===r.url&&o.area===r.area)))throw Error('table_conflict');
+  if(selected.some(r=>!latest.tables.some(o=>o.id===r.id&&o.url===r.url&&o.tgUrl===r.tgUrl&&o.area===r.area)))throw Error('table_conflict');
   panel.close();
   $('paper').replaceChildren(...slips);
   document.body.classList.add('printing');

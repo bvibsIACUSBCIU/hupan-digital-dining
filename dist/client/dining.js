@@ -2,6 +2,13 @@
 const catalogDiagnosticsData=document.documentElement.dataset;
 catalogDiagnosticsData.diningVersion='v44';
 let tableCode=new URLSearchParams(location.search).get('table');
+// Telegram deep link: t.me/<bot>?startapp=t_<32-hex code> (a bare code also works).
+if(!tableCode){
+ const start=telegramLaunch().start||new URLSearchParams(location.search).get('tgWebAppStartParam')||'';
+ const match=String(start).match(/^(?:t_)?([0-9a-f]{32})$/i);
+ if(match)tableCode=match[1].toLowerCase();
+}
+let bindTableDraft='';
 let manual=false,manualId=null,table=null,tableLoading=false,tableEnded=false;
 let catalogReady=false,catalogLoading=false,catalogError=false,catalogRequest=null,working=false,invoice=null;
 let catalogFetchedAt=0,catalogSlow=false;
@@ -68,9 +75,43 @@ function tableInfo(){
   !table?T('Table code unavailable. Ask staff or refresh.','桌码暂不可用，请联系服务员或刷新。'):
   !table.open?T('Ask staff to open the table','请联系服务员开台'):
   T('Current dining visit','当前餐次');
+ const bind=!tableCode?'<div class="bind-table"><input id="bind-table-input" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="'+
+  T('Paste your table QR link or enter the table code','粘贴桌码链接或输入桌码')+'" aria-label="'+
+  T('Table code','桌码')+'" value="'+E(bindTableDraft)+'">'+btn(T('Bind table','绑定桌台'),'bindTable','outline')+'</div>':'';
  return '<div class="notice table-context" role="status"><strong>'+fulfilLabel('dinein')+
   (table?' · '+T('Table ','桌号 ')+E(table.id):'')+'</strong><span>'+state+'</span>'+
-  (tableCode&&!tableEnded&&!tableLoading&&!table?.open?btn(T('Refresh table','刷新桌台'),"refreshTable",'outline'):'')+'</div>';
+  (tableCode&&!tableEnded&&!tableLoading&&!table?.open?btn(T('Refresh table','刷新桌台'),"refreshTable",'outline'):'')+bind+'</div>';
+}
+// Only a full 32-hex table code binds a table; a table number alone is guessable.
+function parseTableCodeInput(raw){
+ let text=String(raw||'').trim();
+ try{text=decodeURIComponent(text)}catch{}
+ const match=text.match(/[?&]table=([0-9a-f]{32})(?:[&#\s]|$)/i)||
+  text.match(/(?:^|[^0-9a-z])t_([0-9a-f]{32})(?:$|[^0-9a-z])/i)||
+  text.match(/^([0-9a-f]{32})$/i);
+ return match?match[1].toLowerCase():null;
+}
+async function bindTable(){
+ const code=parseTableCodeInput(document.getElementById('bind-table-input')?.value??bindTableDraft);
+ if(!code)return toast(T('Table code not recognised. Paste the QR link or the full code — a table number alone cannot bind.','未识别桌码。请粘贴桌码链接或输入完整桌码，仅输入桌号无法绑定。'));
+ tableCode=code;table=null;tableEnded=false;S.fulfil='dinein';
+ try{
+  const url=new URL(location.href);url.searchParams.set('table',code);history.replaceState(history.state,'',url);
+ }catch{}
+ render();
+ await readTable();
+ if(!table){
+  tableCode=null;
+  try{
+   const url=new URL(location.href);url.searchParams.delete('table');history.replaceState(history.state,'',url);
+  }catch{}
+  render();
+  return toast(T('That table code is invalid, expired, or unreachable. Check it, retry, or ask staff.','桌码无效、已失效或网络异常，请核对后重试或联系服务员。'));
+ }
+ bindTableDraft='';
+ restoreBasket();
+ render();
+ toast(table.open?T('Bound to table ','已绑定桌号 ')+table.id:T('Table found. Ask staff to open it.','已找到桌台，请联系服务员开台。'));
 }
 async function refreshTable(){
  const request=readTable();render();await request;render();
@@ -238,9 +279,20 @@ function channels(){
  return tableCode?tableInfo()+'<details class="new-order"><summary>'+T('Leave table and start a new order','退出餐次并新开一单')+'</summary><div class="modes">'+serviceButton('pickup')+serviceButton('delivery')+'</div></details>':
   '<div class="modes">'+choices+'</div>'+tableInfo();
 }
+function dishCardLabel(d){
+ const category=(launchCfg.categories||[]).find(c=>c.id===d.group);
+ const name=category?T(category.nameEn||category.name,category.nameZh):'';
+ return name?name+' · '+T('Hu Pan','湖畔'):T('Hu Pan','湖畔');
+}
+function dishTextCard(d){
+ const initial=[...String(tm(d,'name')||T('Hu','湖'))][0]||T('Hu','湖');
+ return '<span class="dish-textcard" aria-hidden="true"><strong>'+E(initial)+'</strong><small>'+E(dishCardLabel(d))+'</small></span>';
+}
 function picture(d){
  const src=menuImage(d);
- return src?`<img loading="lazy" decoding="async" src="${E(src)}" alt="${E(tm(d,'name'))}" data-menu-image>`:'';
+ if(!src)return dishTextCard(d);
+ const initial=[...String(tm(d,'name')||T('Hu','湖'))][0]||T('Hu','湖');
+ return `<img loading="lazy" decoding="async" src="${E(src)}" alt="${E(tm(d,'name'))}" data-menu-image data-card-initial="${E(initial)}" data-card-label="${E(dishCardLabel(d))}">`;
 }
 function tags(d){
  const w=d.waitMinutes;
@@ -494,7 +546,7 @@ async function sendRequest(event,booking){
   if(manual&&!booking){
    const response=await fetch('/api/operations/manual',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(draft)});
    const j=await response.json();if(!response.ok)throw Error(j.error);
-   alert('已代录 · '+j.order.id);S.cart={};persist();sessionStorage.removeItem(storage);location.assign('/operations');return;
+   toast('已代录 · '+j.order.id);S.cart={};persist();sessionStorage.removeItem(storage);setTimeout(()=>location.assign('/operations'),1000);return;
   }
   const result=await commerce(booking?'reservations':'orders',draft);
   sessionStorage.removeItem(storage);
@@ -562,7 +614,8 @@ function requestCard(o,i,type,detail){
   o.status==='reviewed'&&o.confirmFee?T('Awaiting your approval','等待您确认总额'):state[o.status];
  const acceptsFee=o.confirmFee&&o.status==='reviewed';
  return `<article class="panel request">
- <h3>${o.fulfil?fulfilLabel(o.fulfil):T('Booking','预约')} · ${status||''}</h3>
+ <h3>${o.fulfil?fulfilLabel(o.fulfil):T('Booking','预约')}</h3>
+ ${status?'<p class="status-banner status-'+E(o.status)+'"><strong>'+E(status)+'</strong></p>':''}
  <p class="order-number">${o.mode==='live'?'':T('Trial · ','演练 · ')}${o.table_id?T('Table ','桌号 ')+E(o.table_id)+' · ':''}${E(o.id)}</p>
  ${detail&&o.status==='submitted'?'<p>'+T('Request received. Staff will confirm before preparation.','申请已提交，员工核准后才会处理。')+'</p>':''}
  <p>${E(o.pickup_date||o.date||'')} ${E(o.preferred_time||o.time)}</p>
@@ -583,13 +636,16 @@ function orderPage(){
  if(!S.user)return signIn('orders');
  const i=S.orders.findIndex(o=>o.id===focusedOrder),o=S.orders[i];
  return back('orders')+pageHeading(T('Order status','订单状态'))+
+  '<p class="small auto-refresh-note">'+T('Status refreshes automatically every 10 seconds.','状态每 10 秒自动刷新。')+'</p>'+
   (activityError?'<p role="alert">'+activityError+'</p>':'')+
-  (o?requestCard(o,i,'order',true):'<p>'+T('Order not available in this visit.','本餐次暂无该订单。')+'</p>')+
+  (o?requestCard(o,i,'order',true):'<p>'+T('Order not found.','未找到该订单。')+'</p>')+
   btn(T('Refresh status','刷新状态'),"loadMyActivity",'outline')+btn(T('Choose more dishes','继续选菜'),"openMenu");
 }
 function ordersPage(){
  if(!S.user)return signIn('orders');
- return pageHeading(T('My orders & bookings','我的订单与预约'))+btn(T('Refresh','刷新'),"loadMyActivity",'outline')+btn(T('Order more','加菜'),"openMenu")+
+ return pageHeading(T('My orders & bookings','我的订单与预约'))+
+  '<p class="small auto-refresh-note">'+T('Status refreshes automatically every 10 seconds.','状态每 10 秒自动刷新。')+'</p>'+
+  btn(T('Refresh','刷新'),"loadMyActivity",'outline')+btn(T('Order more','加菜'),"openMenu")+
   (activityError?'<p role="alert">'+activityError+'</p>':'')+
   S.orders.map((o,i)=>requestCard(o,i,'order',false)).join('')+
   S.reservations.map((o,i)=>requestCard(o,i,'reservation',false)).join('')+
@@ -601,12 +657,17 @@ async function resumeDining(){
  const previous=table?.diningId;
  if(previous&&tableCode){
   await readTable();
-  if(tableEnded){S.orders=[];focusedOrder=null;go('menu');return}
+  if(tableEnded){
+   // Keep finished orders viewable under My orders after the table is cleared.
+   await loadMyActivity();
+   toast(T('This visit has ended. Past orders stay under My orders.','本轮用餐已结束，历史订单可在「我的订单」查看。'));
+   go('menu');return;
+  }
  }
  if(S.page==='orders'||S.page==='order')await loadMyActivity();
 }
 document.addEventListener('visibilitychange',resumeDining);
-setInterval(resumeDining,20000);
+setInterval(resumeDining,10000);
 setTelegramLayout(telegramLaunch().platform);
 if(tableCode)S.fulfil='dinein';
 try{history.replaceState(pageState(),'')}catch{}

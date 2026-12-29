@@ -1,6 +1,12 @@
 'use strict';
 const $=id=>document.getElementById(id);let lang='zh',data=null,tab='order',offset=0,loading=false,staffPermissions=[],queue='';const t=(zh,en)=>lang==='zh'?zh:en;
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* 页面内弹窗（confirm-modal.js，须在 operations.html 里排在本文件之前加载）：
+   原生 confirm/prompt 在自动化浏览器会被静默取消，一律不用。 */
+const hpConfirm=(m,o)=>window.hpConfirm(m,o),hpPrompt=(m,o)=>window.hpPrompt(m,o),hpAlert=(m,o)=>window.hpAlert(m,o);
+/* 与服务端 settlement.js 的 posCode 一致：字母数字开头，可含 - _ . /，最长 48。 */
+const POS_CODE='[A-Za-z0-9][A-Za-z0-9._/-]{0,47}',posCodeOk=v=>new RegExp('^'+POS_CODE+'$').test(String(v||'').trim());
+const dubaiToday=()=>new Date(Date.now()+4*3600000).toISOString().slice(0,10);
 const labels={sandbox_confirmed:['USDT 模拟到账','USDT sandbox confirmed'],submitted:['待审核','Pending review'],reviewed:['已审核','Reviewed'],preparing:['备餐中','Preparing'],ready:['已备妥','Ready'],completed:['已完成','Completed'],rejected:['已拒绝','Declined'],cancelled:['已撤销','Cancelled']};
 const label=k=>labels[k]?.[lang==='zh'?0:1]||k;
 const method=k=>({card:t('银行卡偏好','Card preference'),cash:t('到店支付偏好','At restaurant preference'),usdt:t('USDT 偏好（不收款）','USDT preference (no collection)')})[k]||k;
@@ -56,7 +62,7 @@ function actions(o){
  }
  else if(o.status==='preparing')html=b('ready','收银机反馈已备妥','Mark ready per POS');
  else if(o.status==='ready'){
-  if(o.delivered_at)html=b('completed','确认已收款并完结','Complete after settlement');
+  if(o.delivered_at)html=o.settled?b('completed','已登记收款 · 确认完结','Settled · Complete'):b('completed','登记收款并完结','Record payment & complete');
   else if(o.fulfil==='delivery'&&!o.dispatch?.driver)html=b('dispatch','登记司机并发车','Dispatch');
   else html=b('deliver',({pickup:'核验订单号交餐',delivery:'登记签收',dinein:'标记已上桌'})[o.fulfil],'Confirm handover');
  }
@@ -92,7 +98,7 @@ function drawList(){
    <small>${esc(date(o.created_at))} · ${esc(o.source||'')} · ${o.mode==='live'?t('正式','Live'):t('演练','Trial')}</small></div>
    <span class="tagop ${late?'pending':''}">${late?t('已等候 10 分钟 · ','10 min wait · '):''}${word(state)}</span></div>
    <div class="detailgrid">${row('POS',o.pos_ref)}${row(t('时间','Time'),[o.pickup_date,o.preferred_time].filter(Boolean).join(' '))}
-   ${data.kitchen?'':row(t('金额','Amount'),money(o.total_fils))+(o.contact_name?row(t('联系人','Contact'),o.contact_name+' '+o.phone):'')+
+   ${data.kitchen?'':row(t('金额','Amount'),money(o.total_fils))+(o.status==='ready'&&o.delivered_at?row(t('收款登记','Payment record'),o.settled?t('已登记，可完结','Recorded · ready to complete'):t('尚未登记收款','Not recorded yet')):'')+(o.contact_name?row(t('联系人','Contact'),o.contact_name+' '+o.phone):'')+
      (o.address?row(t('配送地址','Address'),o.address)+row(t('运费','Delivery fee'),o.dispatch?.pending?t('待核','Pending'):money(o.fee_fils)):'')+
      (o.dispatch?.driver?row(t('司机','Driver'),o.dispatch.driver):'')+(o.notes?row(t('备注及过敏提示','Notes and allergies'),o.notes):'')+
      (o.staff_note?row(t('员工备注','Staff notes'),o.staff_note):'')+(o.guest_notice==='failed'?row('Telegram',t('通知失败，请电话联系','Failed · call guest')):'')}
@@ -130,6 +136,144 @@ function statusError(error){
   conflict:t('订单状态已更新，请关闭并刷新。','The order changed. Close and refresh.')
  })[error.message]||reason(error.message);
 }
+/* 操作成功后自动跟随到该订单新状态所在的队列，方便连续推进下一单。
+   完结后切到「待完结」队列接下一单；拒绝/撤销没有队列，切回全部。 */
+async function followQueue(id,action){
+ await refresh();
+ const cur=data?.orders?.find(x=>x.id===id);
+ let target=cur?orderQueue(cur):({submitted:'submitted',reviewed:'pos',preparing:'preparing',ready:'ready',dispatch:'ready',deliver:'settle',release:'submitted'})[action]||'';
+ if(action==='completed'||cur?.status==='completed')target='settle';
+ if(['rejected','cancelled'].includes(action)||['rejected','cancelled'].includes(cur?.status))target='';
+ queue=target;$('statusFilter').value='';drawList();
+}
+async function offerClearTable(o){
+ if(o.fulfil!=='dinein'||!o.table_id)return;
+ const remaining=(data?.orders||[]).filter(x=>x.id!==o.id&&x.table_id===o.table_id&&!['completed','cancelled','rejected'].includes(x.status));
+ if(remaining.length)return;
+ const choice=await hpAlert(t('订单已完结。'+o.table_id+' 桌在当前列表已无其他未完成订单，是否清台？','Order completed. Table '+o.table_id+' has no other open orders on this page. Clear the table?'),
+  {actions:[{label:t('清台','Clear table'),value:'clear',primary:true},{label:t('暂不清台','Not now'),value:'later'}]});
+ if(choice!=='clear')return;
+ try{
+  const j=await api('tables'),table=(j.tables||[]).find(x=>x.id===o.table_id);
+  if(!table)throw Error('table_not_found');
+  if(!table.diningId){toast(t(o.table_id+' 桌已是空桌','Table '+o.table_id+' is already clear'));return}
+  await api('tables/clear',{id:o.table_id,version:table.version});
+  toast(t('已清台 · '+o.table_id,'Table cleared · '+o.table_id));
+  await refresh();
+ }catch(e){
+  const go=await hpAlert(t('清台未成功（该桌可能还有未完成订单，或桌台状态已变化）。请去桌台页核对后手动清台。','Could not clear the table (it may still have open orders, or its state changed). Check and clear it on the tables page.'),
+   {actions:[{label:t('去桌台页','Open tables'),value:'go',primary:true},{label:t('知道了','OK'),value:'ok'}]});
+  if(go==='go')location.assign('/tables');
+ }
+}
+async function afterComplete(o){
+ toast(t('已完成 · '+o.id,'Completed · '+o.id));
+ await followQueue(o.id,'completed');
+ await offerClearTable(o);
+}
+const completeOrder=o=>api('status',{type:'order',id:o.id,status:'completed'});
+function settleError(e){
+ return ({
+  settlement_conflict:t('登记失败：小票号可能已被用过，或该批已有差异票需更正，或订单状态/账本已变化。请核对小票号后重试；若已由同事登记，再次提交将直接完结。','Recording failed: the receipt number may already be used, this batch may have a discrepancy ticket to correct, or the order/ledger changed. Check the receipt number and retry; if a colleague already recorded it, submitting again will complete the order.'),
+  invalid_ticket:t('登记失败：机台/小票号格式或金额不正确。机台和小票号须字母数字开头，可含 - _ . /，最长 48 位。','Recording failed: check terminal/receipt format and amount. Start with a letter or digit; - _ . / allowed; max 48.'),
+  staff_permission_denied:t('登记失败：当前账号没有财务登记权限，请收银同事登记。','Recording failed: this account has no finance permission. Ask the cashier to record it.'),
+  live_disabled:t('登记失败：正式账本尚未开启，请核对营业状态。','Recording failed: the live ledger is not open yet. Check service status.'),
+  difference:t('登记后仍有差额、未结平，暂不能完结，请去收银页核对。','A difference remains after recording, so the order cannot complete yet. Check it on the settlement page.'),
+  payment_required:t('收款登记后仍未结平，暂不能完结，请去收银页核对。','Payment is still not balanced after recording. Check it on the settlement page.')
+ })[e.message]||statusError(e);
+}
+async function openSettleComplete(o){
+ const canSettle=data.canSettle??staffPermissions.includes('financial_view');
+ if(o.settled){
+  if(!await hpConfirm(t('该单已登记收款。确认完结订单 '+o.id+'？','Payment already recorded. Complete order '+o.id+'?'),{confirmText:t('确认完结','Complete')}))return;
+  try{await completeOrder(o);await afterComplete(o)}catch(e){toast(statusError(e));await refresh()}
+  return;
+ }
+ if(!canSettle){
+  /* 先试直接完结：可能同事刚登记过，只是本页标记还没刷新。 */
+  try{await completeOrder(o);await afterComplete(o);return}
+  catch(e){if(e.message!=='payment_required'){toast(statusError(e));await refresh();return}}
+  const go=await hpAlert(t('订单 '+o.id+' 尚未登记收款，暂不能完结。\n当前账号没有财务登记权限，请收银同事在收银页登记（已预选本批），登记后再回来完结。','Order '+o.id+' has no recorded payment yet and cannot complete.\nThis account has no finance permission; ask the cashier to record it on the settlement page (this batch is preselected), then complete it here.'),
+   {actions:[{label:t('去收银页登记','Open settlement'),value:'go',primary:true},{label:t('取消','Cancel'),value:'cancel'}]});
+  if(go==='go')location.assign('/settlement?order='+encodeURIComponent(o.id));
+  else await refresh();
+  return;
+ }
+ openSettleForm(o);
+}
+function openSettleForm(o){
+ const day=o.service_day||o.pickup_date||dubaiToday();
+ const ticketDefault=posCodeOk(o.pos_ref)?String(o.pos_ref).trim():'';
+ const dialog=document.createElement('dialog');
+ dialog.className='hp-modal';dialog.setAttribute('aria-label',t('登记收款并完结','Record payment and complete'));
+ dialog.innerHTML=`<form novalidate>
+  <h2>${t('登记收款并完结','Record payment & complete')}</h2>
+  <p class="hp-modal-msg">${esc(o.table_id||fulfil(o.fulfil))} · ${esc(o.id)}${o.pos_ref?' · POS '+esc(o.pos_ref):''}</p>
+  <p class="hp-modal-hint">${t('先在收银机完成收款，再按小票登记。提交时会先核对是否已登记过（已登记则直接完结、不会重复登记）；未登记则按下面信息登记收款后完结。','Take payment at the POS first, then record the receipt. Submitting first checks for an existing record (completes directly, never double-records); otherwise it records the payment below and completes.')}
+  ${o.mode==='live'?t('正式账本','Live ledger'):t('演练账本','Training ledger')} · ${esc(day)}</p>
+  <label>${t('支付方式','Paid by')}<select name="method" required>
+   <option value="cash" ${o.payment_method==='card'?'':'selected'}>${t('现金','Cash')}</option>
+   <option value="card" ${o.payment_method==='card'?'selected':''}>${t('刷卡','Card')}</option></select></label>
+  <label>${t('金额 · AED（订单总额）','Amount · AED (order total)')}<input name="amount" readonly value="${(Number(o.total_fils||0)/100).toFixed(2)}"></label>
+  <p class="hp-modal-hint">${t('须与订单总额一致；小票金额有差额时请去收银页登记差异，不要在这里改金额。','Must match the order total. If the receipt differs, record the discrepancy on the settlement page instead of changing the amount here.')}</p>
+  <label>${t('机台','Terminal')}<input name="terminal" required maxlength="48" value="POS" pattern="${POS_CODE}" title="${t('字母数字开头，可含 - _ . /','Start with a letter or digit; - _ . / allowed')}"></label>
+  <label>${t('小票号','Receipt no.')}<input name="ticket_no" required maxlength="48" autocomplete="off" value="${esc(ticketDefault)}" pattern="${POS_CODE}" title="${t('字母数字开头，可含 - _ . /','Start with a letter or digit; - _ . / allowed')}" placeholder="${t('与收银机小票一致，如 ','Match the POS receipt, e.g. ')+dubaiToday().replaceAll('-','')+'-01'}"></label>
+  <p class="hp-modal-hint">${t('小票号默认用 POS 开单号；没有开单号时照抄收银机小票号，如 ','Receipt no. defaults to the POS reference; otherwise copy the POS receipt, e.g. ')+dubaiToday().replaceAll('-','')+t('-01（日期-序号）。同一机台同一天不可重复。','-01 (date-sequence). Unique per terminal per day.')}</p>
+  <p class="hp-modal-error" role="alert" hidden><span data-error-text></span> <a href="/settlement?order=${encodeURIComponent(o.id)}">${t('去收银页登记','Record on settlement page')}</a></p>
+  <div class="hp-modal-actions"><button type="button" data-close>${t('取消','Cancel')}</button><button type="submit" class="hp-primary">${t('登记收款并完结','Record & complete')}</button></div>
+ </form>`;
+ document.body.append(dialog);
+ const form=dialog.querySelector('form'),cancel=form.querySelector('[data-close]'),submit=form.querySelector('[type=submit]'),errorBox=form.querySelector('[role=alert]');
+ let busy=false;
+ const showError=(message,withLink=true)=>{
+  errorBox.querySelector('[data-error-text]').textContent=message;
+  errorBox.querySelector('a').hidden=!withLink;
+  errorBox.hidden=false;
+  errorBox.scrollIntoView({block:'nearest'});
+ };
+ const setBusy=value=>{
+  busy=value;
+  form.querySelectorAll('input,select,button').forEach(el=>{if(el.name!=='amount')el.disabled=value});
+  submit.textContent=value?t('处理中…','Working…'):t('登记收款并完结','Record & complete');
+ };
+ cancel.onclick=()=>dialog.close();
+ dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault()});
+ dialog.addEventListener('close',()=>dialog.remove());
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  if(busy)return;
+  const fields=new FormData(form),method=fields.get('method'),terminal=String(fields.get('terminal')||'').trim(),ticketNo=String(fields.get('ticket_no')||'').trim();
+  if(!posCodeOk(terminal)||!posCodeOk(ticketNo)){
+   showError(t('机台和小票号须字母数字开头，可含 - _ . /，最长 48 位，如 20261229-03。','Terminal and receipt must start with a letter or digit; - _ . / allowed; max 48, e.g. 20261229-03.'),false);
+   return;
+  }
+  errorBox.hidden=true;setBusy(true);
+  try{
+   try{await completeOrder(o)}
+   catch(e){
+    if(e.message!=='payment_required')throw Object.assign(e,{stage:'complete'});
+    let result;
+    try{
+     result=await api('settlement',{action:'collect',mode:o.mode||(data.live?'live':'trial'),service_day:day,
+      allocations:[{order_id:o.id,amount_fils:o.total_fils}],amount_fils:o.total_fils,method,terminal,ticket_no:ticketNo});
+    }catch(settleErr){throw Object.assign(settleErr,{stage:'settle'})}
+    if(result&&(result.settled===false||result.status==='difference'))throw Object.assign(Error('difference'),{stage:'settle'});
+    o.settled=true;
+    try{await completeOrder(o)}
+    catch(completeErr){
+     throw Object.assign(Error(t('收款已登记，但完结未成功：','Payment recorded, but completion failed: ')+statusError(completeErr)+t(' 可再次提交直接完结，或去收银页核对。',' Submit again to complete directly, or check on the settlement page.')),{stage:'recorded'});
+    }
+   }
+   dialog.close();
+   await afterComplete(o);
+  }catch(e){
+   showError(e.stage==='recorded'?e.message:e.stage==='settle'?settleError(e):statusError(e),e.stage!=='complete');
+   setBusy(false);
+  }
+ };
+ dialog.showModal();
+ (ticketDefault?form.querySelector('[name=method]'):form.querySelector('[name=ticket_no]')).focus();
+}
 function openOrderAction(o,status){
  const dialog=$('orderAction'),form=dialog.querySelector('form');
  const review=status==='reviewed',delivery=o.fulfil==='delivery';
@@ -149,10 +293,12 @@ function openOrderAction(o,status){
  <p>${t('核价后须等待顾客同意总额。','Wait for guest approval of the total before preparation.')}</p>`:''}
  ${review?`<p>${t('提交即确认已与顾客核对菜品、规格、过敏和时间。有变更请拒绝原申请，请顾客重新提交。','Submitting confirms the items, specifications, allergies and time. Decline changes and ask the guest to resubmit.')}</p>`:
  `<p>${t('请先在原 POS 查重，并确认本批已手工录入。','Check the original POS for duplicates and verify that this batch has been entered.')}</p>
- <label>${t('原 POS 开单号','Original POS reference')}<input name="pos_ref" maxlength="80" required></label>`}
+ <label>${t('原 POS 开单号','Original POS reference')}<input name="pos_ref" maxlength="48" required pattern="${POS_CODE}" title="${t('字母数字开头，可含 - _ . /，最长 48 位','Start with a letter or digit; - _ . / allowed; max 48')}" placeholder="${t('与收银机小票一致，如 20261229-03','Match the POS receipt, e.g. 20261229-03')}"></label>
+ <p class="small">${t('与收银机小票一致，如 20261229-03；字母数字开头，可含 - _ . /','Match the POS receipt, e.g. 20261229-03; start with a letter or digit, - _ . / allowed')}</p>`}
  <p role="alert" class="action-error"></p>
  <div class="opactions"><button type="button" class="tertiary" data-close>${t('取消','Cancel')}</button><button type="submit" class="primary">${label}</button></div>`;
  const cancel=form.querySelector('[data-close]'),submit=form.querySelector('[type=submit]');
+ let succeeded=false;
  cancel.onclick=()=>dialog.close();
  dialog.oncancel=event=>{if(submit.disabled)event.preventDefault()};
  form.onsubmit=async event=>{
@@ -166,15 +312,21 @@ function openOrderAction(o,status){
   if(!review){
    x.pos_ref=String(fields.get('pos_ref')).trim();
    if(!x.pos_ref){form.querySelector('[role=alert]').textContent=t('请输入原 POS 开单号。','Enter the original POS reference.');return}
+   if(!posCodeOk(x.pos_ref)){form.querySelector('[role=alert]').textContent=t('开单号格式不正确：字母数字开头，可含 - _ . /，最长 48 位，如 20261229-03。','POS reference format: start with a letter or digit, - _ . / allowed, max 48, e.g. 20261229-03.');return}
    x.verified=true;
   }
   submit.disabled=cancel.disabled=true;
   submit.textContent=t('提交中…','Submitting…');
-  try{await api('status',x);dialog.close();toast(t('已记录','Recorded'))}
+  try{
+   await api('status',x);
+   succeeded=true;dialog.close();toast(t('已记录','Recorded'));
+   /* 核单后跟随到待录 POS / 待客确认，登记 POS 后跟随到备餐中。 */
+   await followQueue(o.id,status);
+  }
   catch(error){form.querySelector('[role=alert]').textContent=statusError(error)}
   finally{submit.disabled=cancel.disabled=false;submit.textContent=label}
  };
- dialog.onclose=()=>{form.replaceChildren();refresh()};
+ dialog.onclose=()=>{form.replaceChildren();if(!succeeded)refresh()};
  dialog.showModal();
 }
 $('list').onclick=async e=>{
@@ -182,17 +334,38 @@ $('list').onclick=async e=>{
  const status=b.dataset.act,id=b.dataset.id,o=data.orders.find(x=>x.id===id);
  if(!o)return;
  if(status==='reviewed'||status==='preparing'){openOrderAction(o,status);return}
+ if(status==='completed'){await openSettleComplete(o);return}
  const x={type:'order',id,status};
- if(status==='release'&&!confirm(t('请先核对收银机，确认本批尚未录入。已录入请补登，禁止释放后重复录入。','Check POS first. Release only if this batch has not been entered.')))return;
- if(['rejected','cancelled'].includes(status)){x.note=prompt(t('原因（顾客可见）','Reason visible to guest'));if(!x.note)return}
- if(status==='dispatch'){x.driver=prompt(t('司机编号','Driver ID'));if(!x.driver)return}
- if(status==='deliver'&&o.fulfil==='delivery'){x.proof=prompt(t('签收凭据编号','Delivery confirmation reference'));if(!x.proof)return}
- if(status==='deliver'&&o.fulfil==='pickup'){x.orderNumber=prompt(t('输入顾客出示的完整订单号','Enter full order ID presented by guest'));if(!x.orderNumber)return}
- if(!confirm(esc(o.table_id||'')+' '+id+'\n'+b.textContent+'?'))return;
+ const ref=(o.table_id?o.table_id+' · ':'')+id;
+ if(status==='release'){
+  if(!await hpConfirm(ref+'\n'+t('请先核对收银机，确认本批尚未录入。已录入请补登，禁止释放后重复录入。','Check POS first. Release only if this batch has not been entered; record it instead of releasing to avoid duplicate entry.'),{confirmText:t('确认释放','Release'),danger:true}))return;
+ }else{
+  if(['rejected','cancelled'].includes(status)){
+   x.note=await hpPrompt(ref,{label:t('原因（顾客可见）','Reason visible to guest'),placeholder:t('如：今日售罄，请重新下单','e.g. Sold out today, please reorder'),required:true,confirmText:t('下一步','Next')});
+   if(!x.note)return;
+  }
+  if(status==='dispatch'){
+   x.driver=await hpPrompt(ref,{label:t('司机编号','Driver ID'),required:true,confirmText:t('下一步','Next')});
+   if(!x.driver)return;
+  }
+  if(status==='deliver'&&o.fulfil==='delivery'){
+   x.proof=await hpPrompt(ref,{label:t('签收凭据编号','Delivery confirmation reference'),required:true,confirmText:t('下一步','Next')});
+   if(!x.proof)return;
+  }
+  if(status==='deliver'&&o.fulfil==='pickup'){
+   x.orderNumber=await hpPrompt(ref,{label:t('输入顾客出示的完整订单号','Enter full order ID presented by guest'),required:true,confirmText:t('下一步','Next')});
+   if(!x.orderNumber)return;
+  }
+  if(!await hpConfirm(ref+'\n'+b.textContent.trim()+'?',{confirmText:t('确认','Confirm'),danger:['rejected','cancelled'].includes(status)}))return;
+ }
  b.disabled=true;
- try{await api('status',x);toast(t('已记录','Recorded'))}
- catch(err){toast(statusError(err))}
- finally{await refresh();b.disabled=false}
+ try{
+  await api('status',x);
+  toast(t('已记录','Recorded'));
+  await followQueue(id,status);
+ }
+ catch(err){toast(statusError(err));await refresh()}
+ finally{b.disabled=false}
 };
 $('ordersTab').onclick=()=>{tab='order';offset=0;$('ordersTab').classList.add('selected');$('resTab').classList.remove('selected');$('paymentFilter').hidden=false;refresh()};
 $('resTab').onclick=()=>location.assign('/reservations');

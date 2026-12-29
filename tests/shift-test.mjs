@@ -100,7 +100,8 @@ assert.equal((await call('operations/settlement','c',receipt)).settled,true);
 assert.equal((await call('operations/settlement','c',receipt)).status,409);
 for(const id of ids)assert.equal((await status('a',id,'completed')).ok,true);
 assert.equal((await clear()).ok,true);
-assert.deepEqual((await call('commerce/my','1')).orders,[]);
+assert.deepEqual((await call('commerce/my','1')).orders.map(x=>x.id).sort(),[...ids].sort()); // completed orders remain after clearing
+assert.ok((await call('commerce/my','1')).orders.every(x=>x.status==='completed'));
 assert.equal((await call('operations/tables/open','a',{id:'A',version:1})).ok,true);
 assert.equal((await order('1',item())).error,'table_closed');
 assert.equal((await order('1',first)).error,'table_closed');
@@ -117,7 +118,7 @@ assert.equal(stock(),1);
 const manual=await call('operations/manual','a',{...delivery,key:crypto.randomUUID(),source:'whatsapp',fulfil:'pickup'});
 assert.equal(manual.status,201);
 assert.equal(rows().find(o=>o.id===manual.order.id).entered_by,'a');
-assert.equal((await call('commerce/my','1')).orders.length,1);
+assert.equal((await call('commerce/my','1')).orders.length,3); // 2 completed + 1 cancelled retained
 assert.throws(()=>db.exec("UPDATE staff_members SET role='waiter' WHERE user_id='10'"),/last_owner/);
 assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
 console.log('PASS shift: multi-guest live fixtures, last portion, retries, claims, POS, staff permissions, alerts, settlement, clearing, fee decline and manual orders.');

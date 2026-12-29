@@ -37,7 +37,7 @@ export async function operations(r,e,ctx){
  }
  if(p==='/api/commerce/accept-fee'&&r.method==='POST')return changeOrder(e,ctx,user,await body(r),true);
  if(p==='/api/commerce/my'&&r.method==='GET'){
-  const [o,b]=await Promise.all([e.DB.prepare('SELECT * FROM guest_orders WHERE user_id=? AND '+visibleOrder+' ORDER BY created_at DESC LIMIT 100').bind(user.id).all(),e.DB.prepare('SELECT * FROM guest_reservations WHERE user_id=? ORDER BY created_at DESC LIMIT 100').bind(user.id).all()]);
+  const [o,b]=await Promise.all([e.DB.prepare('SELECT * FROM guest_orders WHERE user_id=? AND ('+visibleOrder+" OR status IN ('completed','cancelled','rejected')) ORDER BY created_at DESC LIMIT 100").bind(user.id).all(),e.DB.prepare('SELECT * FROM guest_reservations WHERE user_id=? ORDER BY created_at DESC LIMIT 100').bind(user.id).all()]);
   return json({orders:(o.results||[]).map(guestOrder),reservations:(b.results||[]).map(customerReservation)})
  }
  if(p==='/api/commerce/cancel'&&r.method==='POST'){
@@ -57,7 +57,7 @@ export async function operations(r,e,ctx){
  if(p==='/api/operations/overview'&&r.method==='GET'){
   const offset=Math.max(0,Math.min(100000,Number.parseInt(new URL(r.url).searchParams.get('offset')||'0',10)||0));
   const [o,b,f,stats,staff,channelStats]=await Promise.all([
-   e.DB.prepare("SELECT guest_orders.*,campaigns.title AS campaign_title FROM guest_orders LEFT JOIN campaigns ON guest_orders.campaign=campaigns.id ORDER BY guest_orders.status IN ('submitted','reviewed','preparing','ready') DESC,guest_orders.created_at DESC LIMIT 50 OFFSET ?").bind(offset).all(),
+   e.DB.prepare("SELECT guest_orders.*,campaigns.title AS campaign_title,EXISTS(SELECT 1 FROM settlement_order_state WHERE order_id=guest_orders.id AND settled=1) AS settled FROM guest_orders LEFT JOIN campaigns ON guest_orders.campaign=campaigns.id ORDER BY guest_orders.status IN ('submitted','reviewed','preparing','ready') DESC,guest_orders.created_at DESC LIMIT 50 OFFSET ?").bind(offset).all(),
    e.DB.prepare('SELECT guest_reservations.*,campaigns.title AS campaign_title FROM guest_reservations LEFT JOIN campaigns ON guest_reservations.campaign=campaigns.id ORDER BY guest_reservations.created_at DESC LIMIT 50 OFFSET ?').bind(offset).all(),
    e.DB.prepare('SELECT event, COUNT(*) AS count FROM funnel_sessions GROUP BY event').all(),
    e.DB.prepare("SELECT 'orders' AS kind,status,COUNT(*) AS count,COALESCE(SUM(total_fils),0) AS fils FROM guest_orders GROUP BY status UNION ALL SELECT 'reservations',status,COUNT(*),0 FROM guest_reservations GROUP BY status").all(),
@@ -68,6 +68,9 @@ export async function operations(r,e,ctx){
   const orders=(o.results||[]).map(row=>{
    const a=toOrder(row),d=JSON.parse(row.dispatch_json||'{}');
    a.mine=row.claimed_by===user.id;a.claimed=!!row.claimed_by;
+   /* service_day 本就在 guest_orders.* 里；settled 只给布尔，方便无财务权限的
+      员工也知道该单是否已登记收款，金额与支付方式仍按 finance 下面删。 */
+   a.settled=!!row.settled;a.service_day=row.service_day||null;
    a.dispatch=canManageOrders?d:null;
    for(const k of ['user_id','telegram_name','telegram_username','session_id','dining_id','claimed_by','entered_by','dispatch_json','last_actor'])delete a[k];
    if(!canManageOrders)for(const k of ['address','phone','contact_name','notes','staff_note','guest_notice'])delete a[k];
@@ -75,7 +78,7 @@ export async function operations(r,e,ctx){
    return a
   });
   const reservations=canManageReservations?(b.results||[]).map(r=>({...customerReservation(r),contact_name:r.contact_name,phone:r.phone,notes:r.notes,guest_notice:r.guest_notice})):[];
-  return json({role:user.role,live:mode.live,paused:mode.paused,canManageOrders,canManageReservations,canAlert:permitted(user,'alerts'),orders,reservations,funnel:manager?f.results:[],stats:stats.results.map(s=>finance?s:{...s,fils:0}),notify:await alertEnabled(e,user),attribution:manager?channelStats.results:[],offset});
+  return json({role:user.role,live:mode.live,paused:mode.paused,canManageOrders,canManageReservations,canSettle:finance,canAlert:permitted(user,'alerts'),orders,reservations,funnel:manager?f.results:[],stats:stats.results.map(s=>finance?s:{...s,fils:0}),notify:await alertEnabled(e,user),attribution:manager?channelStats.results:[],offset});
  }
  if(p==='/api/operations/history'&&r.method==='GET'){const u=new URL(r.url),id=u.searchParams.get('id'),type=u.searchParams.get('type');if(!['order','reservation'].includes(type)||!id)return bad('invalid_request');if(kitchen){if(type!=='order')return bad('staff_permission_denied',403);const o=await e.DB.prepare("SELECT status FROM guest_orders WHERE id=?").bind(id).first();if(!o||!['preparing','ready'].includes(o.status))return bad('not_found',404);return json({events:(await auditHistory(e,type,id)).map(({state,created_at})=>({state,created_at}))})}if(!canManageOrders)return bad('staff_permission_denied',403);
  const events=await auditHistory(e,type,id);
