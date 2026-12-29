@@ -2,6 +2,12 @@
 const API='/api/operations/settlement';
 const $=id=>document.getElementById(id);
 let en=false, book=null, correction=null, tab='register', busy=false, refundId=null;
+/* 页面内弹窗（confirm-modal.js 须排在本文件之前加载），不用原生 confirm。 */
+const hpConfirm=(m,o)=>window.hpConfirm(m,o);
+/* 从运营页「去收银页登记」跳来时预选该批：/settlement?order=<id> */
+const preselectOrder=new URLSearchParams(location.search).get('order');
+let preselectDone=false;
+const posCodeOk=v=>/^[A-Za-z0-9][A-Za-z0-9._/-]{0,47}$/.test(String(v||'').trim());
 const t=(zh,english)=>en?english:zh;
 const money=n=>(n/100).toFixed(2);
 const paidBy=m=>m==='cash'?t('现金','Cash'):t('刷卡','Card');
@@ -41,7 +47,7 @@ function selectTab(name){
   $('report').hidden=tab!=='report';
   if(!$('ledger').hidden) renderTickets();
 }
-function reset(ticket=null){
+function reset(ticket=null,preselectId=null){
   correction=ticket;
   $('register').reset();
   $('extras').replaceChildren();
@@ -55,7 +61,15 @@ function reset(ticket=null){
     $('method').value=ticket.method;
     ticket.pos_items.forEach(addItem);
   }
-  renderBatches(new Set(ticket?.allocations.map(x=>x.order_id)));
+  /* 预选单批：勾选该订单，金额预填该批总额，小票号默认 POS 开单号
+     （格式不符合票号规则时留空，由收银照抄小票号）。支付方式仍由收银选。 */
+  const preselected=!ticket&&preselectId?book.orders.find(o=>o.id===preselectId&&!o.ticket_id):null;
+  if(preselected){
+    $('amount').value=money(preselected.total_fils);
+    if(posCodeOk(preselected.pos_ref)) $('ticket').value=String(preselected.pos_ref).trim();
+  }
+  renderBatches(new Set(ticket?ticket.allocations.map(x=>x.order_id):preselected?[preselected.id]:[]));
+  return preselected;
 }
 function renderBatches(selected){
   $('batches').replaceChildren();
@@ -219,12 +233,22 @@ async function sync(body=null){
     $('mode').value=book.mode;
     $('filter').value='';
     $('login').hidden=true;
-    reset();
+    /* 带 ?order= 跳来且还没预选成功时，每次 sync 都尝试预选：
+       切换营业日/账本后找到该批即可预选；登记提交后的 sync 不再预选。 */
+    const preselected=!body&&preselectOrder&&!preselectDone?reset(null,preselectOrder):(reset(),null);
     render();
     $('book').hidden=false;
+    if(preselected){
+      preselectDone=true;
+      selectTab('register');
+      $('register').scrollIntoView({behavior:'smooth',block:'start'});
+      ($('ticket').value?$('method'):$('ticket')).focus({preventScroll:true});
+    }
     notice(result?result.status==='difference'?t('差异已登记，批次仍未结清。','Flagged. Batches remain open.'):
       result.status==='refunded'?t('已登记全票退款 · ','Full refund recorded · ')+result.service_day:
-      t('小票已核平。','Receipt balanced.'):'');
+      t('小票已核平。','Receipt balanced.'):
+      preselected?t('已预选批次 '+preselected.id+'，请核对支付方式与小票号后登记。','Batch '+preselected.id+' preselected. Check payment method and receipt no., then record.'):
+      preselectOrder&&!preselectDone?t('未在当前营业日/账本的待结批次中找到 '+preselectOrder+'（可能已登记，或不在这一天）。请核对上方营业日与账本。','Batch '+preselectOrder+' is not open in this day/ledger (it may already be recorded, or belong to another day). Check the day and ledger above.'):'');
   }catch(err){
     notice(err instanceof TypeError||!err.message?t('操作结果未确认，请刷新核对后再操作。','Result unknown. Refresh and verify before retrying.'):err.message,true);
   }finally{
@@ -254,11 +278,11 @@ $('register').oninput=preview;
 $('filter').oninput=renderTickets;
 $('clear').onclick=()=>reset();
 $('add').onclick=()=>{addItem();preview();$('extras').lastChild.firstChild.focus()};
-$('register').onsubmit=event=>{
+$('register').onsubmit=async event=>{
   event.preventDefault();
   if(busy||$('save').disabled) return;
   const x=draft();
-  if(confirm($('save').textContent+' · '+x.terminal+' / '+x.ticket_no+' · AED '+money(x.amount_fils)+'?')) sync(x);
+  if(await hpConfirm($('save').textContent+' · '+x.terminal+' / '+x.ticket_no+' · AED '+money(x.amount_fils)+'?',{confirmText:t('确认登记','Record')})) sync(x);
 };
 $('back').onclick=()=>$('refund').close('cancel');
 $('refund').onclose=()=>{

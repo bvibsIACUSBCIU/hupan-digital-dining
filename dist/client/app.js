@@ -203,7 +203,19 @@ async function commerce(path,data,ms=data===undefined?8000:15000){
 function trackPage(page){if(!commerceReady)return;const stage={menu:'menu',detail:'menu',cart:'cart',checkout:'checkout',ai:'concierge',reserve:'reserve'}[page];if(stage)commerce('event',{...commerceMeta,event:stage}).catch(()=>{})}
 async function loadMyActivity(){
  if(!S.user||activityBusy)return;activityBusy=true;const user=S.user;
- try{const x=await commerce('my');if(S.user!==user)return;S.orders=x.orders||[];S.reservations=x.reservations||[];activityLoaded=true;if(S.page==='orders'||S.page==='order')render()}catch(e){if(S.page==='orders'||S.page==='order')toast(commerceError(e.message))}finally{activityBusy=false}
+ const signature=o=>o?[o.status,o.delivered_at?1:0,o.enRoute?1:0].join('|'):'';
+ const before=S.orders.find(o=>o.id===focusedOrder);
+ try{
+  const x=await commerce('my');if(S.user!==user)return;
+  S.orders=x.orders||[];S.reservations=x.reservations||[];activityLoaded=true;
+  const after=S.orders.find(o=>o.id===focusedOrder);
+  if(before&&after&&signature(before)!==signature(after)&&['orders','order'].includes(S.page)){
+   const labels={submitted:T('Awaiting staff review','待员工核单'),reviewed:T('Reviewed','已核单'),preparing:T('In POS · preparing','已录收银机 · 备餐中'),ready:T('Ready','已备妥'),completed:T('Completed','已完成'),cancelled:T('Cancelled','已撤销'),rejected:T('Declined','未接受')};
+   const label=after.status==='ready'&&after.delivered_at?T('Handed over','已交付'):after.status==='ready'&&after.enRoute?T('On the way','配送中'):labels[after.status];
+   if(label)toast(T('Order status: ','订单状态：')+label);
+  }
+  if(S.page==='orders'||S.page==='order')render()
+ }catch(e){if(S.page==='orders'||S.page==='order')toast(commerceError(e.message))}finally{activityBusy=false}
 }
 function fulfilLabel(v){return ({pickup:T('Pickup','到店自提'),delivery:T('Delivery','配送'),dinein:T('Dine in','到店用餐')})[v]||v}
 function captureMeta(start,cid,params){
@@ -400,7 +412,7 @@ function renderMenuFailure(main,error){
 let mountedPage,mountedLanguage,videoObserver;
 function mountApp(){
  const actions=new Map(Object.entries({
-  go,language,loginPage,logout,openMenu,book,channel,menuCategory,toggleMenuBasket,selectDish,add,reduceLine,refreshTable,
+  go,language,loginPage,logout,openMenu,book,channel,menuCategory,toggleMenuBasket,selectDish,add,reduceLine,refreshTable,bindTable,
   retryTelegramSignIn,joinLoyalty,saveProfile,loadMyActivity,locateGuest,demo,updateRequest,reviewForm,showOrder,
   chooseQTime,addQingDishes,askPrompt:i=>askQ(prompts()[i]),restartQ:()=>{Q=freshQ();render();scrollPageTop()},
   addFromDetail:i=>add(i,1,document.getElementById('item-note')?.value||''),
@@ -420,6 +432,7 @@ function mountApp(){
  document.getElementById('menu-basket').addEventListener('click',handleAction);
  appRoot.addEventListener('input',({target})=>{
   if(target.id==='menu-search'){S.query=target.value;renderMenuResults()}
+  if(target.id==='bind-table-input')bindTableDraft=target.value;
   if(target.dataset.lineNote!==undefined)lineNote(Number(target.dataset.lineNote),target.value);
  });
  appRoot.addEventListener('submit',event=>{
@@ -428,7 +441,13 @@ function mountApp(){
  });
  appRoot.addEventListener('error',({target})=>{
   if(!(target instanceof HTMLImageElement)||!target.hasAttribute('data-menu-image'))return;
-  target.removeAttribute('data-menu-image');target.src='/assets/logo.png';target.classList.add('missing-image');
+  const card=document.createElement('span');
+  card.className='dish-textcard';card.setAttribute('aria-hidden','true');
+  const initial=document.createElement('strong'),label=document.createElement('small');
+  initial.textContent=target.dataset.cardInitial||'湖';
+  label.textContent=target.dataset.cardLabel||'湖畔';
+  card.append(initial,label);
+  target.replaceWith(card);
  },true);
  appRoot.innerHTML='<div class="shell"><header class="top"></header><p id="network-status" class="notice" role="status" hidden></p><main></main><div class="status-note"></div></div>';
  window.addEventListener('offline',updateNetworkStatus);

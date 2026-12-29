@@ -99,7 +99,7 @@ order('cancel',first,'cancelled');
 order('reject',first,'rejected');
 await act('clear',first);
 await act('open',await table('A'));
-assert.deepEqual(await mine('g1'),[]);
+assert.deepEqual((await mine('g1')).sort(),[['cancel','A'],['past','A'],['reject','A']]); // finished orders stay visible after clearing
 const current=await table('A');
 assert.notEqual(first.diningId,current.diningId);
 await act('clear',first,409);
@@ -141,7 +141,7 @@ assert.equal(merged.pending,2);
 assert.equal((await table('C')).diningId,null);
 check('other',merged);check('active',merged,'g2');check('submitted',merged);check('past',first);
 assert.deepEqual(await mine('g2'),[['active','B']]);
-assert.deepEqual(await mine('g1'),['other','preparing','ready','reviewed','submitted'].map(id=>[id,'B']));
+assert.deepEqual((await mine('g1')).sort(),[['cancel','A'],['other','B'],['past','A'],['preparing','B'],['ready','B'],['reject','A'],['reviewed','B'],['submitted','B']]); // prior finished orders remain visible
 await act('rotate',b,409,'manager');
 await act('rotate',merged,403);
 await act('rotate',merged,200,'owner');
@@ -160,8 +160,8 @@ const enabled=await table('B');
 assert.equal((await scan(enabled,'guest')).diningId,merged.diningId);
 db.exec("UPDATE guest_orders SET status='completed' WHERE status='submitted'");
 await act('clear',enabled);
-assert.deepEqual(await mine('g1'),[]);
-assert.deepEqual(await mine('g2'),[]);
+assert.deepEqual((await mine('g1')).sort(),[['cancel','A'],['other','B'],['past','A'],['preparing','B'],['ready','B'],['reject','A'],['reviewed','B'],['submitted','B']]); // history retained after clearing
+assert.deepEqual(await mine('g2'),[['active','B']]);
 assert.throws(()=>order('late',enabled),/table_closed/);
 assert.equal((await scan(enabled,'guest')).open,false);
 await request(root+'/history?id=C','waiter',undefined,403);

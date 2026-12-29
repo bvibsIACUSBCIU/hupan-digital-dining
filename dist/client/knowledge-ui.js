@@ -18,7 +18,7 @@ window.kbRender=()=>{
  kbUpdateCount()
 };
 window.kbLoad=async()=>{try{const j=await api('knowledge');kbDocs=j.documents||[];window.kbRender()}catch(e){kbMessage(kbError(e.message))}};
-function kbSafeLeave(){return !kbDirty||confirm(t('尚有未保存内容，确定离开吗？','Discard unsaved edits?'))}
+async function kbSafeLeave(){return !kbDirty||await hpConfirm(t('尚有未保存内容，确定离开吗？','Discard unsaved edits?'))}
 function kbFill(d=null){
  kbExtraction++;kbExtracting=false;$('kbHistoryList').replaceChildren();$('kbHistory').disabled=!d;kbCurrent=d;kbDirty=false;$('kbTitle').value=d?.title||'';$('kbCategory').value=d?.category||'menu';$('kbBody').value=d?.body||'';$('kbFile').value='';
  $('kbFileNote').textContent=d?.file_name?t('已保存原件：','Saved original: ')+d.file_name:t('支持 PDF、Word (.docx)、Excel (.xlsx)、文本与图片。图片和扫描件需手动填写内容。','PDF, Word (.docx), Excel (.xlsx), text and images. Images and scanned documents need manual text.');
@@ -26,8 +26,8 @@ function kbFill(d=null){
  kbMessage('');window.kbRender()
 }
 async function kbOpen(id){const j=await api('knowledge/detail?id='+encodeURIComponent(id));kbFill(j.document)}
-$('kbList').onclick=async e=>{const b=e.target.closest('[data-kb-id]');if(!b||kbBusy||!kbSafeLeave())return;try{await kbOpen(b.dataset.kbId)}catch(e){kbMessage(kbError(e.message))}};
-$('kbNew').onclick=()=>{if(!kbBusy&&kbSafeLeave())kbFill()};
+$('kbList').onclick=async e=>{const b=e.target.closest('[data-kb-id]');if(!b||kbBusy||!await kbSafeLeave())return;try{await kbOpen(b.dataset.kbId)}catch(e){kbMessage(kbError(e.message))}};
+$('kbNew').onclick=async()=>{if(!kbBusy&&await kbSafeLeave())kbFill()};
 $('kbRefresh').onclick=window.kbLoad;
 ['kbTitle','kbBody','kbCategory'].forEach(id=>$(id).addEventListener('input',()=>{kbDirty=true;kbUpdateCount()}));
 $('kbFile').onchange=async()=>{
@@ -35,7 +35,7 @@ $('kbFile').onchange=async()=>{
  if(f.size>8*1024*1024){$('kbFile').value='';kbMessage(t('文件超过8 MB。','File exceeds 8 MB.'));return}
  kbDirty=true;kbExtracting=true;kbButtons();
  $('kbFileNote').textContent=t('正在提取文字：','Extracting text: ')+f.name;
- try{let extracted=await extractKnowledgeFile(f);if(token!==kbExtraction)return;if(extracted.length>18000)throw Error('too_long');if(extracted.trim()){if(!$('kbBody').value.trim()||confirm(t('替换编辑区现有文字？','Replace current editor text?')))$('kbBody').value=extracted.trim();$('kbFileNote').textContent=t('已提取文字，请核对后保存草稿。','Text extracted. Review before saving.')}else $('kbFileNote').textContent=t('未识别到文字，原件可保存；请手动录入可检索内容。','No readable text. Save original and enter searchable text manually.')}
+ try{let extracted=await extractKnowledgeFile(f);if(token!==kbExtraction)return;if(extracted.length>18000)throw Error('too_long');if(extracted.trim()){if(!$('kbBody').value.trim()||await hpConfirm(t('替换编辑区现有文字？','Replace current editor text?')))$('kbBody').value=extracted.trim();$('kbFileNote').textContent=t('已提取文字，请核对后保存草稿。','Text extracted. Review before saving.')}else $('kbFileNote').textContent=t('未识别到文字，原件可保存；请手动录入可检索内容。','No readable text. Save original and enter searchable text manually.')}
  catch(err){if(token===kbExtraction)$('kbFileNote').textContent=err.message==='too_long'?t('文档过长，请分成多份或摘录关键内容。原件仍可保存。','Document too long. Split it or extract key points. Original can still be saved.'):t('未能提取文字，原件仍可保存；请手动补充内容。','Text extraction failed. Original can still be saved; add text manually.')}
  finally{if(token===kbExtraction){kbExtracting=false;kbUpdateCount()}}
 };
@@ -47,10 +47,10 @@ $('kbForm').onsubmit=async e=>{
 };
 async function kbPublish(on){
  if(!kbCurrent||kbBusy||on&&kbDirty)return;
- if(!confirm(on?t('确认内容准确且可向客户公开？发布后青瓷将检索这些文字。','Confirm that this is accurate and safe for customer-facing use?'):t('确定撤下已发布内容？','Remove this content from Qingci retrieval?')))return;
+ if(!await hpConfirm(on?t('确认内容准确且可向客户公开？发布后青瓷将检索这些文字。','Confirm that this is accurate and safe for customer-facing use?'):t('确定撤下已发布内容？','Remove this content from Qingci retrieval?')))return;
  kbBusy=true;kbButtons();try{await api('knowledge/'+(on?'publish':'unpublish'),{id:kbCurrent.id,revision:kbCurrent.revision});if(!kbDirty)await kbOpen(kbCurrent.id);else{kbCurrent.published_revision=null;kbCurrent.published_at=null}await window.kbLoad();kbMessage(on?t('已发布，青瓷现在可检索相关知识。','Published. Qingci can now retrieve this knowledge.'):t('已撤下，青瓷不再检索。','Unpublished; no longer retrievable.'))}catch(e){kbMessage(kbError(e.message))}finally{kbBusy=false;kbButtons()}
 }
 $('kbPublish').onclick=()=>kbPublish(true);$('kbUnpublish').onclick=()=>kbPublish(false);
 if(window.kbOwner&&location.hash==='#knowledge')window.kbLoad()
 
-$('kbHistory').onclick=async()=>{if(!kbCurrent)return;try{const x=await api('knowledge/history?id='+encodeURIComponent(kbCurrent.id));const out=$('kbHistoryList');out.replaceChildren();for(const v of x.revisions||[]){const el=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('p'),restore=document.createElement('button');summary.textContent='V'+v.revision+' · '+date(v.updated_at)+' · '+v.title;body.textContent=v.body;body.style.whiteSpace='pre-wrap';restore.type='button';restore.className='tertiary';restore.textContent=t('将此文字载入草稿','Load this text into draft');restore.onclick=()=>{if(!kbSafeLeave())return;$('kbTitle').value=v.title;$('kbCategory').value=v.category;$('kbBody').value=v.body;kbDirty=true;kbUpdateCount();kbMessage(t('历史文字已载入，保存为新版本后审核发布。','Historical text loaded. Save as a new revision and publish after review.'))};el.append(summary,body,restore);out.append(el)}}catch(e){kbMessage(kbError(e.message))}};
+$('kbHistory').onclick=async()=>{if(!kbCurrent)return;try{const x=await api('knowledge/history?id='+encodeURIComponent(kbCurrent.id));const out=$('kbHistoryList');out.replaceChildren();for(const v of x.revisions||[]){const el=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('p'),restore=document.createElement('button');summary.textContent='V'+v.revision+' · '+date(v.updated_at)+' · '+v.title;body.textContent=v.body;body.style.whiteSpace='pre-wrap';restore.type='button';restore.className='tertiary';restore.textContent=t('将此文字载入草稿','Load this text into draft');restore.onclick=async()=>{if(!await kbSafeLeave())return;$('kbTitle').value=v.title;$('kbCategory').value=v.category;$('kbBody').value=v.body;kbDirty=true;kbUpdateCount();kbMessage(t('历史文字已载入，保存为新版本后审核发布。','Historical text loaded. Save as a new revision and publish after review.'))};el.append(summary,body,restore);out.append(el)}}catch(e){kbMessage(kbError(e.message))}};
