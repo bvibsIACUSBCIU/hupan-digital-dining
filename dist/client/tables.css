@@ -113,3 +113,10 @@ dialog::backdrop{background:rgb(18 35 30/.5)}
 #grid article[aria-selected=true]{border-color:#E8B34B;background:#fffdf4;box-shadow:0 0 0 2px rgb(232 179 75/.35)}
 #grid article h3{font-family:system-ui,-apple-system,sans-serif;font-weight:700}
 @media(max-width:700px){#grid{grid-template-columns:repeat(2,minmax(0,1fr))}article{padding:13px}.actions button{flex:1 1 42%}}
+
+/* v65 桌台详情常驻面板（参考图 04 右栏）：宽屏与网格并列，窄屏落在网格下方 */
+.table-main{display:grid;gap:16px;align-items:start}
+.table-detail{border:1px solid var(--line);border-radius:16px;background:#fffdf8;padding:18px;display:flex;flex-direction:column;gap:12px;box-shadow:0 1px 2px rgb(23 50 71/.05),0 4px 14px rgb(23 50 71/.05)}
+.table-detail[hidden]{display:none}
+.table-detail .actions{margin-top:2px}
+@media(min-width:1280px){.table-main{grid-template-columns:minmax(0,1fr) 340px}.table-detail{position:sticky;top:16px}}

@@ -283,3 +283,14 @@ dialog::backdrop{background:rgb(18 35 30/.5);backdrop-filter:blur(2px)}
  .hp-kpis{grid-template-columns:1fr 1fr!important}
  .hp-kpi strong{font-size:22px}
 }
+
+/* ===== v65 驾驶舱双列：最新订单（左） + 当班待办（右），窄屏单列 ===== */
+.hp-cockpit-cols{display:grid;gap:14px;align-items:start;margin-top:14px}
+.hp-cockpit-main{border:1px solid var(--hp-line);border-radius:var(--hp-r-lg);background:var(--hp-surface);box-shadow:var(--hp-shadow-sm);padding:6px 16px 12px}
+.hp-cockpit-main>h3{font-family:var(--hp-serif);margin:12px 0 6px}
+.hp-latest-row{display:flex;align-items:center;gap:10px;width:100%;padding:10px 2px;background:none;border:0;border-top:1px solid var(--hp-line);font:inherit;color:inherit;text-align:left;cursor:pointer;min-height:48px}
+.hp-latest-row:first-of-type{border-top:0}
+.hp-latest-id{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px}
+.hp-latest-row b{font-variant-numeric:tabular-nums;color:var(--hp-navy)}
+.hp-cockpit .hp-todo-list{margin:0}
+@media(min-width:1100px){.hp-cockpit-cols{grid-template-columns:minmax(0,1fr) minmax(320px,420px)}}

@@ -60,16 +60,12 @@ function draw(){
  $('counts').textContent=t(`共 ${visible.length} 桌 · 用餐中 ${open}`+(readyTables?` · 待上桌 ${readyTables} 桌`:''),`${visible.length} tables · ${open} occupied`+(readyTables?` · ${readyTables} to serve`:''));
  $('print').disabled=!visible.some(r=>r.url);
  drawFilterChips();
- const cards=visible.map(r=>{
-  const card=node('article',null,'state-'+(!r.enabled?'disabled':r.ready>0?'ready':clearState(r)?'clear':r.diningId?'open':'empty')),top=node('div',null,'row'),actions=node('div',null,'row actions');
-  const stateLabel=!r.enabled?t('桌码停用','Code disabled'):r.ready>0?t('待上桌 ','Serve ')+r.ready:clearState(r)?t('待清台','Clear table'):r.diningId?t('用餐中','Occupied'):t('空桌','Empty');
-  top.append(node('h3',r.id),node('span',stateLabel,'badge'+(r.ready>0?' ready':r.diningId?' open':'')));
+ const stateLabelOf=r=>!r.enabled?t('桌码停用','Code disabled'):r.ready>0?t('待上桌 ','Serve ')+r.ready:clearState(r)?t('待清台','Clear table'):r.diningId?t('用餐中','Occupied'):t('空桌','Empty');
+ const detailOf=r=>{
   const mins=r.since?Math.max(0,Math.round((Date.now()-r.since)/60000)):null;
-  const detail=r.area+' · '+t('座位 ','Seats ')+r.capacity+(r.diningId?' · '+t('本餐次 ','Sitting: ')+r.pending+t(' 单未完成',' pending')+(mins!=null?' · '+t('首单至今 ','Since first order ')+(mins>=60?Math.floor(mins/60)+t('小时','h '):'')+(mins%60)+t('分钟','m'):' · '+t('首单至今未知（暂无订单）','since first order unknown (no orders yet)'))+(r.amount?' · '+t('本餐次金额 ','Sitting total ')+'AED '+(r.amount/100).toFixed(2):''):'');
-  card.append(top,node('p',detail));
-  card.dataset.tableId=r.id;card.setAttribute('aria-selected',String(selectedTable===r.id));
-  if(selectedTable===r.id)card.classList.add('hp-flash');
-  card.addEventListener('click',e=>{if(!e.target.closest('button,a')){selectedTable=r.id;draw()}});
+  return r.area+' · '+t('座位 ','Seats ')+r.capacity+(r.diningId?' · '+t('本餐次 ','Sitting: ')+r.pending+t(' 单未完成',' pending')+(mins!=null?' · '+t('首单至今 ','Since first order ')+(mins>=60?Math.floor(mins/60)+t('小时','h '):'')+(mins%60)+t('分钟','m'):' · '+t('首单至今未知（暂无订单）','since first order unknown (no orders yet)'))+(r.amount?' · '+t('本餐次金额 ','Sitting total ')+'AED '+(r.amount/100).toFixed(2):''):'')
+ };
+ const fillActions=(r,actions)=>{
   const link=(label,href)=>{const a=node('a',label,'quick');a.href=href;return a};
   if(r.diningId){
    const clear=button('clear',()=>change('clear',r),'primary');
@@ -81,11 +77,35 @@ function draw(){
   }else if(r.enabled)actions.append(button('open',()=>change('open',r),'primary'));
   if(r.enabled)actions.append(link(name('manual'),'/?staff=1&view=menu'));
   if(canConfigure)actions.append(button('settings',()=>settings(r)));
-  else if(r.enabled)card.append(node('small',t('桌码打印/轮换需老板或店长授权','Table-code printing/rotation needs owner/manager')));
+  return actions
+ };
+ const cards=visible.map(r=>{
+  const card=node('article',null,'state-'+(!r.enabled?'disabled':r.ready>0?'ready':clearState(r)?'clear':r.diningId?'open':'empty')),top=node('div',null,'row'),actions=node('div',null,'row actions');
+  top.append(node('h3',r.id),node('span',stateLabelOf(r),'badge'+(r.ready>0?' ready':r.diningId?' open':'')));
+  card.append(top,node('p',detailOf(r)));
+  card.dataset.tableId=r.id;card.setAttribute('aria-selected',String(selectedTable===r.id));
+  if(selectedTable===r.id)card.classList.add('hp-flash');
+  card.addEventListener('click',e=>{if(!e.target.closest('button,a')){selectedTable=r.id;draw()}});
+  fillActions(r,actions);
+  if(!canConfigure&&r.enabled)card.append(node('small',t('桌码打印/轮换需老板或店长授权','Table-code printing/rotation needs owner/manager')));
   if(actions.childElementCount)card.append(actions);
   return card
  });
  $('grid').replaceChildren(...cards);
+ /* v65 常驻详情面板（参考图 04 右栏）：选中桌在此看状态/金额并直接操作，与卡片共用同一套动作。 */
+ const detailPanel=$('tableDetail');
+ if(detailPanel){
+  const r=tables.find(x=>x.id===selectedTable);
+  if(!r)detailPanel.hidden=true;
+  else{
+   detailPanel.hidden=false;
+   const head=node('div',null,'row');
+   head.append(node('h3',r.id),node('span',stateLabelOf(r),'badge'+(r.ready>0?' ready':r.diningId?' open':'')));
+   const acts=node('div',null,'row actions');
+   fillActions(r,acts);
+   detailPanel.replaceChildren(head,node('p',detailOf(r)),acts);
+  }
+ }
  if(!cards.length){const guide=node('div',null,'hp-state');guide.dataset.kind='empty';
   guide.append(node('p',tables.length?t('没有匹配的餐桌，换个区域/状态或清空桌号搜索试试。','No matching tables. Try another area/status or clear the search.'):t('暂无餐桌。店长/老板点「新增餐桌」建桌后，服务员即可开台、代录。','No tables yet. A manager/owner adds tables, then staff can open and order.')));
   if(tables.length){const clear=node('button',t('清空筛选','Clear filters'));clear.type='button';

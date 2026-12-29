@@ -411,12 +411,15 @@ function drawCockpit(){
  const overdue=(data.orders||[]).filter(o=>o.status==='submitted'&&Date.now()-o.created_at>600000).length;
  const resPending=(data.stats||[]).filter(x=>x.kind==='reservations'&&x.status==='submitted').reduce((n,x)=>n+Number(x.count||0),0);
  const todo=(q,zh,en,n,when,tone)=>'<button type="button" class="hp-todo-row" data-cockpit-queue="'+q+'"'+(tone?' data-tone="'+tone+'"':'')+'><span>'+t(zh,en)+'</span><b>'+n+'</b>'+(when?'<span class="hp-todo-when">'+when+'</span>':'')+'</button>';
+ const latest=(data.orders||[]).slice(0,5).map(o=>'<button type="button" class="hp-latest-row" data-cockpit-order="'+esc(o.id)+'"><span class="hp-latest-id">'+esc(o.id)+'</span><span class="hp-tag">'+esc(word(o.status))+'</span><b>'+money(o.total_fils)+'</b></button>').join('')
+  ||'<p class="hp-scope">'+t('暂无订单','No orders yet')+'</p>';
  box.innerHTML='<div class="hp-kpis">'
   +'<article class="hp-kpi" data-hero="true"><small>'+t('今日净收','Net today')+' · AED</small><strong>'+money(today.net_fils)+'</strong><p>'+esc(today.day)+' · '+t('有效无差额小票 − 当日登记退款','Balanced receipts − refunds recorded today')+'</p></article>'
   +'<article class="hp-kpi"><small>'+t('今日订单','Orders today')+'</small><strong>'+today.orders+'</strong><p>'+t('不含已取消/已拒绝，不是已结单数','Excludes cancelled/declined; not a settled count')+'</p></article>'
   +'<article class="hp-kpi"><small>'+t('平均每单','Avg per order')+'</small><strong>'+money(today.avg_fils)+'</strong><p>'+t('按订单金额 ÷ 订单数','Order amount ÷ orders')+'</p></article>'
   +'<a class="hp-kpi" href="/tables" style="text-decoration:none"><small>'+t('在用桌台','Tables in use')+'</small><strong data-cockpit-tables>—</strong><p data-cockpit-tables-note>'+t('读取桌台中…','Loading tables…')+'</p></a>'
   +'</div>'
+  +'<div class="hp-cockpit-cols"><div class="hp-cockpit-main"><h3>'+t('最新订单','Latest orders')+'</h3>'+latest+'</div>'
   +'<div class="hp-todo-list"><h3>'+t('异常与待办（本页计数，每页 50 单）','Exceptions & to-dos (this page, 50 orders)')+'</h3>'
   +todo('cancel','待取消审批','Cancel approvals',counts.cancel||0,cancelWait!=null?t('最久已等 ','longest ')+cancelWait+t(' 分钟',' min')+(cancelWait>=10?t(' · 超时',' · overdue'):''):'',(counts.cancel||0)?'danger':'')
   +todo('submitted','订单待核','Orders to review',counts.submitted||0,overdue?t('其中超时 ','overdue ')+overdue:'')
@@ -426,7 +429,12 @@ function drawCockpit(){
   +todo('settle','待完结','Awaiting completion',counts.settle||0,'')
   +'<a class="hp-todo-row" href="/reservations"><span>'+t('预约待确认','Reservations pending')+'</span><b>'+resPending+'</b><span class="hp-todo-when">'+t('全量计数','all')+'</span></a>'
   +'</div>'
+  +'</div>'
   +'<p class="hp-scope">'+t('经营指标范围 '+(days[0]?.day||today.day)+' – '+today.day+'（迪拜日）；趋势与七日渠道见下方经营驾驶舱。','Metrics range '+(days[0]?.day||today.day)+' – '+today.day+' (Dubai); trend and 7-day channels below.')+'</p>';
+ box.querySelectorAll('[data-cockpit-order]').forEach(b=>b.onclick=()=>{
+  selectedId=b.dataset.cockpitOrder;detailResult=null;drawList();
+  $('list').scrollIntoView({behavior:'smooth',block:'start'});
+ });
  box.querySelectorAll('[data-cockpit-queue]').forEach(b=>b.onclick=()=>{
   queue=b.dataset.cockpitQueue;$('statusFilter').value='';saveOpsContext();drawList();
   $('queues').scrollIntoView({behavior:'smooth',block:'start'});
