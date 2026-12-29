@@ -88,10 +88,6 @@ export async function operations(r,e,ctx){
    await addEvent(e,type,x.id,'cancelled','guest','Guest cancelled pending reservation',{oldValue:row.status,newValue:'cancelled'});
    await queueAlert(e,ctx,type,x.id,'cancelled');return json({ok:true,cancelled:true})
   }
-  /* G16 结论：外卖 reviewed + confirmFee（待顾客确认运费总额）仍可提交普通取消
-     申请——状态仍是 reviewed，在可申请列表内，不因待确认运费而禁止；申请写入
-     cancel_requests 后即冻结，顾客 accept_fee/decline_fee 由 service.js 拒绝，
-     直到店长/老板审批结束。 */
   const cancellable=type==='order'?['submitted','reviewed','preparing','ready'].includes(row.status)&&!row.delivered_at:row.status==='reviewed';
   if(!cancellable)return bad('not_cancellable',409);
   const ins=await e.DB.prepare('INSERT OR IGNORE INTO cancel_requests(entity_type,entity_id,requested_at,reason) VALUES (?,?,?,?)').bind(type,x.id,now(),str(x.reason,300)||null).run();
