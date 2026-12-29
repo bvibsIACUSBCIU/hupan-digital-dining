@@ -85,3 +85,12 @@ SELECT 'legacy-menu-'||id,'product',product_id,action,
       ELSE CAST(json_extract(after_json,'$.approved') AS TEXT) END,
  'backend','ok',CASE WHEN action='price' THEN 1 ELSE 0 END
 FROM menu_history;
+--> statement-breakpoint
+UPDATE operation_events SET
+ module=CASE entity_type WHEN 'schedule' THEN 'settings' ELSE entity_type END,
+ action=state,object_label=COALESCE(object_label,entity_id),
+ source=CASE actor WHEN 'guest' THEN 'miniapp' ELSE 'backend' END,result='ok',
+ sensitive=CASE WHEN state IN ('cancel_approve','cancel_reject') THEN 1 ELSE sensitive END,
+ actor_role=COALESCE(actor_role,(SELECT role FROM staff_members WHERE user_id=substr(actor,7))),
+ actor_label=COALESCE(actor_label,(SELECT label FROM staff_members WHERE user_id=substr(actor,7)))
+WHERE module IS NULL;
