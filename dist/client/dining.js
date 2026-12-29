@@ -1,6 +1,6 @@
 'use strict';
 const catalogDiagnosticsData=document.documentElement.dataset;
-catalogDiagnosticsData.diningVersion='v44';
+catalogDiagnosticsData.diningVersion='v62';
 let tableCode=new URLSearchParams(location.search).get('table');
 // Telegram deep link: t.me/<bot>?startapp=t_<32-hex code> (a bare code also works).
 if(!tableCode){
@@ -70,18 +70,49 @@ function endTable(){
 }
 function tableInfo(){
  if(S.fulfil!=='dinein')return '';
- const state=!tableCode?T('Scan your table’s QR code','请扫桌上二维码'):
-  tableLoading||!identityReady?T('Checking your table…','正在确认桌台…'):
+ if(!tableCode)return '<div class="notice table-context" role="status"><span>'+T('Browse first — bind your table before submitting.','可先选菜，提交前绑定桌台。')+'</span>'+btn(T('Scan table QR','扫桌码'),'openBindSheet','outline')+'</div>';
+ const state=tableLoading||!identityReady?T('Checking your table…','正在确认桌台…'):
   tableEnded?T('This visit has ended. Ask staff for the current QR code.','本轮用餐已结束，请向服务员获取当前桌码。'):
   !table?T('Table code unavailable. Ask staff or refresh.','桌码暂不可用，请联系服务员或刷新。'):
   !table.open?T('Ask staff to open the table','请联系服务员开台'):
-  T('Current dining visit','当前餐次');
- const bind=!tableCode?'<div class="bind-table"><input id="bind-table-input" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="'+
-  T('Paste your table QR link or enter the table code','粘贴桌码链接或输入桌码')+'" aria-label="'+
-  T('Table code','桌码')+'" value="'+E(bindTableDraft)+'">'+btn(T('Bind table','绑定桌台'),'bindTable','outline')+'</div>':'';
+  T('Bound to this visit','已绑定当前餐次');
  return '<div class="notice table-context" role="status"><strong>'+fulfilLabel('dinein')+
   (table?' · '+T('Table ','桌号 ')+E(table.id):'')+'</strong><span>'+state+'</span>'+
-  (tableCode&&!tableEnded&&!tableLoading&&!table?.open?btn(T('Refresh table','刷新桌台'),"refreshTable",'outline'):'')+bind+'</div>';
+  (tableCode&&!tableEnded&&!tableLoading&&!table?.open?btn(T('Refresh table','刷新桌台'),"refreshTable",'outline'):'')+
+  (table?.open?'<span class="table-change-note">'+T('To change tables, please ask staff.','更换桌台请联系服务员。')+'</span>':'')+'</div>';
+}
+let bindSheetOpen=false;
+function openBindSheet(){bindSheetOpen=true;renderBindSheet()}
+function closeBindSheet(){bindSheetOpen=false;const sheet=document.getElementById('bind-sheet');if(sheet)sheet.remove();document.body.classList.remove('sheet-locked')}
+function renderBindSheet(){
+ const oldSheet=document.getElementById('bind-sheet');if(oldSheet)oldSheet.remove();document.body.classList.remove('sheet-locked');
+ if(!bindSheetOpen)return;
+ const sheet=document.createElement('div');
+ sheet.id='bind-sheet';sheet.className='bind-sheet';sheet.setAttribute('role','dialog');sheet.setAttribute('aria-modal','true');sheet.setAttribute('aria-label',T('Bind table','绑定桌台'));
+ const count=qtyTotal();
+ sheet.innerHTML='<div class="bind-sheet-card"><div class="sheet-grip" aria-hidden="true"></div>'+
+  '<div class="row"><h2>'+T('Bind table','绑定桌台')+'</h2><button type="button" class="sheet-close" data-bind-close aria-label="'+T('Close','关闭')+'">'+icon('close')+'</button></div>'+
+  (count?'<p class="small">'+T('Your '+count+' selected dish(es) will be kept.','已选的 '+count+' 份菜品会为你保留。')+'</p>':'')+
+  '<button type="button" class="btn primary wide" data-bind-scan>'+T('Scan the table QR code','扫描桌上二维码')+'</button>'+
+  '<p class="bind-or">'+T('or use the table code','或使用桌码')+'</p>'+
+  '<div class="bind-table"><input id="bind-table-input" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="'+
+  T('Paste your table QR link or enter the table code','粘贴桌码链接或输入桌码')+'" aria-label="'+
+  T('Table code','桌码')+'" value="'+E(bindTableDraft)+'"><button type="button" class="btn outline" data-bind-paste>'+T('Paste','粘贴')+'</button></div>'+
+  btn(T('Bind table','绑定桌台'),'bindTable')+
+  '<p class="small">'+T('A table number alone cannot bind. If you have trouble, please ask staff.','仅输入桌号无法绑定。如遇问题，请联系服务员。')+'</p></div>';
+ document.body.append(sheet);document.body.classList.add('sheet-locked');
+ sheet.addEventListener('click',event=>{if(event.target===sheet)closeBindSheet()});
+ sheet.querySelector('[data-bind-close]').addEventListener('click',closeBindSheet);
+ sheet.querySelector('[data-bind-paste]').addEventListener('click',async()=>{
+  try{const text=await navigator.clipboard.readText();const input=sheet.querySelector('#bind-table-input');input.value=text;bindTableDraft=text;input.focus()}catch{toast(T('Paste is unavailable. Long-press the field to paste.','无法自动读取剪贴板，请长按输入框粘贴。'))}
+ });
+ sheet.querySelector('[data-bind-scan]').addEventListener('click',()=>{
+  const web=window.Telegram?.WebApp;
+  if(web?.showScanQrPopup){try{web.showScanQrPopup({text:T('Scan the table QR code','扫描桌上二维码')},text=>{const input=sheet.querySelector('#bind-table-input');if(input){input.value=String(text||'');bindTableDraft=input.value}bindTable();return true})}catch{toast(T('Scanning is unavailable. Paste the code instead.','扫码不可用，请粘贴桌码。'))}}
+  else toast(T('Scanning is unavailable here. Paste the table code instead.','当前环境不支持扫码，请粘贴桌码。'));
+ });
+ sheet.querySelector('#bind-table-input').addEventListener('input',event=>{bindTableDraft=event.target.value});
+ sheet.querySelector('#bind-table-input').focus();
 }
 // Only a full 32-hex table code binds a table; a table number alone is guessable.
 function parseTableCodeInput(raw){
@@ -111,6 +142,7 @@ async function bindTable(){
  }
  bindTableDraft='';
  restoreBasket();
+ closeBindSheet();
  render();
  toast(table.open?T('Bound to table ','已绑定桌号 ')+table.id:T('Table found. Ask staff to open it.','已找到桌台，请联系服务员开台。'));
 }
@@ -308,17 +340,32 @@ function foodPage(id){
  <p>${E(tm(d,'desc'))}</p><p>${E(d.allergens||T('Please tell staff about any allergies or spice preferences.','如有过敏或辣度要求，请告知服务员。'))}</p>
  ${!d.available||!d[S.fulfil]||selectionBlocked()?contactLinks():`<textarea id="item-note" maxlength="300" placeholder="${T('Special requests','做法要求')}"></textarea>${btn(T('Add to basket','加入购物车'),['addFromDetail',i])}${basketLink(T('View basket','查看购物车'),'btn outline')}`}</section></div>`;
 }
-function menuResults(){
- const rows=menu.map((d,i)=>({d,i})).filter(({d})=>(d[S.fulfil]||d.inquiry)&&d.active&&
- (S.filter==='all'||d.group===S.filter)&&(d.name+d.nameZh).toLowerCase().includes(S.query.trim().toLowerCase()));
- return rows.map(({d,i})=>{
-  const qty=Number(S.cart[d.id]?.qty)||0;
-  return `<article class="plate-card">
+function dishRow(d,i){
+ const qty=Number(S.cart[d.id]?.qty)||0;
+ const stepper=qty?`<div class="plate-stepper"><button type="button" class="step-minus" aria-label="${T('Remove one','减少一份')}" ${actionAttrs(['add',i,-1])}>${icon('minus')}</button><span data-plate-qty="${E(d.id)}">${qty}</span><button type="button" class="step-plus" aria-label="${T('Add one','增加一份')}" ${actionAttrs(['add',i])}>${icon('plus')}</button></div>`
+  :`<button type="button" class="plus-dish" aria-label="${T('Add ','加入')}${E(tm(d,'name'))}" ${actionAttrs(['add',i])}>${icon('plus')}</button>`;
+ return `<article class="plate-row">
  <button type="button" class="plate-photo" ${actionAttrs(['selectDish',i])} aria-label="${E(tm(d,'name'))}">${picture(d)}</button>
- <div><small>${E(tags(d))}</small><button type="button" class="plate-name" ${actionAttrs(['selectDish',i])}>${E(tm(d,'name'))}</button>
- <div class="plate-bottom"><b>${amount(d.priceFils)}</b>${d.inquiry?btn(T('Ask','询价'),['selectDish',i],'outline'):!d.available?T('Sold out','售罄'):selectionBlocked()?'':`<div class="plate-add"><span data-plate-qty="${E(d.id)}" ${qty?'':'hidden'}>${qty||''}</span><button type="button" class="plus-dish" aria-label="${T('Add ','加入')}${E(tm(d,'name'))}" ${actionAttrs(['add',i])}>${icon('plus')}</button></div>`}</div></div></article>`;
- }).join('')||'<p>'+T('No matching dishes','没有匹配的菜品')+'</p>';
+ <div class="plate-main"><button type="button" class="plate-name" ${actionAttrs(['selectDish',i])}>${E(tm(d,'name'))}</button>
+ <small>${E(tm(d,'desc')||tags(d))}</small>
+ <div class="plate-bottom"><b>${amount(d.priceFils)}</b>${d.inquiry?btn(T('Ask','询价'),['selectDish',i],'outline'):!d.available?'<span class="sold-out">'+T('Sold out','售罄')+'</span>':selectionBlocked()?'':stepper}</div></div></article>`;
 }
+function menuResults(){
+ const query=S.query.trim().toLowerCase();
+ const rows=menu.map((d,i)=>({d,i})).filter(({d})=>(d[S.fulfil]||d.inquiry)&&d.active&&
+ (S.filter==='all'||d.group===S.filter)&&(d.name+d.nameZh).toLowerCase().includes(query));
+ if(!rows.length)return '<p class="menu-empty">'+T('No matching dishes. ','没有匹配的菜品。')+(query?btn(T('Clear search','清空搜索'),'clearMenuSearch','outline'):'')+'</p>';
+ if(S.filter!=='all'||query)return rows.map(({d,i})=>dishRow(d,i)).join('');
+ const categories=[...launchCfg.categories];
+ const rank=c=>menuCategoryOrder.get(c.id)??menuCategoryOrder.size;
+ categories.sort((a,b)=>rank(a)-rank(b));
+ const byGroup=new Map();
+ for(const row of rows){const list=byGroup.get(row.d.group)||[];list.push(row);byGroup.set(row.d.group,list)}
+ return categories.filter(c=>byGroup.has(c.id)).map(c=>
+  '<section class="menu-group"><h2>'+E(T(c.nameEn||c.name,c.nameZh)||c.id)+'</h2>'+byGroup.get(c.id).map(({d,i})=>dishRow(d,i)).join('')+'</section>'
+ ).join('')+[...byGroup.keys()].filter(id=>!categories.some(c=>c.id===id)).map(id=>'<section class="menu-group">'+byGroup.get(id).map(({d,i})=>dishRow(d,i)).join('')+'</section>').join('');
+}
+function clearMenuSearch(){S.query='';const input=document.getElementById('menu-search');if(input)input.value='';renderMenuResults()}
 const menuCategoryOrder=new Map([
  'cold-appetizers','cantonese-soups','dim-sum',
  'sashimi','nigiri-sushi','rolls-gunkan','tempura-specialties',
@@ -326,7 +373,11 @@ const menuCategoryOrder=new Map([
  'rice-noodles','noodles','desserts','signature-drinks','fresh-refreshing','tea-refreshments',
 ].map((id,index)=>[id,index]));
 function syncMenuCategory(){
- for(const button of document.querySelectorAll('#menu-categories button'))button.setAttribute('aria-pressed',String(button.dataset.category===S.filter));
+ for(const button of document.querySelectorAll('#menu-categories button')){
+  const selected=button.dataset.category===S.filter;
+  button.setAttribute('aria-pressed',String(selected));
+  if(selected)button.scrollIntoView({block:'nearest',inline:'nearest'});
+ }
 }
 function menuCategory(id){
  S.filter=id;
@@ -351,9 +402,18 @@ function menuCategories(){
 function menuPage(){
  const search=T('Search dishes','搜索菜品');
  return `<div id="menu-intro">${menuIntro()}</div><div id="menu-browser"${catalogReady?'':' hidden'}>
- <div class="lookup"><input type="search" id="menu-search" aria-label="${search}" placeholder="${search}" value="${E(S.query)}" autocomplete="off">
- <div id="menu-categories" role="group" aria-label="${T('Category','分类')}">${catalogReady?menuCategories():''}</div></div>
- <div id="plates" aria-live="polite">${catalogReady?menuResults():''}</div></div>`;
+ <div class="menu-tools"><div class="lookup"><input type="search" id="menu-search" aria-label="${search}" placeholder="${search}" value="${E(S.query)}" autocomplete="off"></div></div>
+ <div class="menu-layout"><div id="menu-categories" role="group" aria-label="${T('Category','分类')}">${catalogReady?menuCategories():''}</div>
+ <div id="plates" aria-live="polite">${catalogReady?menuResults():''}</div>
+ <aside id="menu-summary" aria-label="${T('My order list','我的餐单')}">${menuSummary()}</aside></div></div>`;
+}
+function menuSummary(){
+ const count=qtyTotal();
+ if(!count)return '<div class="summary-card"><h2>'+T('My order list','我的餐单')+'</h2><p class="small">'+T('Nothing selected yet. Tap + to add dishes.','还没有选菜，点 + 加入菜品。')+'</p></div>';
+ return '<div class="summary-card"><h2>'+T('My order list','我的餐单')+' · '+count+'</h2>'+
+  cartLines().map(line=>{const d=menu.find(x=>x.id===line.id);return d?'<div class="summary-row"><span>'+E(tm(d,'name'))+' × '+line.qty+'</span><b>'+amount(d.priceFils)+'</b></div>':''}).join('')+
+  '<div class="summary-row total"><span>'+T('Food subtotal','菜品小计')+'</span><b>'+amount(cartTotal())+'</b></div>'+
+  basketLink(T('Go to checkout','去结算'),'btn primary wide')+'</div>';
 }
 function renderMenuPage(main){
  setMarkup(main.querySelector('#menu-intro'),menuIntro());
@@ -364,6 +424,8 @@ function renderMenuPage(main){
  setMarkup(main.querySelector('#menu-categories'),menuCategories());
  syncMenuCategory();
  renderMenuResults();
+ const summary=main.querySelector('#menu-summary');
+ if(summary)setMarkup(summary,menuSummary());
 }
 function renderMenuResults(){
  setMarkup(document.getElementById('plates'),menuResults());
@@ -451,6 +513,7 @@ function checkout(){
  if(!identityReady&&!manual)return intro+telegramSignInNotice();
  const login=!S.user&&!manual?telegramSignInNotice()+'<p>'+T('Sign in to submit. Your basket will be here when you return.','登录后即可提交，已选菜品会保留。')+'</p>'+signIn('cart'):'';
  if(!catalogReady||catalogLoading)return intro+login;
+ if(S.fulfil==='dinein'&&!tableCode)return intro+'<p>'+T('Bind your table to submit. Your selected dishes will be kept.','提交前请先绑定桌台，已选菜品会保留。')+'</p>'+btn(T('Bind table','绑定桌台'),'openBindSheet')+login;
  if(orderingBlocked())return intro+(login||contactLinks());
  if(!validCart())return intro+'<p>'+T('Adjust or remove unavailable dishes.','请调整数量或移除不可用菜品。')+'</p>'+login;
  const fee=delivery?`<div class="notice"><strong>${T('Delivery fee and final total pending','运费与最终总额待核')}</strong>
@@ -467,6 +530,7 @@ function checkout(){
  <label>${T('Payment preference','付款偏好')}<select name="pay"><option value="cash">${T('Cash on delivery','货到付现金')}</option><option value="card" ${d.pay==='card'?'selected':''}>${T('Card on delivery','货到刷卡')}</option></select></label>`:''}
  ${delivery&&!manual&&launchCfg.locationEnabled?btn(d.coords?T('Location attached for calculation only','已附定位，仅用于算距'):T('Optional · use current location for distance only','可选 · 仅用当前位置估算距离'),'locateGuest','outline'):''}
  ${!manual&&liveMode()?couponBox(d):''}
+ ${dine?'<div class="row pay-row"><span>'+T('Payment','付款方式')+'</span><strong>'+T('Pay at the restaurant','到店付款')+'</strong></div>':''}
  ${notesField(d)}${submitButton(T('Submit for staff review','提交给服务员核单'),d)}</form>`;
 }
 function bindRequestDraft(){
@@ -626,8 +690,11 @@ let updatingRequest=false,activityError='';
 function updateRequest(type,i,accept=false,decline=false){
  const o=(type==='order'?S.orders:S.reservations)[i];
  if(!o||updatingRequest)return;
+ if(o.cancel_requested_at)return toast(T('Cancellation is awaiting approval. No other changes are possible right now.','取消申请审批中，暂时不能做其他变更。'));
  const change=()=>applyRequestChange(o,type,accept,decline);
- if(accept)change();else confirmAction(type==='reservation'&&o.status==='submitted'?T('Cancel this booking request?','确认取消预约申请？'):T('Request cancellation? The restaurant manager must approve it; your order stays active until then.','申请取消？需店长/老板同意后才会取消，审批前订单继续有效。'),change);
+ if(accept)change();
+ else if(decline)confirmAction(T('Decline the delivery total? This order will be cancelled right away.','拒绝配送总额？本单将直接撤销，不会进入取消审批。'),change);
+ else confirmAction(type==='reservation'&&o.status==='submitted'?T('Cancel this booking request?','确认取消预约申请？'):T('Request cancellation? The restaurant manager must approve it; your order stays active until then.','申请取消？需店长/老板同意后才会取消，审批前订单继续有效。'),change);
 }
 async function applyRequestChange(o,type,accept,decline){
  if(updatingRequest)return;
@@ -649,7 +716,7 @@ function requestCard(o,i,type,detail){
  return `<article class="panel request">
  <h3>${o.fulfil?fulfilLabel(o.fulfil):T('Booking','预约')}</h3>
  ${status?'<p class="status-banner status-'+E(o.status)+'"><strong>'+E(status)+'</strong></p>':''}
- <p class="order-number">${o.mode==='live'?'':T('Trial · ','演练 · ')}${o.table_id?T('Table ','桌号 ')+E(o.table_id)+' · ':''}${E(o.id)}</p>
+ <p class="order-number">${o.mode==='live'?'':T('Trial · ','演练 · ')}${o.table_id?T('Table ','桌号 ')+E(o.table_id)+' · ':''}${E(o.id)} <button type="button" class="copy-id" data-copy-id="${E(o.id)}" aria-label="${T('Copy order number','复制订单号')}">⧉</button></p>
  ${detail&&o.status==='submitted'?'<p>'+T('Request received. Staff will confirm before preparation.','申请已提交，员工核准后才会处理。')+'</p>':''}
  <p>${E(o.pickup_date||o.date||'')} ${E(o.preferred_time||o.time)}</p>
  <p>${(o.items||o.preorder||[]).map(l=>E(tm(l,'name'))+' × '+l.qty).join(' · ')}</p>
@@ -659,33 +726,50 @@ function requestCard(o,i,type,detail){
  ${o.fulfil?(o.feePending?'':'<b>'+T('Total','总额')+' · '+amount(o.total_fils)+'</b>'):'<b>'+Number(o.guests)+T(' guests',' 位')+'</b>'}
  ${o.mode==='live'&&o.fulfil?({collected:T(' · Receipt recorded',' · 已登记收款'),refunded:T(' · Refunded',' · 已退款')})[o.payment_status]||'':''}
  ${o.staff_note?'<p>'+E(o.staff_note)+'</p>':''}
- ${o.cancel_requested_at?'<p class="status-banner" role="status"><strong>'+T('Cancellation requested · awaiting manager approval','已申请取消 · 等待店长/老板确认')+'</strong></p>':
+ ${o.cancel_requested_at?'<p class="status-banner" role="status"><strong>'+T('Cancellation requested · awaiting manager approval','已申请取消 · 等待店长/老板确认')+'</strong></p>'+(detail?'<div class="cancel-pending"><p>'+T('Your order is paused while the restaurant reviews the request. If it is not approved, the order resumes its previous step. The result will arrive by Telegram.','订单处理已暂停，等待餐厅审批。若未通过，订单将恢复到申请前状态。审批结果会通过 Telegram 通知你。')+'</p>'+(o.cancel_requested_at?'<p class="small">'+T('Requested ','申请时间 ')+E(String(o.cancel_requested_at).replace('T',' ').slice(0,16))+'</p>':'')+contactLinks()+'</div>':''):
    (type==='order'&&['submitted','reviewed','preparing','ready'].includes(o.status)&&!o.delivered_at)?btn(T('Request cancellation','申请取消'),['updateRequest',type,i],'outline'):
    (type==='reservation'&&o.status==='submitted')?btn(T('Cancel booking','取消预约'),['updateRequest',type,i],'outline'):
    (type==='reservation'&&o.status==='reviewed')?btn(T('Request cancellation','申请取消预约'),['updateRequest',type,i],'outline'):''}
- ${acceptsFee?btn(T('Accept ','同意 ')+amount(o.total_fils)+T(' & start preparation',' 并开始备餐'),['updateRequest','order',i,true])+
+ ${acceptsFee&&!o.cancel_requested_at?btn(T('Accept ','同意 ')+amount(o.total_fils)+T(' & start preparation',' 并开始备餐'),['updateRequest','order',i,true])+
   btn(T('Decline & cancel','不同意并撤单'),['updateRequest','order',i,false,true],'outline'):''}
  ${o.fulfil&&o.mode==='live'&&o.status==='completed'&&o.payment_status==='collected'&&!reviewedOrders.has(o.id)?btn(T('Leave feedback','评价'),['reviewForm',o.id],'outline'):''}
  ${o.fulfil&&!detail?btn(T('View order','查看订单'),['showOrder',o.id],'outline'):''}</article>`;
 }
+function orderTimeline(o){
+ if(o.fulfil&&o.cancel_requested_at)return '';
+ const steps=[['submitted',T('Submitted','已提交')],['reviewed',T('Reviewed','已核单')],['preparing',T('Preparing','备餐中')],
+  [o.fulfil==='dinein'?'served':o.fulfil==='pickup'?'pickup':'delivery',o.fulfil==='dinein'?T('Served','已上桌'):o.fulfil==='pickup'?T('Picked up','已取餐'):T('Delivered','已送达')]];
+ const rank={submitted:0,reviewed:1,preparing:2,ready:3,completed:4};
+ let current=rank[o.status]??0;
+ if(o.status==='ready'&&!o.delivered_at)current=2.5;
+ if(['cancelled','rejected'].includes(o.status))return '';
+ return '<ol class="order-steps">'+steps.map(([key,label],idx)=>{
+  const state=o.status==='completed'||idx<Math.floor(current)?'done':idx===Math.floor(current)?'current':'todo';
+  return '<li class="step-'+state+'"><span class="step-dot">'+(state==='done'?'✓':idx+1)+'</span><span>'+label+'</span></li>';
+ }).join('')+'</ol>';
+}
 function orderPage(){
  if(!S.user)return signIn('orders');
  const i=S.orders.findIndex(o=>o.id===focusedOrder),o=S.orders[i];
- return back('orders')+pageHeading(T('Order status','订单状态'))+
+ return back('orders')+pageHeading(T('Order status','订单进度'))+
   '<p class="small auto-refresh-note">'+T('Status refreshes automatically every 10 seconds.','状态每 10 秒自动刷新。')+'</p>'+
   (activityError?'<p role="alert">'+activityError+'</p>':'')+
-  (o?requestCard(o,i,'order',true):'<p>'+T('Order not found.','未找到该订单。')+'</p>')+
+  (o?orderTimeline(o)+requestCard(o,i,'order',true):'<p>'+T('Order not found.','未找到该订单。')+'</p>')+
   btn(T('Refresh status','刷新状态'),"loadMyActivity",'outline')+btn(T('Choose more dishes','继续选菜'),"openMenu");
 }
+const needsAction=o=>!!o.cancel_requested_at||!!(o.confirmFee&&o.status==='reviewed');
+const isTerminal=o=>['completed','cancelled','rejected'].includes(o.status);
 function ordersPage(){
  if(!S.user)return signIn('orders');
+ const orderRows=S.orders.map((o,i)=>({o,i,type:'order'})),reservationRows=S.reservations.map((o,i)=>({o,i,type:'reservation'}));
+ const rank=r=>needsAction(r.o)?0:!isTerminal(r.o)?1:2;
+ const rows=[...orderRows,...reservationRows].sort((a,b)=>rank(a)-rank(b));
  return pageHeading(T('My orders & bookings','我的订单与预约'))+
   '<p class="small auto-refresh-note">'+T('Status refreshes automatically every 10 seconds.','状态每 10 秒自动刷新。')+'</p>'+
   btn(T('Refresh','刷新'),"loadMyActivity",'outline')+btn(T('Order more','加菜'),"openMenu")+
   (activityError?'<p role="alert">'+activityError+'</p>':'')+
-  S.orders.map((o,i)=>requestCard(o,i,'order',false)).join('')+
-  S.reservations.map((o,i)=>requestCard(o,i,'reservation',false)).join('')+
-  (S.orders.length+S.reservations.length?'':activityLoaded?T('No current requests','暂无申请'):'…');
+  rows.map(r=>requestCard(r.o,r.i,r.type,false)).join('')+
+  (rows.length?'':activityLoaded?T('No current requests','暂无申请'):'…');
 }
 // Recheck the bound visit without carrying the basket into a new one.
 async function resumeDining(){
@@ -733,3 +817,11 @@ function loadInitialCatalog(){
 loadInitialCatalog();
 initTelegram();
 refreshCatalog();
+
+document.addEventListener('click',event=>{
+ const button=event.target instanceof Element?event.target.closest('[data-copy-id]'):null;
+ if(!button)return;
+ const id=button.dataset.copyId;
+ if(navigator.clipboard?.writeText)navigator.clipboard.writeText(id).then(()=>toast(T('Order number copied','订单号已复制'))).catch(()=>toast(id));
+ else toast(id);
+});

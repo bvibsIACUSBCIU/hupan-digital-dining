@@ -165,6 +165,14 @@ export async function changeOrder(e,ctx,user,x,guest=false){
  const d=dispatch(o),action=x.status,manager=['owner','manager'].includes(user.role);
  const set={updated_at:Math.max(Date.now(),o.updated_at+1),last_actor:guest?'guest':'staff:'+user.id,last_action:action};
  if(guest){
+  /* G16 交叉状态：普通取消申请待审批期间订单冻结（报告 §2.4/§5.4 冻结规则）。
+     confirmFee 待确认（reviewed）时允许提交普通取消申请（见 operations.js cancel：
+     reviewed 在可申请列表内），申请一经提交即冻结费用动作：审批完成前
+     accept_fee / decline_fee 一律冲突拒绝，不得覆盖取消审批状态或费用状态；
+     员工/老板处理审批期间同理（审批未决 = cancel_requests 行仍在）。
+     无待审批取消时 decline_fee 语义不变：拒绝运费仍走下方直接撤单路径，
+     不套用普通取消审批。 */
+  if(await cancelPending(e,'order',o.id))return bad('already_cancel_requested',409);
   if(action==='decline_fee'&&o.status==='reviewed'&&d.confirmFee){
    set.status='cancelled';set.dispatch_json=JSON.stringify({...d,confirmFee:false});
   }else{
@@ -238,7 +246,10 @@ export async function changeOrder(e,ctx,user,x,guest=false){
   if(text(x.note,500))set.staff_note=text(x.note,500);
  }
  if(o.mode==='live'&&!guest&&!o.entered_by&&action!=='release')set.guest_notice='pending';
- let result;try{result=await e.DB.prepare('UPDATE guest_orders SET '+Object.keys(set).map(k=>k+'=?').join(',')+' WHERE id=? AND status=? AND updated_at=? AND payment_status=? AND table_id IS ?').bind(...Object.values(set),o.id,o.status,o.updated_at,o.payment_status,o.table_id).run()}catch(err){
+ /* 原子兜底：写入瞬间若已有待审批取消申请（检查后并发提交），同样拒绝，
+    防止 accept/decline_fee 与取消申请竞态时覆盖冻结状态。cancel_approve/
+    cancel_reject 走上方独立 UPDATE 并提前返回，不经过此处，不受影响。 */
+ let result;try{result=await e.DB.prepare('UPDATE guest_orders SET '+Object.keys(set).map(k=>k+'=?').join(',')+' WHERE id=? AND status=? AND updated_at=? AND payment_status=? AND table_id IS ? AND NOT EXISTS (SELECT 1 FROM cancel_requests WHERE entity_type=\'order\' AND entity_id=?)').bind(...Object.values(set),o.id,o.status,o.updated_at,o.payment_status,o.table_id,o.id).run()}catch(err){
   for(const name of ['refund_required','payment_required'])if(String(err).includes(name))return bad(name,409);
   throw err;
  }

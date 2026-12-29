@@ -81,17 +81,26 @@ function qDishCards(item,index){
 function addQingDishes(index){
  const item=Q.history[index];
  if(!item?.dishes?.length)return;
- let added=0;
+ if(selectionBlocked())return toast(T('Ordering is temporarily unavailable.','暂时无法点餐，请稍后重试。'));
+ let added=0;const skipped=[];
  for(const {id,qty} of item.dishes){
   const i=menu.findIndex(d=>d.id===id),d=menu[i];
-  if(!d||!d.available||!d[S.fulfil])continue;
-  const want=Math.min(30,Math.max(1,Number(qty)||1));
+  if(!d){skipped.push(id);continue}
+  const name=tm(d,'name');
+  if(!d.available||!d[S.fulfil]){skipped.push(name);continue}
+  const want=Math.max(1,Number(qty)||1);
   const line=S.cart[d.id]||{qty:0,note:''};
-  const next=Math.min(30,d.stock==null?want:Math.min(want,d.stock),line.qty+want);
-  if(next>line.qty){line.qty=next;S.cart[d.id]=line;added++}
+  const capDish=Math.min(30,d.stock==null?30:d.stock);
+  const capTotal=80-qtyTotal();
+  const room=Math.max(0,Math.min(capDish-line.qty,capTotal));
+  const addQty=Math.min(want,room);
+  if(addQty>0){line.qty+=addQty;S.cart[d.id]=line;added+=addQty;if(addQty<want)skipped.push(name)}
+  else skipped.push(name);
  }
  if(!added)return toast(T('These dishes are unavailable now.','这些菜品暂时无法点餐。'));
- persist();go('cart');
+ persist();
+ toast(T('Added '+added+' item(s).','已加入 '+added+' 份。')+(skipped.length?T(' Skipped: ',' 跳过：')+[...new Set(skipped)].join('、'):''));
+ go('cart');
 }
 function qAnswer(item,current,index){
  const waiting=current&&Q.busy;
