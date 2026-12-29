@@ -2,7 +2,7 @@ import {settings} from './launch.js';
 import {submit,guestOrder,visibleOrder,changeOrder,ensureCancelTable,assignPosSuggestions,reviewCollect} from './service.js';
 import {collectTicket,otherMethodEnabled} from './settlement.js';
 import {scheduleApi} from './schedule.js';
-import {alertEnabled,queueAlert} from './notifications.js';
+import {alertEnabled,queueAlert,staffPrefs,savePrefs,NOTIFY_CATEGORIES,CATEGORY_LABELS,buildNotice} from './notifications.js';
 import {catalog} from './catalog.js';
 import {permitted} from './staff.js';
 import {logAudit} from './audit.js';
@@ -73,7 +73,7 @@ export async function operations(r,e,ctx){
  if(p==='/api/operations/overview'&&r.method==='GET'&&kitchen){
   const offset=Math.max(0,Math.min(100000,Number.parseInt(new URL(r.url).searchParams.get('offset')||'0',10)||0));
   const [o,stats]=await Promise.all([e.DB.prepare("SELECT id,status,fulfil,table_id,pos_ref,preferred_time,items_json,created_at,updated_at,mode FROM guest_orders WHERE status IN ('preparing','ready') ORDER BY created_at DESC LIMIT 50 OFFSET ?").bind(offset).all(),e.DB.prepare("SELECT 'orders' AS kind,status,COUNT(*) AS count FROM guest_orders WHERE status IN ('preparing','ready') GROUP BY status").all()]);
-  return json({role:user.role,kitchen:true,orders:(o.results||[]).map(x=>{const o=toOrder(x);return{...o,items:o.items.map(({id,name,nameZh,qty,note})=>({id,name,nameZh,qty,note}))}}),reservations:[],stats:stats.results||[],funnel:[],attribution:[],notify:false,live:mode.live,paused:mode.paused,offset});
+  return json({role:user.role,kitchen:true,orders:(o.results||[]).map(x=>{const o=toOrder(x);return{...o,items:o.items.map(({id,name,nameZh,qty,note})=>({id,name,nameZh,qty,note}))}}),reservations:[],stats:stats.results||[],funnel:[],attribution:[],notify:await alertEnabled(e,user),canAlert:true,live:mode.live,paused:mode.paused,offset});
  }
  if(p==='/api/operations/overview'&&r.method==='GET'){
   const offset=Math.max(0,Math.min(100000,Number.parseInt(new URL(r.url).searchParams.get('offset')||'0',10)||0));
@@ -119,14 +119,30 @@ export async function operations(r,e,ctx){
  if(p==='/api/operations/notifications'&&r.method==='GET'){
   if(!permitted(user,'alerts'))return bad('staff_permission_denied',403);
   const result=await e.DB.prepare('SELECT entity_type,entity_id,event_state,delivery_state,created_at,updated_at FROM staff_notification_log WHERE recipient_id=? ORDER BY created_at DESC LIMIT 50').bind(user.id).all();
-  return json({notifications:result.results||[],enabled:await alertEnabled(e,user)})
+  const prefs=await staffPrefs(e,user.id);
+  return json({notifications:result.results||[],enabled:prefs.subscribed,prefs,
+   categories:NOTIFY_CATEGORIES.map(c=>({id:c,zh:CATEGORY_LABELS[c][0],en:CATEGORY_LABELS[c][1]}))})
  }
  if(p==='/api/operations/notify'&&r.method==='POST'){
   if(!permitted(user,'alerts'))return bad('staff_permission_denied',403);
-  const x=await body(r);if(x?.test===true){const sent=await tg(e,'sendMessage',{chat_id:Number(user.id),text:'HU PAN 湖畔 · 通知测试 / Notification test\n你的员工通知连接正常。 / Your staff notification connection is working.',reply_markup:{inline_keyboard:[[{text:'经营后台 · Operations',url:SITE+'/operations'}]]}});return sent?.message_id?json({ok:true}):bad('start_bot_first',409)}
+  const x=await body(r);
+  if(x?.test===true){const prefs=await staffPrefs(e,user.id);
+   const notice=buildNotice('order','submitted',{id:'HP-TEST',fulfil:'dinein',table_id:'03',preferred_time:'14:02',
+    items:[{nameZh:'凉拌黄瓜',name:'Cucumber salad',qty:1},{nameZh:'鸡汤小笼包',name:'Chicken soup dumplings',qty:1}],
+    total_fils:10800,payment_status:'not_collected',mode:'live',status:'submitted',created_at:now(),notes:prefs.lang==='en'?'Less spicy':'少辣'},
+    user.role,prefs.lang,SITE);
+   const sent=await tg(e,'sendMessage',{chat_id:Number(user.id),
+    text:(prefs.lang==='en'?'🔔 Notification test (sample)\n':'🔔 通知测试（样例）\n')+notice.text,reply_markup:notice.reply_markup});
+   return sent?.message_id?json({ok:true}):bad('start_bot_first',409)}
+  if(x?.prefs&&typeof x.prefs==='object'){
+   const prefs=await savePrefs(e,user.id,{lang:x.prefs.lang,off:x.prefs.off,
+    subscribed:typeof x.prefs.subscribed==='boolean'?x.prefs.subscribed:undefined});
+   await logAudit(e,{staff:user,module:'staff',entityType:'staff',entityId:user.id,objectLabel:user.label||user.id,
+    action:'notify_prefs',field:'prefs',oldValue:null,newValue:prefs.lang+' off:'+(prefs.off.join(',')||'-')});
+   return json({ok:true,prefs})}
   if(typeof x?.enabled!=='boolean')return bad('invalid_request');
-  if(x.enabled){const sent=await tg(e,'sendMessage',{chat_id:Number(user.id),text:'HU PAN · 已启用接单提醒 / Order alerts enabled.'});if(!sent)return bad('start_bot_first',409)}
-  await e.DB.prepare('INSERT INTO operation_staff(user_id,subscribed,created_at) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET subscribed=excluded.subscribed').bind(user.id,x.enabled?1:0,now()).run();
+  if(x.enabled){const sent=await tg(e,'sendMessage',{chat_id:Number(user.id),text:'🔔 HU PAN · 已启用本职通知 / Role alerts enabled.\n━━━━━━━━━━\n只推送你角色负责的事件，可在后台或 /alerts 调整。'});if(!sent)return bad('start_bot_first',409)}
+  await savePrefs(e,user.id,{subscribed:x.enabled});
   await logAudit(e,{staff:user,module:'staff',entityType:'staff',entityId:user.id,objectLabel:user.label||user.id,action:x.enabled?'notify_on':'notify_off',field:'subscribed',oldValue:x.enabled?0:1,newValue:x.enabled?1:0});
   return json({ok:true})
  }

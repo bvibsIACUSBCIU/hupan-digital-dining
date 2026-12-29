@@ -1,7 +1,7 @@
 import {quoteItems} from './operations.js';
 import {menuCatalog, settings} from './launch.js';
 import {permitted} from './staff.js';
-import {queueAlert} from './notifications.js';
+import {queueAlert,guestNotice} from './notifications.js';
 import {ensureCancelTable,cancelPending} from './service.js';
 import {logAudit,logDiff} from './audit.js';
 
@@ -219,9 +219,9 @@ async function submit(e,ctx,user,x,manual){
 
 const transitions={submitted:['reviewed','rejected','cancelled'],reviewed:['completed','cancelled']};
 const labels={reviewed:'已确认 / Confirmed',completed:'已完成 / Completed',cancelled:'已撤销 / Cancelled',cancel_approved:'取消申请已同意，预约已取消 / Cancellation approved',cancel_rejected:'取消申请未通过，预约继续保留 / Cancellation declined, booking kept',rejected:'未接受 / Declined'};
-async function status(e,ctx,user,x){
+export async function changeReservation(e,ctx,user,x){
   const {json,bad}=ctx;
-  if(typeof x.id!=='string'||!Object.hasOwn(labels,x.status)) return bad('invalid_request');
+  if(typeof x.id!=='string'||!(Object.hasOwn(labels,x.status)||['cancel_approve','cancel_reject'].includes(x.status))) return bad('invalid_request');
   const row=await e.DB.prepare('SELECT * FROM guest_reservations WHERE id=?').bind(x.id).first();
   if(!row) return bad('invalid_transition',409);
   const pendingCancel=await cancelPending(e,'reservation',row.id);
@@ -234,8 +234,8 @@ async function status(e,ctx,user,x){
     if(!r0.meta.changes) return bad('conflict',409);
     await e.DB.prepare("DELETE FROM cancel_requests WHERE entity_type='reservation' AND entity_id=?").bind(row.id).run();
     await event(e,'reservation',row.id,x.status,'staff:'+user.id,note0,{role:user.role,label:user.label,objectLabel:row.id+' · '+row.date+' '+row.time,oldValue:row.status,newValue:x.status==='cancel_approve'?'cancelled':row.status});
-    await queueAlert(e,ctx,'reservation',row.id,x.status);
-    if(notice0){let sent=false;try{const m=await ctx.tg(e,'sendMessage',{chat_id:Number(row.user_id),text:`HU PAN 湖畔 · 预约 / Reservation\n${row.id}\n${row.date} ${row.time}\n${labels[x.status]}${note0?'\n'+note0:''}`,reply_markup:{inline_keyboard:[[{text:'打开湖畔 / Open Hu Pan',url:ctx.SITE}]]}});sent=!!m?.message_id}catch{}
+    await queueAlert(e,ctx,'reservation',row.id,x.status==='cancel_approve'?'cancel_approved':'cancel_rejected');
+    if(notice0){let sent=false;try{const n=guestNotice('reservation',x.status==='cancel_approve'?'cancel_approved':'cancel_rejected',{...row,staff_note:note0},ctx.SITE);const m=await ctx.tg(e,'sendMessage',{chat_id:Number(row.user_id),text:n.text,reply_markup:n.reply_markup});sent=!!m?.message_id}catch{}
       await e.DB.prepare('UPDATE guest_reservations SET guest_notice=? WHERE id=?').bind(sent?'sent':'failed',row.id).run();}
     const cur=await e.DB.prepare('SELECT * FROM guest_reservations WHERE id=?').bind(row.id).first();
     return json({ok:true,reservation:customer(cur)});
@@ -278,9 +278,8 @@ async function status(e,ctx,user,x){
   if(notice){
     let sent=false;
     try{
-      const message=await ctx.tg(e,'sendMessage',{chat_id:Number(row.user_id),
-        text:`HU PAN 湖畔 · 预约 / Reservation\n${row.id}\n${row.date} ${row.time}\n${labels[x.status]}`,
-        reply_markup:{inline_keyboard:[[{text:'打开湖畔 / Open Hu Pan',url:ctx.SITE}]]}});
+      const n=guestNotice('reservation',x.status,{...row,staff_note:note},ctx.SITE);
+      const message=await ctx.tg(e,'sendMessage',{chat_id:Number(row.user_id),text:n.text,reply_markup:n.reply_markup});
       sent=!!message?.message_id;
     }catch{ /* Keep the confirmation, and flag it for telephone follow-up. */ }
     await e.DB.prepare('UPDATE guest_reservations SET guest_notice=? WHERE id=? AND status=?')
@@ -329,7 +328,7 @@ export async function scheduleApi(r,e,ctx){
   }catch{ return bad('invalid_request'); }
   if(!x||typeof x!=='object'||Array.isArray(x)) return bad('invalid_request');
   if(!staff || p===ROOT+'/reservations') return submit(e,ctx,user,x,staff);
-  if(p===ROOT+'/status') return status(e,ctx,user,x);
+  if(p===ROOT+'/status') return changeReservation(e,ctx,user,x);
   if(p===ROOT+'/hours') return changeHours(e,ctx,user,x);
   return bad('not_found',404);
 }

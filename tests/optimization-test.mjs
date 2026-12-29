@@ -6,15 +6,15 @@ for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>
   const src=read('dist/client/'+f).replace(/\/\*[\s\S]*?\*\//g,'');
   assert(!/(^|[^.\w])(confirm|alert|prompt)\s*\(/.test(src),f+' still uses a native dialog');
 }
-// v54 everywhere, modal loaded before business scripts.
+// v55 everywhere, modal loaded before business scripts.
 for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>x.endsWith('.html'))){
   const src=read('dist/client/'+f);
   assert(!src.includes('v46'),f+' still references v45');
-  for(const m of src.matchAll(/\?v=(\d+)/g))assert.equal(m[1],'54',f+' has ?v='+m[1]);
+  for(const m of src.matchAll(/\?v=(\d+)/g))assert.equal(m[1],'55',f+' has ?v='+m[1]);
 }
 const index=read('dist/client/index.html');
-assert(index.includes('data-release="54"')&&index.includes('/v54/app.js?v=54')&&index.includes('/v54/dining.js?v=54'));
-assert(index.indexOf('confirm-modal.js')<index.indexOf('/v54/app.js'));
+assert(index.includes('data-release="55"')&&index.includes('/v55/app.js?v=55')&&index.includes('/v55/dining.js?v=55'));
+assert(index.indexOf('confirm-modal.js')<index.indexOf('/v55/app.js'));
 // Key behaviours wired.
 const ops=read('dist/client/operations-ui.js');
 assert(ops.includes('登记收款并完结')&&ops.includes('尚未登记收款')&&ops.includes('/settlement?order='));

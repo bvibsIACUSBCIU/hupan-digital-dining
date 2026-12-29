@@ -1,5 +1,6 @@
 import {permitted} from './staff.js';
 import {logAudit} from './audit.js';
+import {queueAlert} from './notifications.js';
 
 const root='/api/operations/tables';
 const setup=['create','edit','rotate','disable','enable'];
@@ -120,6 +121,7 @@ async function change(db,ctx,staff,action,x){
    :action==='open'||action==='move'?'occupied':action==='clear'?'empty'
    :action==='merge'?'merged into '+x.toId:action==='disable'?'disabled'
    :action==='enable'?'empty':action==='rotate'?'rotated':action});
+ if(action==='clear'&&before?.dining_id)await queueAlert({DB:db},ctx,'table',x.id+':'+before.dining_id,'cleared',{id:x.id});
  return json({ok:true})
 }
 

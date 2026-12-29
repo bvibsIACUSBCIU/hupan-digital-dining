@@ -1,6 +1,7 @@
 import {permitted} from './staff.js';
 import {settings} from './launch.js';
 import {logAudit,aed} from './audit.js';
+import {queueAlert} from './notifications.js';
 
 const ROOT = '/api/operations/settlement';
 const dubaiDay = ms => new Date(ms + 4*3600000).toISOString().slice(0,10);
@@ -62,6 +63,7 @@ async function write(db,staff,x,ctx,now) {
      objectLabel:(ticket?ticket.ticket_no+' · ':'')+x.ticket_id,action:'refund',field:'payment_status',
      oldValue:'collected '+(ticket?aed(ticket.amount_fils)+' '+ticket.method:''),
      newValue:'refunded '+(ticket?aed(ticket.amount_fils):''),note:'reference '+text(x.reference)});
+    await queueAlert({DB:db},ctx,'ticket',x.ticket_id,'refunded');
     return json({ok:true,status:'refunded',ticket_id:x.ticket_id,service_day:day,settled:false});
   }
   if (!['collect','correct'].includes(x.action)) return bad('invalid_request');
@@ -84,6 +86,12 @@ async function write(db,staff,x,ctx,now) {
    oldValue:replaced?aed(replaced.amount_fils)+' '+replaced.method+' diff '+aed(replaced.difference_fils):null,
    newValue:aed(x.amount_fils)+' '+x.method+(difference?' diff '+aed(difference):' balanced'),
    note:(x.action==='correct'?'更正 '+text(x.replaces,100)+'：'+text(x.reason)+' · ':'')+terminal+' '+x.service_day});
+  /* v55 通知：差额推老板/店长；收款合并更新各订单原消息；更正合并更新差额消息。 */
+  if(difference)await queueAlert({DB:db},ctx,'ticket',id,'difference');
+  else{
+   if(x.action==='correct')await queueAlert({DB:db},ctx,'ticket',x.replaces,'corrected');
+   for(const l of lines)await queueAlert({DB:db},ctx,'order',l.order_id,'collected');
+  }
   return json({ok:true,ticket_id:id,mode:x.mode,status:difference?'difference':'balanced',settled:difference===0,difference_fils:difference});
 }
 
