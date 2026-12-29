@@ -1,5 +1,6 @@
 import {settings} from './launch.js';
-import {submit,guestOrder,visibleOrder,changeOrder,ensureCancelTable} from './service.js';
+import {submit,guestOrder,visibleOrder,changeOrder,ensureCancelTable,assignPosSuggestions,reviewCollect} from './service.js';
+import {collectTicket,otherMethodEnabled} from './settlement.js';
 import {scheduleApi} from './schedule.js';
 import {alertEnabled,queueAlert} from './notifications.js';
 import {catalog} from './catalog.js';
@@ -72,13 +73,14 @@ export async function operations(r,e,ctx){
  }
  if(p==='/api/operations/overview'&&r.method==='GET'){
   const offset=Math.max(0,Math.min(100000,Number.parseInt(new URL(r.url).searchParams.get('offset')||'0',10)||0));
-  const [,o,b,f,stats,staff,channelStats]=await Promise.all([
+  const [,o,b,f,stats,staff,channelStats,usedPos]=await Promise.all([
    await ensureCancelTable(e),e.DB.prepare("SELECT guest_orders.*,campaigns.title AS campaign_title,(SELECT requested_at FROM cancel_requests WHERE entity_type='order' AND entity_id=guest_orders.id) AS cancel_requested_at,EXISTS(SELECT 1 FROM settlement_order_state WHERE order_id=guest_orders.id AND settled=1) AS settled FROM guest_orders LEFT JOIN campaigns ON guest_orders.campaign=campaigns.id ORDER BY guest_orders.status IN ('submitted','reviewed','preparing','ready') DESC,guest_orders.created_at DESC LIMIT 50 OFFSET ?").bind(offset).all(),
    e.DB.prepare("SELECT guest_reservations.*,campaigns.title AS campaign_title,(SELECT requested_at FROM cancel_requests WHERE entity_type='reservation' AND entity_id=guest_reservations.id) AS cancel_requested_at FROM guest_reservations LEFT JOIN campaigns ON guest_reservations.campaign=campaigns.id ORDER BY guest_reservations.created_at DESC LIMIT 50 OFFSET ?").bind(offset).all(),
    e.DB.prepare('SELECT event, COUNT(*) AS count FROM funnel_sessions GROUP BY event').all(),
    e.DB.prepare("SELECT 'orders' AS kind,status,COUNT(*) AS count,COALESCE(SUM(total_fils),0) AS fils FROM guest_orders GROUP BY status UNION ALL SELECT 'reservations',status,COUNT(*),0 FROM guest_reservations GROUP BY status").all(),
    e.DB.prepare('SELECT subscribed FROM operation_staff WHERE user_id=?').bind(user.id).first(),
-   e.DB.prepare("SELECT funnel_sessions.source,COALESCE(campaigns.title,'') AS campaign_title,COUNT(CASE WHEN event='visit' THEN 1 END) AS visits,COUNT(CASE WHEN event='order_submitted' THEN 1 END) AS order_requests,COUNT(CASE WHEN event='reservation_submitted' THEN 1 END) AS reservation_requests FROM funnel_sessions LEFT JOIN campaigns ON campaigns.id=funnel_sessions.campaign GROUP BY funnel_sessions.source,campaigns.title ORDER BY visits DESC LIMIT 50").all()
+   e.DB.prepare("SELECT funnel_sessions.source,COALESCE(campaigns.title,'') AS campaign_title,COUNT(CASE WHEN event='visit' THEN 1 END) AS visits,COUNT(CASE WHEN event='order_submitted' THEN 1 END) AS order_requests,COUNT(CASE WHEN event='reservation_submitted' THEN 1 END) AS reservation_requests FROM funnel_sessions LEFT JOIN campaigns ON campaigns.id=funnel_sessions.campaign GROUP BY funnel_sessions.source,campaigns.title ORDER BY visits DESC LIMIT 50").all(),
+   e.DB.prepare("SELECT service_day,pos_ref FROM guest_orders WHERE pos_ref IS NOT NULL AND service_day>=date('now','-1 day')").all()
   ]);
   const finance=permitted(user,'financial_view'),manager=['owner','manager'].includes(user.role);
   const orders=(o.results||[]).map(row=>{
@@ -88,17 +90,23 @@ export async function operations(r,e,ctx){
       员工也知道该单是否已登记收款，金额与支付方式仍按 finance 下面删。 */
    a.settled=!!row.settled;a.service_day=row.service_day||null;
    a.dispatch=canManageOrders?d:null;
-   for(const k of ['user_id','telegram_name','telegram_username','session_id','dining_id','claimed_by','entered_by','dispatch_json','last_actor'])delete a[k];
+   /* dining_id 仅给可管单员工做同桌合并结账分组（同一次用餐），不含顾客信息。 */
+   a.dining_id=canManageOrders?row.dining_id:null;
+   for(const k of ['user_id','telegram_name','telegram_username','session_id','claimed_by','entered_by','dispatch_json','last_actor'])delete a[k];
    if(!canManageOrders)for(const k of ['address','phone','contact_name','notes','staff_note','guest_notice'])delete a[k];
    if(!finance)for(const k of ['payment_status','payment_method','coupon_code','discount_fils'])delete a[k];
    return a
   });
+  if(canManageOrders)assignPosSuggestions(orders,new Set((usedPos.results||[]).map(r=>(r.service_day||'')+'|'+r.pos_ref)));
   const reservations=canManageReservations?(b.results||[]).map(r=>({...customerReservation(r),contact_name:r.contact_name,phone:r.phone,notes:r.notes,guest_notice:r.guest_notice})):[];
-  return json({role:user.role,live:mode.live,paused:mode.paused,canManageOrders,canManageReservations,canSettle:finance,canAlert:permitted(user,'alerts'),orders,reservations,funnel:manager?f.results:[],stats:stats.results.map(s=>finance?s:{...s,fils:0}),notify:await alertEnabled(e,user),attribution:manager?channelStats.results:[],offset});
+  return json({role:user.role,live:mode.live,paused:mode.paused,canManageOrders,canManageReservations,canSettle:finance,payMethods:await otherMethodEnabled(e.DB)?['cash','card','other']:['cash','card'],canAlert:permitted(user,'alerts'),orders,reservations,funnel:manager?f.results:[],stats:stats.results.map(s=>finance?s:{...s,fils:0}),notify:await alertEnabled(e,user),attribution:manager?channelStats.results:[],offset});
  }
  if(p==='/api/operations/history'&&r.method==='GET'){const u=new URL(r.url),id=u.searchParams.get('id'),type=u.searchParams.get('type');if(!['order','reservation'].includes(type)||!id)return bad('invalid_request');if(kitchen){if(type!=='order')return bad('staff_permission_denied',403);const o=await e.DB.prepare("SELECT status FROM guest_orders WHERE id=?").bind(id).first();if(!o||!['preparing','ready'].includes(o.status))return bad('not_found',404);return json({events:(await auditHistory(e,type,id)).map(({state,created_at})=>({state,created_at}))})}if(!canManageOrders)return bad('staff_permission_denied',403);
  const events=await auditHistory(e,type,id);
  return json({events:['owner','manager'].includes(user.role)?events:events.map(({state,created_at})=>({state,created_at}))})}
+ if(p==='/api/operations/review-collect'&&r.method==='POST'){
+  return reviewCollect(e,ctx,user,await body(r),collectTicket);
+ }
  if(p==='/api/operations/status'&&r.method==='POST'){
   const x=await body(r);
   if(x?.type!=='order')return bad('use_schedule',409);

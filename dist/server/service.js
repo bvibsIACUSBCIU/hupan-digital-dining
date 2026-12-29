@@ -18,6 +18,43 @@ export function guestOrder(o){
  return {id,status,cancel_requested_at:cancel_requested_at||null,fulfil,preferred_time,subtotal_fils,fee_fils,total_fils,payment_method,payment_status,created_at,updated_at,staff_note,mode,reservation_id,discount_fils,coupon_code,table_id,pickup_date,delivered_at,
  items:JSON.parse(o.items_json),feePending:!!d.pending,confirmFee:!!d.confirmFee,enRoute:!!d.driver&&!delivered_at};
 }
+/* v53 收银一步化：POS 开单号自动生成 日期(MMDD)-桌号/渠道-序号，如 1229-03-01；
+   自提 PK、外卖 DL。序号按同营业日同前缀已用开单号最大值+1，冲突时服务端顺延，
+   收银员改号留痕（operation_events pos_ref_changed：原自动号→改后号+操作人）。 */
+export function posPrefix(o){
+ const day=String(o.service_day||o.pickup_date||dubaiNow().date);
+ const mmdd=day.slice(5,7)+day.slice(8,10);
+ const channel=o.fulfil==='dinein'?String(o.table_id||'00').padStart(2,'0'):o.fulfil==='pickup'?'PK':'DL';
+ return mmdd+'-'+channel+'-';
+}
+export function nextPosRef(o,used){
+ const prefix=posPrefix(o);let seq=0;
+ for(const ref of used){if(typeof ref==='string'&&ref.startsWith(prefix)){const n=Number.parseInt(ref.slice(prefix.length),10);if(Number.isInteger(n)&&n>seq)seq=n}}
+ let candidate;do{seq++;candidate=prefix+String(seq).padStart(2,'0')}while(used.has(candidate));
+ return candidate;
+}
+/* 批量给待核/待录 POS 订单分配建议号，同一批内不重号。existing: Set of "service_day|pos_ref" */
+export function assignPosSuggestions(orders,existing){
+ const usedByDay=new Map();
+ for(const key of existing){const i=key.indexOf('|');const day=key.slice(0,i),ref=key.slice(i+1);
+  if(!usedByDay.has(day))usedByDay.set(day,new Set());usedByDay.get(day).add(ref)}
+ for(const o of orders){
+  if(o.pos_ref||!['submitted','reviewed'].includes(o.status)){o.pos_suggested=null;continue}
+  const day=o.service_day||o.pickup_date||'';
+  if(!usedByDay.has(day))usedByDay.set(day,new Set());
+  const used=usedByDay.get(day);o.pos_suggested=nextPosRef(o,used);used.add(o.pos_suggested);
+ }
+ return orders;
+}
+export async function suggestPosRef(e,o){
+ const rows=await e.DB.prepare('SELECT pos_ref FROM guest_orders WHERE service_day IS ? AND pos_ref IS NOT NULL').bind(o.service_day??null).all();
+ return nextPosRef(o,new Set((rows.results||[]).map(r=>r.pos_ref)));
+}
+async function tracePosChange(e,o,auto,final,user){
+ if(!auto||auto===final)return;
+ await e.DB.prepare('INSERT INTO operation_events(id,entity_type,entity_id,state,actor,note,created_at) VALUES (?,?,?,?,?,?,?)')
+  .bind(crypto.randomUUID(),'order',o.id,'pos_ref_changed','staff:'+user.id,'POS auto '+auto+' -> '+final+' by staff:'+user.id,Date.now()).run().catch(()=>{});
+}
 async function notify(e,ctx,o,event){
  const label={reviewed:'已核单 / Reviewed',preparing:'已录入收银机 / Entered in POS',ready:'已备妥 / Ready',completed:'已完成 / Completed',cancelled:'已撤销 / Cancelled',cancel_approved:'取消申请已同意，订单已取消 / Cancellation approved',cancel_rejected:'取消申请未通过，订单继续处理 / Cancellation declined, order continues',rejected:'未接受 / Declined',dispatch:'配送中 / On the way',deliver:'已交付 / Handed over'};
  if(o.mode!=='live'||o.entered_by||!label[event])return;
@@ -172,6 +209,11 @@ export async function changeOrder(e,ctx,user,x,guest=false){
    if(d.confirmFee||d.pending)return bad('fee_pending',409);
    if(!text(x.pos_ref,80)||x.verified!==true)return bad('pos_required',409);
    set.pos_ref=text(x.pos_ref,80);
+   /* 自动号已被同日其他单占用（两名收银同时核单）时顺延到下一个空号，不重号。 */
+   if(x.pos_auto&&set.pos_ref===text(x.pos_auto,80)){
+    const taken=await e.DB.prepare('SELECT 1 FROM guest_orders WHERE service_day IS ? AND pos_ref=? AND id<>?').bind(o.service_day??null,set.pos_ref,o.id).first();
+    if(taken)set.pos_ref=await suggestPosRef(e,o);
+   }
   }else if(action==='dispatch'){
    if(o.fulfil!=='delivery'||d.driver||!text(x.driver,80))return bad('invalid_transition',409);
    set.dispatch_json=JSON.stringify({...d,driver:text(x.driver,80),startedAt:set.updated_at});
@@ -195,8 +237,58 @@ export async function changeOrder(e,ctx,user,x,guest=false){
  if(!result.meta.changes)return bad('conflict',409);
  if(guest&&o.mode==='live')await queueAlert(e,ctx,'order',o.id,action);
  if(!guest){
+  if(action==='preparing')await tracePosChange(e,o,text(x.pos_auto,80),set.pos_ref,user);
   if(o.mode==='live'||action==='completed')await queueAlert(e,ctx,'order',o.id,action);
   await notify(e,ctx,{...o,...set},action);
  }
- return json({ok:true});
+ return json(action==='preparing'?{ok:true,pos_ref:set.pos_ref}:{ok:true});
+}
+
+/* v53「核单并收款」一步（顾客已付款场景）：认领核单 → 自动 POS 号录入备餐 →
+   登记收款（金额=应收、小票号默认 POS 号），订单停在备餐中且已结清，
+   后续备妥/上桌/完结不再重复收款。任一步失败返回阶段信息，已推进的状态保留，
+   再次调用只补收款（preparing/ready 未结清也可直接调用补登记）。
+   collectTicket 由 operations.js 注入，避免与 settlement.js 循环引用。 */
+export async function reviewCollect(e,ctx,user,x,collectTicket){
+ const {bad,json}=ctx;
+ if(!permitted(user,'manage_orders')||!permitted(user,'financial_view'))return bad('staff_permission_denied',403);
+ if(!x||typeof x.id!=='string'||!['cash','card','other'].includes(x.method))return bad('invalid_request');
+ let o=await e.DB.prepare('SELECT * FROM guest_orders WHERE id=?').bind(x.id).first();
+ if(!o)return bad('not_found',404);
+ if(o.payment_method==='usdt')return bad('invalid_transition',409);
+ if(await cancelPending(e,'order',o.id))return bad('cancel_pending',409);
+ const settled=await e.DB.prepare('SELECT 1 FROM settlement_order_state WHERE order_id=? AND settled=1').bind(o.id).first();
+ if(settled)return json({ok:true,already:true,pos_ref:o.pos_ref,status:o.status,settled:true});
+ if(!['submitted','reviewed','preparing','ready'].includes(o.status))return bad('invalid_transition',409);
+ const d=dispatch(o);
+ if(d.confirmFee||d.pending)return bad('fee_pending',409);
+ if(o.status==='submitted'){
+  /* 外卖核单需核实距离/运费，不能一步收款；先走正常核单，顾客确认总额后再收款。 */
+  if(o.fulfil==='delivery')return bad('delivery_review_required',409);
+  const r=await changeOrder(e,ctx,user,{type:'order',id:o.id,status:'reviewed',time:o.preferred_time});
+  if(!r.ok)return r;
+  o=await e.DB.prepare('SELECT * FROM guest_orders WHERE id=?').bind(o.id).first();
+ }
+ if(o.status==='reviewed'){
+  const auto=text(x.pos_auto,80)||await suggestPosRef(e,o);
+  const posRef=text(x.pos_ref,80)||auto;
+  const r=await changeOrder(e,ctx,user,{type:'order',id:o.id,status:'preparing',pos_ref:posRef,pos_auto:auto,verified:true});
+  if(!r.ok)return r;
+  const body=await r.clone().json().catch(()=>({}));
+  o=await e.DB.prepare('SELECT * FROM guest_orders WHERE id=?').bind(o.id).first();
+  if(body.pos_ref)o.pos_ref=body.pos_ref;
+ }
+ const day=o.service_day||o.pickup_date;
+ if(!day)return bad('invalid_request');
+ const ticketNo=text(x.ticket_no,80)||o.pos_ref;
+ const terminal=text(x.terminal,80)||'POS';
+ const result=await collectTicket(e.DB,user,{action:'collect',mode:o.mode,service_day:day,terminal,
+  ticket_no:ticketNo,method:x.method,amount_fils:o.total_fils,
+  allocations:[{order_id:o.id,amount_fils:o.total_fils}]},ctx);
+ if(!result.ok){
+  const body=await result.clone().json().catch(()=>({}));
+  return json({ok:false,error:body.error||'settlement_conflict',stage:'collect',pos_ref:o.pos_ref,status:o.status},result.status);
+ }
+ const body=await result.json().catch(()=>({}));
+ return json({ok:true,pos_ref:o.pos_ref,ticket_id:body.ticket_id||null,status:o.status,settled:body.settled!==false});
 }

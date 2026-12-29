@@ -19,7 +19,7 @@ function parseTicket(x) {
   const terminal = posCode(x.terminal ?? 'POS'), ticket = posCode(x.ticket_no);
   const items = x.pos_items ?? [], lines = x.allocations;
   if (!terminal || terminal==='LEGACY' || !ticket || !validDay(x.service_day) ||
-      !['cash','card'].includes(x.method) || !fils(x.amount_fils) ||
+      !['cash','card','other'].includes(x.method) || !fils(x.amount_fils) ||
       !Array.isArray(lines) || !lines.length || lines.length>100 || !Array.isArray(items) || items.length>100) return null;
   if (lines.some(l=>!own(l,['order_id','amount_fils']) || !text(l.order_id,100) || !fils(l.amount_fils)) ||
       new Set(lines.map(l=>l.order_id)).size!==lines.length ||
@@ -30,6 +30,18 @@ function parseTicket(x) {
   return {terminal,ticket,lines,items,difference};
 }
 
+/* v53「其他」支付方式需迁移 0022 放宽 method CHECK；生产未迁移前服务端明确拒绝，
+   前端据 report.methods 禁用该按钮，现金/刷卡不受影响。结果缓存 60 秒。 */
+let otherCache={at:0,value:false};
+export async function otherMethodEnabled(db){
+ if(Date.now()-otherCache.at<60000)return otherCache.value;
+ try{
+  const row=await db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='settlement_tickets'").first();
+  otherCache={at:Date.now(),value:String(row?.sql||'').includes("'other'")};
+ }catch{otherCache={at:Date.now(),value:false}}
+ return otherCache.value;
+}
+export async function collectTicket(db,staff,x,ctx){return write(db,staff,x,ctx,Date.now())}
 async function write(db,staff,x,ctx,now) {
   const {bad,json}=ctx;
   const manager=permitted(staff,'refund');
@@ -50,6 +62,7 @@ async function write(db,staff,x,ctx,now) {
   if (x.action==='correct' && !manager) return bad('staff_permission_denied',403);
   const parsed=parseTicket(x);
   if (!parsed) return bad('invalid_ticket');
+  if (x.method==='other' && !await otherMethodEnabled(db)) return bad('other_method_not_enabled',409);
   const {terminal,ticket,items,lines,difference}=parsed;
   const id=crypto.randomUUID();
   await db.prepare(`INSERT INTO settlement_tickets
@@ -66,7 +79,7 @@ function totals() {
 }
 
 function summarize(tickets,orders,day) {
-  const total=totals(), channels={cash:totals(),card:totals()};
+  const total=totals(), channels={cash:totals(),card:totals(),other:totals()};
   for (const t of tickets) {
     for (const s of [total,channels[t.method]]) {
       const sale=t.service_day===day, refund=t.refund_day===day;
@@ -124,7 +137,8 @@ async function report(db,mode,day,manager) {
     return {...fields,allocations:JSON.parse(t.allocations),pos_items:JSON.parse(t.pos_items),
       status:refund_day?'refunded':difference_fils?'difference':'balanced'};
   });
-  return {mode,service_day:day,tickets,orders:open.results,manager,
+  const methods=await otherMethodEnabled(db)?['cash','card','other']:['cash','card'];
+  return {mode,service_day:day,tickets,orders:open.results,manager,methods,
     ...(manager?summarize(tickets,open.results,day):{})};
 }
 
