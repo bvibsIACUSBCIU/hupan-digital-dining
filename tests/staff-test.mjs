@@ -49,20 +49,15 @@ assert.equal((await login('abc','Bad')).status,401,'非法用户');
 const m=await call('me',undefined,s.cookie);assert.equal(m.data.staff.role,'owner');
 for(const p of ['operations','manage_orders','manage_reservations','financial_view','refund','alerts','marketing','staff'])assert.ok(m.data.permissions.includes(p),p);
 assert.equal(permitted(m.data.staff,'refund'),true);
-const expect={
- owner:['operations','manage_orders','manage_reservations','financial_view','refund','alerts','marketing','staff'],
- manager:['operations','manage_orders','manage_reservations','financial_view','refund','alerts'],
- cashier_waiter:['operations','manage_orders','manage_reservations','financial_view','alerts'],
- waiter:['operations','manage_orders','manage_reservations','alerts'],
- cashier:['operations','financial_view','alerts'],
- kitchen:['kitchen'],
- marketing:['marketing']
-};
+const FULL=['operations','manage_orders','manage_reservations','financial_view','refund','alerts','marketing','staff','menu','settings','crm','loyalty','knowledge','knowledge_publish','cancel_approve','reports'];
+const FRONT=['operations','manage_orders','manage_reservations','financial_view','alerts','menu','crm','loyalty'];
+const expect={owner:FULL,manager:FULL,cashier_waiter:FRONT,waiter:FRONT,cashier:FRONT,
+ kitchen:['kitchen','menu_soldout'],marketing:['marketing','knowledge_draft','loyalty','menu_view']};
 for(const [role,list] of Object.entries(expect)){
   assert.equal((await call('members',{id:'900',role,label:'TEST '+role},s.cookie)).status,200,role);
   const t=await login(900,'TEST');assert.equal(t.status,200);assert.equal(t.data.role,role);
   const me=await call('me',undefined,t.cookie);assert.deepEqual(me.data.permissions,list,role);
-  assert.equal((await call('members',undefined,t.cookie)).status,role==='owner'?200:403,role+' 管理员工的权限');
+  assert.equal((await call('members',undefined,t.cookie)).status,['owner','manager'].includes(role)?200:403,role+' 管理员工的权限');
   assert.equal(permitted({role},'refund'),role==='owner'||role==='manager',role+' 退款权限');
   assert.equal((await call('disable',{id:'900'},s.cookie)).status,200);
   assert.equal((await call('me',undefined,t.cookie)).status,401,role+' 停用后会话失效');

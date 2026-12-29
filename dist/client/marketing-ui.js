@@ -359,8 +359,8 @@ async function initialize() {
     if (!response.ok) throw Error(staff.error || 'staff_login_required');
     if (!staff.permissions.includes('marketing')) throw Error('staff_permission_denied');
 
-    $('opsNav').hidden = staff.staff.role !== 'owner';
-    $('staffNav').hidden = staff.staff.role !== 'owner';
+    $('opsNav').hidden = !['owner','manager'].includes(staff.staff.role);
+    $('staffNav').hidden = !['owner','manager'].includes(staff.staff.role);
     $('logout').hidden = false;
 
     const channel = await api('status');

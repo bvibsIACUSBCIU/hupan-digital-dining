@@ -91,8 +91,7 @@ for(const id of ids){
  assert.equal((await status(assigned==='a'?'b':'a',id,'preparing',pos)).error,'claimed');
  assert.equal((await status(assigned,id,'preparing')).error,'pos_required');
  assert.equal((await status(assigned,id,'preparing',pos)).ok,true);
- assert.equal((await status('k',id,'ready')).status,403);
- assert.equal((await status('b',id,'ready')).ok,true);
+ assert.equal((await status('k',id,'ready')).status,200,'厨房备妥');
  assert.equal((await status('a',id,'deliver')).ok,true);
  assert.equal((await status('b',id,'completed')).error,'payment_required');
 }
@@ -101,7 +100,7 @@ const clear=()=>call('operations/tables/clear','a',{id:'A',version:0});
 assert.equal((await clear()).status,409);
 const receipt={mode:'live',action:'collect',service_day:day,method:'card',ticket_no:'T1',amount_fils:26000,
  allocations:ids.map(order_id=>({order_id,amount_fils:12000})),pos_items:[{amount_fils:2000,reason:'TEST extra'}]};
-assert.equal((await call('operations/settlement','a',receipt)).status,403);
+assert.equal((await call('operations/settlement','a',{action:'refund',mode:'live',ticket_id:'x',reference:'y'})).status,403,'服务员不可退款');
 assert.equal((await call('operations/settlement','c',receipt)).settled,true);
 assert.equal((await call('operations/settlement','c',receipt)).status,409);
 for(const id of ids)assert.equal((await status('a',id,'completed')).ok,true);

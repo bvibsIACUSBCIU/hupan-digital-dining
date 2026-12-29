@@ -69,10 +69,12 @@ db.exec(`UPDATE restaurant_settings SET body='{"live":false}';
 order('a',18000);order('b',6000);order('z',6000,'trial','other');
 assert.equal((await call(null)).status,401);
 assert.equal((await call('cashier',trial,'','https://other.invalid')).status,403);
-for(const role of ['waiter','kitchen','marketing']) {
+for(const role of ['kitchen','marketing']) {
   assert.equal((await call(role)).status,403);
   await post(trial,403,role);
 }
+assert.equal((await call('waiter')).status,200,'服务员可登记收款');
+assert.equal((await call('waiter',null,'/export')).status,403,'导出仅老板店长');
 assert.equal((await call('cashier',null,'/export')).status,403);
 assert.equal((await call('manager',null,'?day=2026-02-29')).status,400);
 const list=await report('trial',day,'cashier');

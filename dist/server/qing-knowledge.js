@@ -1,3 +1,4 @@
+import {permitted} from './staff.js';
 const categories=new Set(['menu','culture','tea','brand','member','service']);
 const fileTypes=/\.(pdf|docx|xlsx|txt|md|csv|json|png|jpg|jpeg|webp)$/i;
 const idValid=x=>typeof x==='string'&&/^[0-9a-f-]{36}$/.test(x);
@@ -38,7 +39,9 @@ export async function retrieveKnowledge(e,question){
  return rank.slice(0,4).map(x=>({title:x.r.title,category:x.r.category,excerpt:x.r.body}))
 }
 export async function knowledgeApi(r,e,ctx){
- const owner=await ctx.staffSession(r,e);if(!owner)return ctx.bad('staff_login_required',401);if(owner.role!=='owner')return ctx.bad('staff_permission_denied',403);
+ const owner=await ctx.staffSession(r,e);if(!owner)return ctx.bad('staff_login_required',401);
+ // 老板/店长全权；营销可写知识草稿，发布/撤下/删除仅老板店长。
+ if(!permitted(owner,'knowledge')&&!permitted(owner,'knowledge_draft'))return ctx.bad('staff_permission_denied',403);
  if(!e.DB)return ctx.bad('database_unavailable',503);
  const u=new URL(r.url),p=u.pathname,method=r.method;
  if(method==='POST'&&r.headers.get('origin')!==ctx.SITE)return ctx.bad('origin',403);
@@ -56,7 +59,7 @@ export async function knowledgeApi(r,e,ctx){
   const revs=await e.DB.prepare('SELECT revision,title,category,body,updated_at,updated_by FROM qing_knowledge_revisions WHERE doc_id=? ORDER BY revision DESC LIMIT 30').bind(id).all();
   return ctx.json({revisions:[d,...(revs.results||[]).filter(x=>x.revision!==d.revision)].sort((a,b)=>b.revision-a.revision)})
  }
- if(p==='/api/operations/knowledge/file'&&method==='GET'){
+ if(p==='/api/operations/knowledge/file'&&method==='GET'){if(!permitted(owner,'knowledge'))return ctx.bad('staff_permission_denied',403);
   const id=u.searchParams.get('id');if(!idValid(id))return ctx.bad('invalid_id',400);
   const d=await e.DB.prepare('SELECT file_key,file_name FROM qing_knowledge WHERE id=?').bind(id).first();if(!d?.file_key||!e.KB_FILES)return ctx.bad('not_found',404);
   const obj=await e.KB_FILES.get(d.file_key);if(!obj)return ctx.bad('not_found',404);
@@ -92,7 +95,7 @@ export async function knowledgeApi(r,e,ctx){
   if(newKey&&doc?.file_key)try{await e.KB_FILES.delete(doc.file_key)}catch{}
   return ctx.json({id,revision:doc?rev+1:1})
  }
- if((p==='/api/operations/knowledge/publish'||p==='/api/operations/knowledge/unpublish')&&method==='POST'){
+ if((p==='/api/operations/knowledge/publish'||p==='/api/operations/knowledge/unpublish')&&method==='POST'){if(!permitted(owner,'knowledge_publish'))return ctx.bad('staff_permission_denied',403);
   let x;try{x=await r.json()}catch{return ctx.bad('invalid_request',400)}
   if(!idValid(x?.id)||!Number.isInteger(x.revision))return ctx.bad('invalid_request',400);
   const d=await e.DB.prepare('SELECT * FROM qing_knowledge WHERE id=?').bind(x.id).first();
@@ -110,7 +113,7 @@ export async function knowledgeApi(r,e,ctx){
   const rs=await db.batch(ss);if(rs.at(-1).meta?.changes!==1)return ctx.bad('revision_conflict',409);
   return ctx.json({ok:true,published:on})
  }
- if(p==='/api/operations/knowledge/delete'&&method==='POST'){
+ if(p==='/api/operations/knowledge/delete'&&method==='POST'){if(!permitted(owner,'knowledge_publish'))return ctx.bad('staff_permission_denied',403);
   let x;try{x=await r.json()}catch{return ctx.bad('invalid_request',400)}
   if(!idValid(x?.id)||x.confirm!==true)return ctx.bad('confirmation_required',400);
   const d=await e.DB.prepare('SELECT id,file_key FROM qing_knowledge WHERE id=?').bind(x.id).first();

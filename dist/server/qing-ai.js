@@ -119,7 +119,7 @@ export async function qingApi(r,e,ctx){
  }
 
  if(p==='/api/operations/qing-usage'&&r.method==='GET'){
-  const staff=await ctx.staffSession(r,e);if(!staff)return ctx.bad('staff_login_required',401);if(!permitted(staff,'financial_view'))return ctx.bad('staff_permission_denied',403);
+  const staff=await ctx.staffSession(r,e);if(!staff)return ctx.bad('staff_login_required',401);if(!permitted(staff,'reports'))return ctx.bad('staff_permission_denied',403);
   // Probes share the global cap but are excluded from the guest activity report.
   const date=day(),{used,...summary}=await e.DB.prepare("SELECT (SELECT COUNT(*) FROM qing_usage WHERE day=?) AS used,COUNT(*) AS calls,COUNT(DISTINCT user_id) AS guests,SUM(CASE WHEN status='success' THEN 1 ELSE 0 END) AS successful,SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END) AS failed,SUM(CASE WHEN total_tokens IS NOT NULL THEN 1 ELSE 0 END) AS reported,COALESCE(SUM(input_tokens),0) AS input_tokens,COALESCE(SUM(output_tokens),0) AS output_tokens,COALESCE(SUM(total_tokens),0) AS total_tokens FROM qing_usage WHERE day=? AND source!='probe'").bind(date,date).first();
   const channels=await e.DB.prepare("SELECT source,COUNT(*) AS calls,COALESCE(SUM(total_tokens),0) AS tokens FROM qing_usage WHERE day=? AND source!='probe' GROUP BY source").bind(date).all();

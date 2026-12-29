@@ -62,7 +62,7 @@ function check(id,t,guest='g1'){
 }
 await request(root,null,undefined,401);
 await request(root,'guest',undefined,401);
-for(const role of ['cashier','kitchen','marketing'])await request(root,role,undefined,403);
+await request(root,'cashier',undefined,200);for(const role of ['kitchen','marketing'])await request(root,role,undefined,403);
 await request(root+'/create','owner',{},403,'https://other.invalid');
 await request(root+'/create','manager',{id:'A',area:'Hall',capacity:31},400);
 await request(root+'/create','waiter',{},403);

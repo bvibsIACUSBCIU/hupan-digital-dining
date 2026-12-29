@@ -15,16 +15,21 @@ function cookie(r,key){return (r.headers.get('cookie')||'').split(';').map(x=>x.
 function setCookie(key,value,age){return key+'='+value+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+age}
 const sessionCookie=(v,age)=>setCookie('hp_staff_session',v,age);
 export const STAFF_SESSION_SECONDS=12*3600;
-// refund 仅限老板与店长；收银可登记实收但不能退款。
-const rolePermissions={
- owner:['operations','manage_orders','manage_reservations','financial_view','refund','alerts','marketing','staff'],
- manager:['operations','manage_orders','manage_reservations','financial_view','refund','alerts'],
- cashier_waiter:['operations','manage_orders','manage_reservations','financial_view','alerts'],
- waiter:['operations','manage_orders','manage_reservations','alerts'],
- cashier:['operations','financial_view','alerts'],
- kitchen:['kitchen'],
- marketing:['marketing']
+// v52 角色权限（Beta 2026-12-29 修订）：店长与老板功能全等（仅员工管理层级受限，见 staffApi）；
+// 收银/服务员/收银兼服务员原「查看」全部可编辑；硬边界：取消审批、员工管理、营业正式开关、
+// 退款/收款更正、营销与知识发布仅老板/店长（营销角色可发营销与知识草稿）；改价前线提交待审。
+const FULL=['operations','manage_orders','manage_reservations','financial_view','refund','alerts','marketing','staff','menu','settings','crm','loyalty','knowledge','knowledge_publish','cancel_approve','reports'];
+const FRONTLINE=['operations','manage_orders','manage_reservations','financial_view','alerts','menu','crm','loyalty'];
+export const rolePermissions={
+ owner:FULL,
+ manager:FULL,
+ cashier_waiter:FRONTLINE,
+ waiter:FRONTLINE,
+ cashier:FRONTLINE,
+ kitchen:['kitchen','menu_soldout'],
+ marketing:['marketing','knowledge_draft','loyalty','menu_view']
 };
+export const isManagerRole=role=>role==='owner'||role==='manager';
 export const permitted=(staff,permission)=>!!staff&&rolePermissions[staff.role]?.includes(permission)===true;
 export async function staffSession(r,e){
  if(!e.DB)return null;const v=cookie(r,'hp_staff_session');if(!/^[0-9a-f]{64}$/.test(v))return null;
@@ -87,6 +92,8 @@ export async function staffApi(r,e,ctx){
   const id=String(x.id||''),role=x.role,label=clean(x.label,120);
   if(!TELEGRAM_ID.test(id)||!Number.isSafeInteger(Number(id))||!STAFF_ROLES.includes(role)||!label||id===staff.id)return bad('invalid_staff');
   const existing=await e.DB.prepare('SELECT role FROM staff_members WHERE user_id=?').bind(id).first();
+  // 店长可管理下级，但不可新增/修改老板与同级店长账号。
+  if(staff.role==='manager'&&(isManagerRole(role)||isManagerRole(existing?.role)))return bad('staff_permission_denied',403);
   try{await e.DB.prepare('INSERT INTO staff_members(user_id,role,enabled,label,added_by,created_at,updated_at) VALUES (?,?,1,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET role=excluded.role,label=excluded.label,enabled=1,updated_at=excluded.updated_at').bind(id,role,label,staff.id,now(),now()).run()}catch(err){if(String(err).includes('last_owner'))return bad('last_owner',409);throw err}
   // 角色变化后旧会话作废，员工必须重新登录。
   if(existing)await e.DB.prepare('DELETE FROM staff_sessions WHERE user_id=?').bind(id).run();
@@ -97,6 +104,7 @@ export async function staffApi(r,e,ctx){
   const id=String(x.id||'');if(!TELEGRAM_ID.test(id)||id===staff.id)return bad('invalid_staff');
   const target=await e.DB.prepare('SELECT role,enabled FROM staff_members WHERE user_id=?').bind(id).first();
   if(!target||target.enabled!==1)return bad('not_found',404);
+  if(staff.role==='manager'&&isManagerRole(target.role))return bad('staff_permission_denied',403);
   if(target.role==='owner'){const left=await e.DB.prepare("SELECT COUNT(*) AS n FROM staff_members WHERE role='owner' AND enabled=1 AND user_id<>?").bind(id).first();if(!left||left.n<1)return bad('last_owner',409)}
   let res;try{res=await e.DB.prepare('UPDATE staff_members SET enabled=0,updated_at=? WHERE user_id=? AND enabled=1').bind(now(),id).run()}catch(err){if(String(err).includes('last_owner'))return bad('last_owner',409);throw err}if(!res.meta?.changes)return bad('not_found',404);
   await e.DB.prepare('DELETE FROM staff_sessions WHERE user_id=?').bind(id).run();

@@ -9,7 +9,7 @@ function kbError(x){return ({
  private_phone:t('标题或正文疑似包含私人号码，请移除后再发布。','Remove possible private numbers before publishing.'),
  private_identifier:t('标题或正文疑似包含订单或客户编号，请移除后再发布。','Remove order or guest identifiers before publishing.'),
  revision_conflict:t('资料已被其他人更新，已为你重新载入最新版，请核对后再保存。','Updated elsewhere; latest version reloaded. Review, then save again.'),empty_knowledge:t('请先补充可检索文字。','Add searchable text before publishing.'),invalid_file:t('文件格式不支持或超过8 MB。','Unsupported file or exceeds 8 MB.'),knowledge_limit:t('资料数量已达到上限。','Document limit reached.'),storage_unavailable:t('原始文件存储暂不可用。','Original file storage unavailable.')})[x]||reason(x)}
-function kbButtons(){const lock=kbBusy||kbExtracting;$('kbSave').disabled=lock;$('kbPublish').disabled=lock||!kbCurrent||kbDirty||!$('kbBody').value.trim();$('kbUnpublish').disabled=lock||!kbCurrent||kbCurrent.published_revision==null}
+function kbButtons(){const lock=kbBusy||kbExtracting,pub=window.kbCanPublish!==false;$('kbSave').disabled=lock;$('kbPublish').hidden=!pub;$('kbUnpublish').hidden=!pub;$('kbPublish').disabled=lock||!kbCurrent||kbDirty||!$('kbBody').value.trim();$('kbUnpublish').disabled=lock||!kbCurrent||kbCurrent.published_revision==null}
 function kbUpdateCount(){$('kbCount').textContent=$('kbBody').value.length.toLocaleString()+' / 18,000';kbButtons()}
 window.kbRender=()=>{
  $('kbSummary').innerHTML=[['资料总数','Documents',kbDocs.length],['已发布','Published',kbDocs.filter(d=>d.published_revision!=null).length],['待发布','Needs review',kbDocs.filter(d=>d.published_revision!==d.revision).length]].map(([a,b,n])=>'<div><strong>'+n+'</strong><small>'+t(a,b)+'</small></div>').join('');
@@ -57,7 +57,7 @@ $('kbHistory').onclick=async()=>{if(!kbCurrent)return;try{const x=await api('kno
 
 (function(){const b=document.createElement('button');b.type='button';b.id='kbDelete';b.className='tertiary danger';b.textContent=t('删除资料','Delete document');
 $('kbUnpublish').after(b);
-const sync=()=>{b.disabled=kbBusy||!kbCurrent};setInterval(sync,800);sync();
+const sync=()=>{b.hidden=window.kbCanPublish===false;b.disabled=kbBusy||!kbCurrent};setInterval(sync,800);sync();
 b.onclick=async()=>{if(!kbCurrent||kbBusy)return;const title=kbCurrent.title;
  if(!await hpConfirm(t('确定删除资料「'+title+'」？已发布内容将同时撤下，原件与历史版本一并删除，不可恢复。','Delete "'+title+'"? Published content, the original file and history will be removed permanently.'),{confirmText:t('确认删除','Delete')}))return;
  kbBusy=true;kbButtons();try{await api('knowledge/delete',{id:kbCurrent.id,confirm:true});kbFill();await window.kbLoad();kbMessage(t('资料「'+title+'」已删除。','Document "'+title+'" deleted.'))}catch(e){kbMessage(kbError(e.message))}finally{kbBusy=false;kbButtons()}};})();

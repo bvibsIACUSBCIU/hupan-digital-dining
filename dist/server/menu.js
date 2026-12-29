@@ -63,16 +63,38 @@ export async function saveProduct(e,ctx,staff,raw){
   if((raw.expectedUpdatedAt??null)!==(prior?.updated_at??null))return ctx.bad('product_conflict',409);
   const old=prior?JSON.parse(prior.body):originals.get(product.id);
   const priceChanged=!!old&&old.priceFils!==product.priceFils;
-  if(priceChanged)product.approved=false;
-  const updatedAt=Math.max(Date.now(),(prior?.updated_at??0)+1);
-  const body=JSON.stringify(product);
+  const managerRole=staff.role==='owner'||staff.role==='manager';
+  // 厨房仅可售罄/恢复供应（改库存），其余字段与现行菜品不一致即拒绝。
+  if(staff.role==='kitchen'){
+    if(!old||priceChanged||product.name!==old.name||product.nameZh!==old.nameZh||product.active!==old.active||product.approved!==old.approved)
+      return ctx.bad('staff_permission_denied',403);
+    Object.assign(product,{...old,stock:product.stock});
+  }else if(managerRole){
+    // 老板/店长改价直接生效免审（Beta 修订）；新建菜品按表单核定状态。
+    if(priceChanged&&product.priceFils!=null)product.approved=true;
+  }else{
+    // 前线改价提交待审；也不能自行核定待审价格或新建即核定。
+    if(priceChanged||!old||old.approved!==true)product.approved=false;
+  }
+  let updatedAt=Math.max(Date.now(),(prior?.updated_at??0)+1);
+  // DB 触发器禁止「改价+核定」同一步（menu_price_review）；老板/店长免审改价
+  // 分两步：先落新价待核定，再同价核定，历史里留 price+approve 两条。
+  const directApprove=!!prior&&managerRole&&priceChanged&&product.approved===true;
+  const firstBody=JSON.stringify(directApprove?{...product,approved:false}:product);
   const result=prior
     ?await e.DB.prepare(`UPDATE restaurant_products SET body=?,updated_at=?,menu_actor=?,menu_revision=menu_revision+1
-        WHERE id=? AND updated_at=? RETURNING id`).bind(body,updatedAt,staff.id,product.id,prior.updated_at).first()
+        WHERE id=? AND updated_at=? RETURNING id`).bind(firstBody,updatedAt,staff.id,product.id,prior.updated_at).first()
     :await e.DB.prepare(`INSERT INTO restaurant_products(id,body,updated_at,menu_actor,menu_revision)
-        VALUES(?,?,?,?,1) ON CONFLICT(id) DO NOTHING RETURNING id`).bind(product.id,body,updatedAt,staff.id).first();
+        VALUES(?,?,?,?,1) ON CONFLICT(id) DO NOTHING RETURNING id`).bind(product.id,firstBody,updatedAt,staff.id).first();
   if(!result)return ctx.bad('product_conflict',409);
-  return ctx.json({ok:true,product:{...product,updatedAt},priceChanged});
+  if(directApprove){
+    const approveAt=updatedAt+1;
+    const approved=await e.DB.prepare(`UPDATE restaurant_products SET body=?,updated_at=?,menu_actor=?,menu_revision=menu_revision+1
+        WHERE id=? AND updated_at=? RETURNING id`).bind(JSON.stringify(product),approveAt,staff.id,product.id,updatedAt).first();
+    if(!approved)return ctx.bad('product_conflict',409);
+    updatedAt=approveAt;
+  }
+  return ctx.json({ok:true,product:{...product,updatedAt},priceChanged,pricePending:priceChanged&&!product.approved});
 }
 
 export async function importMenu(e,ctx,staff,raw){

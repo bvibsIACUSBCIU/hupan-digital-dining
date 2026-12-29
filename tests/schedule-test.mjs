@@ -54,7 +54,7 @@ try{
   await call(book,'anon',request(),401);
   await call(book,'guest',request(),403,'https://other.invalid');
   await call(root,'anon',null,401);
-  for(const role of ['cashier','kitchen','marketing']) await call(root,role,null,403);
+  await call(root,'cashier',null,200);for(const role of ['kitchen','marketing']) await call(root,role,null,403);
   await call(root+'/hours','waiter',{date,closed:true},403);
   await create({date:'2027-02-30'},400);
   await create({acceptTrial:false},400);
