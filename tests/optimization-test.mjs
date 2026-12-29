@@ -10,7 +10,7 @@ for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>
 for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>x.endsWith('.html'))){
   const src=read('dist/client/'+f);
   assert(!src.includes('v46'),f+' still references v45');
-  for(const m of src.matchAll(/\?v=(\d+)/g))assert.equal(m[1],'65',f+' has ?v='+m[1]);
+  for(const m of src.matchAll(/\?v=(\d+)/g))assert.equal(m[1],'66',f+' has ?v='+m[1]);
 }
 const index=read('dist/client/index.html');
 assert(index.includes('data-release="66"')&&index.includes('/v66/app.js?v=66')&&index.includes('/v66/dining.js?v=66'));
