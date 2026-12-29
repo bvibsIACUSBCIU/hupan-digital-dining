@@ -1,5 +1,5 @@
 'use strict';
-document.documentElement.dataset.appVersion='v41';
+document.documentElement.dataset.appVersion='v42';
 const get=(k,d)=>{try{return JSON.parse(localStorage.getItem('hp3-'+k))??d}catch{return d}};
 const set=(k,v)=>{try{localStorage.setItem('hp3-'+k,JSON.stringify(v))}catch{}};
 const telegramParams=new URLSearchParams(location.hash.slice(1));
@@ -369,6 +369,7 @@ function handlePrimaryNavigation(event){
 function handleMenuRetry(event){
  if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
  event.preventDefault();
+ if(event.currentTarget.hasAttribute('data-render-retry')){render();return}
  refreshCatalog({force:true});
 }
 function bindPrimaryNavigation(){
@@ -383,13 +384,11 @@ function bindPrimaryNavigation(){
   control.addEventListener('click',handleMenuRetry,true);
  }
 }
-function renderMenuFailure(error){
- const intro=document.getElementById('menu-intro'),browser=document.getElementById('menu-browser');
+function renderMenuFailure(main,error){
  const detail=String(error?.message||error||'Unknown render error').slice(0,240);
  const message=T('The menu could not be displayed.','菜单暂时无法显示。');
- const retry='<button type="button" class="btn outline" data-menu-retry>'+T('Try again','重新加载')+'</button>';
- if(intro)setMarkup(intro,head(T('Menu','湖畔菜单'))+'<div class="panel error-state" role="alert"><p>'+message+'</p><p class="small">'+E(error?.name||'Error')+': '+E(detail)+'</p>'+catalogDiagnostics()+retry+'</div>');
- if(browser)browser.hidden=true;
+ const retry='<button type="button" class="btn outline" data-menu-retry data-render-retry>'+T('Try again','重新加载')+'</button>';
+ setMarkup(main,head(T('Menu','湖畔菜单'))+'<div class="panel error-state" role="alert"><p>'+message+'</p><p class="small">'+E(error?.name||'Error')+': '+E(detail)+'</p>'+catalogDiagnostics()+retry+'</div>');
 }
 let mountedPage,mountedLanguage,videoObserver;
 function mountApp(){
@@ -451,7 +450,7 @@ function updateNetworkStatus(){
 }
 function setMarkup(node,html){
  if(node.lastMarkup===html)return false;
- node.lastMarkup=html;node.innerHTML=html;return true;
+ node.innerHTML=html;node.lastMarkup=html;return true;
 }
 function render(){
  const page=S.page,lang=S.lang;
@@ -465,12 +464,25 @@ function render(){
   '<button type="button" class="tool" '+actionAttrs(S.user?['go','member']:['loginPage','member'])+' aria-label="'+(S.user?T('Member','会员'):T('Sign in','登录'))+'">'+icon('user')+'</button></div>');
  const narrow=['cart','checkout','sandbox','reserve','login','member','ai','orders','order'].includes(page);
  main.className=page==='home'?'':'main'+(narrow?' narrow':'');
- if(page==='home'&&mountedPage===page&&mountedLanguage===lang){
+ if(page==='menu'){
+  const update=mountedPage===page&&mountedLanguage===lang&&main.querySelector('#menu-browser');
+  catalogDiagnosticsData.menuRender=update?'updating':'building';
+  try{
+   if(update)renderMenuPage(main);
+   else{setMarkup(main,menuPage());syncMenuCategory()}
+   catalogDiagnosticsData.menuRender=catalogReady?'ready':'waiting for catalog';
+  }catch(error){
+   console.error('Menu render failed',error);
+   catalogDiagnosticsData.menuRender=update?'update failed':'build failed';
+   renderMenuFailure(main,error);
+  }
+  if(mountedPage!=='menu')try{videoObserver?.disconnect()}catch(error){console.warn('Video observer cleanup failed',error)}
+ }else if(page==='home'&&mountedPage===page&&mountedLanguage===lang){
   setMarkup(main.querySelector('.service-links'),homeServiceLinks());
   setMarkup(main.querySelector('#home-menu-status'),warning());
   setMarkup(main.querySelector('#home-channel'),homeChannel());
  }else{
-  const show=({home,story:journalPage,menu:menuPage,detail:()=>foodPage(S.item),cart:checkout,checkout,reserve:reservePage,orders:ordersPage,order:orderPage,sandbox:demoPage,login:loginPageHTML,member:memberPage,ai}[page]||home);
+  const show=({home,story:journalPage,detail:()=>foodPage(S.item),cart:checkout,checkout,reserve:reservePage,orders:ordersPage,order:orderPage,sandbox:demoPage,login:loginPageHTML,member:memberPage,ai}[page]||home);
   if(setMarkup(main,show())){
    bindRequestDraft();
    videoObserver?.disconnect();
@@ -480,12 +492,6 @@ function render(){
   }
  }
  mountedPage=page;mountedLanguage=lang;
- if(document.getElementById('menu-intro')){
-  try{renderMenuPage()}catch(error){
-   console.error('Menu render failed',error);
-   renderMenuFailure(error);
-  }
- }
  renderMenuBasket();
  appRoot.querySelector('.status-note').textContent=!catalogReady||referenceCatalog()?'':liveMode()?T('HU PAN · Pay at the restaurant or on delivery','湖畔 · 到店或货到付款'):T('Trial only · No actual orders or payments','试运营演练 · 不实际出餐或收款');
  drawNav(page);

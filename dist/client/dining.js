@@ -1,6 +1,6 @@
 'use strict';
 const catalogDiagnosticsData=document.documentElement.dataset;
-catalogDiagnosticsData.diningVersion='v41';
+catalogDiagnosticsData.diningVersion='v42';
 let tableCode=new URLSearchParams(location.search).get('table');
 let manual=false,manualId=null,table=null,tableLoading=false,tableEnded=false;
 let catalogReady=false,catalogLoading=false,catalogError=false,catalogRequest=null,working=false,invoice=null;
@@ -89,8 +89,8 @@ function serviceNotice(){
  return warning()+(S.fulfil==='delivery'&&deliveryClosed()?'<p class="notice" role="status">'+T('Delivery is not open. You can choose pickup instead.','外卖暂未开放，可选择到店自提。')+'</p>':'');
 }
 function catalogDiagnostics(){
- const {release,appVersion,diningVersion,bootstrap,catalogResult}=catalogDiagnosticsData;
- return '<p class="small catalog-request-result">'+E(`HTML v${release||'?'} · app ${appVersion||'?'} · dining ${diningVersion} · bootstrap ${bootstrap||'missing'} · GET ${catalogUrl} · ${catalogResult||'Not requested'}`)+'</p>';
+ const {release,appVersion,diningVersion,bootstrap,menuRender,catalogResult}=catalogDiagnosticsData;
+ return '<p class="small catalog-request-result">'+E(`HTML v${release||'?'} · app ${appVersion||'?'} · dining ${diningVersion} · bootstrap ${bootstrap||'not read'} · render ${menuRender||'not started'} · GET ${catalogUrl} · ${catalogResult||'Not requested'}`)+'</p>';
 }
 function catalogNotice(){
  const retry=()=>S.page==='menu'?'<button type="button" class="btn outline" data-menu-retry>'+T('Try again','重新加载')+'</button>':btn(T('Try again','重新加载'),'refreshCatalog','outline');
@@ -258,10 +258,13 @@ function foodPage(id){
 function menuResults(){
  const rows=menu.map((d,i)=>({d,i})).filter(({d})=>(d[S.fulfil]||d.inquiry)&&d.active&&
  (S.filter==='all'||d.group===S.filter)&&(d.name+d.nameZh).toLowerCase().includes(S.query.trim().toLowerCase()));
- return rows.map(({d,i})=>`<article class="plate-card">
+ return rows.map(({d,i})=>{
+  const qty=Number(S.cart[d.id]?.qty)||0;
+  return `<article class="plate-card">
  <button type="button" class="plate-photo" ${actionAttrs(['selectDish',i])} aria-label="${E(tm(d,'name'))}">${picture(d)}</button>
  <div><small>${E(tags(d))}</small><button type="button" class="plate-name" ${actionAttrs(['selectDish',i])}>${E(tm(d,'name'))}</button>
- <div class="plate-bottom"><b>${amount(d.priceFils)}</b>${d.inquiry?btn(T('Ask','询价'),['selectDish',i],'outline'):!d.available?T('Sold out','售罄'):selectionBlocked()?'':`<div class="plate-add"><span data-plate-qty="${E(d.id)}" hidden></span><button type="button" class="plus-dish" aria-label="${T('Add ','加入')}${E(tm(d,'name'))}" ${actionAttrs(['add',i])}>${icon('plus')}</button></div>`}</div></div></article>`).join('')||'<p>'+T('No matching dishes','没有匹配的菜品')+'</p>';
+ <div class="plate-bottom"><b>${amount(d.priceFils)}</b>${d.inquiry?btn(T('Ask','询价'),['selectDish',i],'outline'):!d.available?T('Sold out','售罄'):selectionBlocked()?'':`<div class="plate-add"><span data-plate-qty="${E(d.id)}" ${qty?'':'hidden'}>${qty||''}</span><button type="button" class="plus-dish" aria-label="${T('Add ','加入')}${E(tm(d,'name'))}" ${actionAttrs(['add',i])}>${icon('plus')}</button></div>`}</div></div></article>`;
+ }).join('')||'<p>'+T('No matching dishes','没有匹配的菜品')+'</p>';
 }
 const menuCategoryOrder=new Map([
  'cold-appetizers','cantonese-soups','dim-sum',
@@ -280,36 +283,37 @@ function menuCategory(id){
 function categoryButton(id,label){
  return `<button type="button" class="menu-category" data-category="${E(id)}" ${actionAttrs(['menuCategory',id])}>${E(label)}</button>`;
 }
-function menuPage(){
- const search=T('Search dishes','搜索菜品');
- return `<div id="menu-intro"><div class="panel blank loading-state" role="status"><span class="loading-dot"></span><p>${T('Checking today’s menu…','正在确认今日菜单…')}</p></div></div><div id="menu-browser" hidden>
- <div class="lookup"><input type="search" id="menu-search" aria-label="${search}" placeholder="${search}" autocomplete="off">
- <div id="menu-categories" role="group" aria-label="${T('Category','分类')}"></div></div>
- <div id="plates" aria-live="polite"></div></div>`;
-}
-function renderMenuPage(){
- setMarkup(document.getElementById('menu-intro'),(manual?'<a href="/operations">← 员工代录 · 返回核单</a>':'')+
+function menuIntro(){
+ return (manual?'<a href="/operations">← 员工代录 · 返回核单</a>':'')+
   head(T('Menu','湖畔菜单'),T('Please tell staff about allergies and spice preferences.','过敏原及辣度要求请告知服务员。'))+channels()+serviceNotice()+catalogNotice()+
-  (!S.user&&!manual&&table?.open&&identityReady?signIn('menu'):''));
- document.getElementById('menu-browser').hidden=!catalogReady;
- if(!catalogReady)return;
- const search=document.getElementById('menu-search');
- if(search.value!==S.query)search.value=S.query;
- const categories=Array.isArray(launchCfg.categories)?launchCfg.categories.filter(category=>category&&typeof category.id==='string'):[];
+  (!S.user&&!manual&&table?.open&&identityReady?signIn('menu'):'');
+}
+function menuCategories(){
+ const categories=[...launchCfg.categories];
  const rank=category=>menuCategoryOrder.get(category.id)??menuCategoryOrder.size;
  categories.sort((a,b)=>rank(a)-rank(b));
- setMarkup(document.getElementById('menu-categories'),categoryButton('all',T('All','全部'))+
-  categories.map(c=>categoryButton(c.id,T(c.nameEn||c.name,c.nameZh)||c.id)).join(''));
+ return categoryButton('all',T('All','全部'))+
+  categories.map(c=>categoryButton(c.id,T(c.nameEn||c.name,c.nameZh)||c.id)).join('');
+}
+function menuPage(){
+ const search=T('Search dishes','搜索菜品');
+ return `<div id="menu-intro">${menuIntro()}</div><div id="menu-browser"${catalogReady?'':' hidden'}>
+ <div class="lookup"><input type="search" id="menu-search" aria-label="${search}" placeholder="${search}" value="${E(S.query)}" autocomplete="off">
+ <div id="menu-categories" role="group" aria-label="${T('Category','分类')}">${catalogReady?menuCategories():''}</div></div>
+ <div id="plates" aria-live="polite">${catalogReady?menuResults():''}</div></div>`;
+}
+function renderMenuPage(main){
+ setMarkup(main.querySelector('#menu-intro'),menuIntro());
+ main.querySelector('#menu-browser').hidden=!catalogReady;
+ if(!catalogReady)return;
+ const search=main.querySelector('#menu-search');
+ if(search.value!==S.query)search.value=S.query;
+ setMarkup(main.querySelector('#menu-categories'),menuCategories());
  syncMenuCategory();
  renderMenuResults();
 }
 function renderMenuResults(){
- const plates=document.getElementById('plates');
- setMarkup(plates,menuResults());
- for(const label of plates.querySelectorAll('[data-plate-qty]')){
-  const qty=S.cart[label.dataset.plateQty]?.qty||0;
-  label.hidden=!qty;label.textContent=qty||'';
- }
+ setMarkup(document.getElementById('plates'),menuResults());
 }
 function cartRows(compact=false){
  return cartLines().map((line,n)=>{
@@ -616,11 +620,12 @@ function loadInitialCatalog(){
   try{catalog=JSON.parse(node.textContent)}catch{catalogDiagnosticsData.bootstrap=source+'/invalid-json'}
   if(catalog!==undefined)try{
    applyCatalog(catalog,source);
-   catalogDiagnosticsData.bootstrap=source;
+   catalogDiagnosticsData.bootstrap=source+'/applied ('+menu.length+')';
   }catch{catalogDiagnosticsData.bootstrap=source+'/invalid-catalog'}
  }
  if(catalogSource==='database'){
   catalogFetchedAt=Date.now();
+  catalogDiagnosticsData.catalogResult='Not needed: embedded catalog applied';
   saveCatalog(catalog);
  }else try{
   const saved=catalogSnapshot();
