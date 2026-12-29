@@ -41,7 +41,7 @@ $('kbFile').onchange=async()=>{
 };
 $('kbForm').onsubmit=async e=>{
  e.preventDefault();if(kbBusy||kbExtracting)return;kbBusy=true;kbButtons();kbMessage(t('正在保存…','Saving…'));
- try{const f=new FormData();if(kbCurrent){f.set('id',kbCurrent.id);f.set('revision',String(kbCurrent.revision))}f.set('title',$('kbTitle').value);f.set('category',$('kbCategory').value);f.set('body',$('kbBody').value);if($('kbFile').files[0])f.set('file',$('kbFile').files[0]);
+ try{const f=new FormData();if(!kbCurrent)kbCurrent={id:crypto.randomUUID(),revision:0,title:'',category:'menu',body:'',published_revision:null};f.set('id',kbCurrent.id);f.set('revision',String(kbCurrent.revision))f.set('title',$('kbTitle').value);f.set('category',$('kbCategory').value);f.set('body',$('kbBody').value);if($('kbFile').files[0])f.set('file',$('kbFile').files[0]);
  const r=await fetch('/api/operations/knowledge/save',{method:'POST',body:f});const j=await r.json();if(!r.ok)throw Error(j.error);await kbOpen(j.id);await window.kbLoad();kbMessage(t('草稿已保存 ✓ ','Draft saved ✓ ')+new Date().toLocaleTimeString('en-GB',{timeZone:'Asia/Dubai'})+t('，审核发布后青瓷才会使用。',' Dubai time. Publish after review to make it available to Qingci.'))}
  catch(e){if(e.message==='revision_conflict'&&kbCurrent){try{await kbOpen(kbCurrent.id);await window.kbLoad()}catch{}}kbMessage(kbError(e.message))}finally{kbBusy=false;kbButtons()}
 };

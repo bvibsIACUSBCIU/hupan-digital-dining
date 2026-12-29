@@ -68,7 +68,12 @@ export async function knowledgeApi(r,e,ctx){
   let id=form.get('id')||'',title=text(form.get('title'),120),category=form.get('category'),raw=form.get('body'),body=typeof raw==='string'?raw.trim():'';
   const rev=Number(form.get('revision')||0);
   if(!title||!categories.has(category)||body.length>maxBody)return ctx.bad('invalid_document',400);
-  let doc=null;if(id){if(!idValid(id))return ctx.bad('invalid_id',400);doc=await e.DB.prepare('SELECT * FROM qing_knowledge WHERE id=?').bind(id).first();if(!doc)return ctx.bad('not_found',404);if(doc.revision!==rev){if(doc.title===title&&doc.category===category&&doc.body===body)return ctx.json({id,revision:doc.revision,idempotent:true});return ctx.bad('revision_conflict',409)}}else{
+  let doc=null;
+  if(id){if(!idValid(id))return ctx.bad('invalid_id',400);doc=await e.DB.prepare('SELECT * FROM qing_knowledge WHERE id=?').bind(id).first();
+   if(!doc&&rev!==0)return ctx.bad('not_found',404);
+   if(doc&&doc.revision!==rev){if(doc.title===title&&doc.category===category&&doc.body===body)return ctx.json({id,revision:doc.revision,idempotent:true});return ctx.bad('revision_conflict',409)}
+   if(!doc&&Number((await e.DB.prepare('SELECT COUNT(*) AS n FROM qing_knowledge').first())?.n)>=200)return ctx.bad('knowledge_limit',409);
+  }else{
    if(Number((await e.DB.prepare('SELECT COUNT(*) AS n FROM qing_knowledge').first())?.n)>=200)return ctx.bad('knowledge_limit',409);id=crypto.randomUUID()
   }
   let fileKey=doc?.file_key||null,fileName=doc?.file_name||null,fileSize=doc?.file_size||null,newKey=null;
