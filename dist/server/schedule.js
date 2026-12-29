@@ -3,6 +3,7 @@ import {menuCatalog, settings} from './launch.js';
 import {permitted} from './staff.js';
 import {queueAlert} from './notifications.js';
 import {ensureCancelTable,cancelPending} from './service.js';
+import {logAudit,logDiff} from './audit.js';
 
 const DAY = 1440, STAY = 90, ROOT = '/api/operations/schedule';
 const clean = (x,n) => typeof x === 'string' ? x.trim().slice(0,n) : '';
@@ -96,7 +97,10 @@ async function changeHours(e,ctx,user,x){
         crypto.randomUUID(),user.id,ts,...args).run();
   if(!result.meta.changes) return bad('active_booking_conflict',409);
   await event(e,'schedule',date,x.reset===true?'reset':next.closed?'closed':'changed','staff:'+user.id,
-    next.closed?'':[next.opening,next.cutoff,next.closing].join(' '));
+    next.closed?'':[next.opening,next.cutoff,next.closing].join(' '),
+    {role:user.role,label:user.label,objectLabel:'营业时段 '+date,field:'hours',
+     oldValue:days[1].closed?'closed':[days[1].opening,days[1].cutoff,days[1].closing].join(' '),
+     newValue:next.closed?'closed':[next.opening,next.cutoff,next.closing].join(' ')});
   return json({ok:true});
 }
 
@@ -149,9 +153,12 @@ function customer(row){
   return {id,date,time,guests,occasion,status,created_at,updated_at,staff_note,mode,table_id,
     preorder:JSON.parse(row.preorder_json)};
 }
-async function event(e,type,id,state,actor,note){
-  await e.DB.prepare(`INSERT INTO operation_events(id,entity_type,entity_id,state,actor,note,created_at)
-    VALUES(?,?,?,?,?,?,?)`).bind(crypto.randomUUID(),type,id,state,actor,note,Date.now()).run();
+async function event(e,type,id,state,actor,note,extra={}){
+  const staffId=typeof actor==='string'&&actor.startsWith('staff:')?actor.slice(6):null;
+  await logAudit(e,{actor,role:actor==='guest'?'guest':extra.role||null,label:extra.label||null,
+   module:type==='schedule'?'settings':type,entityType:type,entityId:id,objectLabel:extra.objectLabel||id,
+   action:state,field:extra.field||'status',oldValue:extra.oldValue??null,newValue:extra.newValue??state,
+   source:actor==='guest'?'miniapp':'backend',note});
 }
 function budgetFils(value){
   if(value==null||value==='') return null;
@@ -203,7 +210,7 @@ async function submit(e,ctx,user,x,manual){
   const row=await lookup();
   if(!row) return bad('slot_unavailable',409);
   if(!result.meta.changes) return json({reservation:customer(row),reused:true});
-  await event(e,'reservation',id,'submitted',manual?'staff:'+user.id:'guest',source);
+  await event(e,'reservation',id,'submitted',manual?'staff:'+user.id:'guest',source,{role:manual?user.role:'guest',label:manual?user.label:null,objectLabel:id+' · '+date+' '+time,oldValue:null,newValue:'submitted'});
   if(sid) await e.DB.prepare(`INSERT OR IGNORE INTO funnel_sessions(session_id,event,source,campaign,created_at)
     VALUES (?,'reservation_submitted',?,?,?)`).bind(sid,source,campaign,ts).run();
   await queueAlert(e,ctx,'reservation',id,'submitted');
@@ -226,7 +233,7 @@ async function status(e,ctx,user,x){
       .bind(x.status==='cancel_approve'?'cancelled':row.status,note0,ts0,notice0,row.id,row.status).run();
     if(!r0.meta.changes) return bad('conflict',409);
     await e.DB.prepare("DELETE FROM cancel_requests WHERE entity_type='reservation' AND entity_id=?").bind(row.id).run();
-    await event(e,'reservation',row.id,x.status,'staff:'+user.id,note0);
+    await event(e,'reservation',row.id,x.status,'staff:'+user.id,note0,{role:user.role,label:user.label,objectLabel:row.id+' · '+row.date+' '+row.time,oldValue:row.status,newValue:x.status==='cancel_approve'?'cancelled':row.status});
     await queueAlert(e,ctx,'reservation',row.id,x.status);
     if(notice0){let sent=false;try{const m=await ctx.tg(e,'sendMessage',{chat_id:Number(row.user_id),text:`HU PAN 湖畔 · 预约 / Reservation\n${row.id}\n${row.date} ${row.time}\n${labels[x.status]}${note0?'\n'+note0:''}`,reply_markup:{inline_keyboard:[[{text:'打开湖畔 / Open Hu Pan',url:ctx.SITE}]]}});sent=!!m?.message_id}catch{}
       await e.DB.prepare('UPDATE guest_reservations SET guest_notice=? WHERE id=?').bind(sent?'sent':'failed',row.id).run();}
@@ -266,7 +273,7 @@ async function status(e,ctx,user,x){
       WHERE id=? AND status=?`).bind(x.status,note,ts,notice,row.id,row.status).run();
     if(!result.meta.changes) return bad('conflict',409);
   }
-  await event(e,'reservation',row.id,x.status,'staff:'+user.id,note);
+  await event(e,'reservation',row.id,x.status,'staff:'+user.id,note,{role:user.role,label:user.label,objectLabel:row.id+' · '+row.date+' '+row.time+(x.status==='reviewed'&&x.table_id?' · '+x.table_id+'桌':''),oldValue:row.status,newValue:x.status});
   if(row.mode==='live'||['reviewed','completed'].includes(x.status)) await queueAlert(e,ctx,'reservation',row.id,x.status);
   if(notice){
     let sent=false;

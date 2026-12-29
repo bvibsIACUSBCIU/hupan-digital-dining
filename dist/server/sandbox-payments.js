@@ -1,5 +1,6 @@
 import {permitted} from './staff.js';
 import {queueAlert} from './notifications.js';
+import {logAudit} from './audit.js';
 const now=()=>Date.now();
 const rate='3.6725 AED/USDT · fixed simulation, not a live market quote';
 function view(x){if(!x)return null;const {id,order_id,amount_aed_fils,amount_usdt_cents,quote_basis,state,receipt,created_at,expires_at,confirmed_at}=x;return {id,order_id,amount_aed_fils,amount_usdt_cents,quote_basis,state:state==='pending'&&expires_at<=now()?'expired':state,receipt,created_at,expires_at,confirmed_at,test_only:true,actual_collected_fils:0}}
@@ -52,7 +53,7 @@ export async function sandboxPayments(r,e,ctx){
   const done=await e.DB.prepare('SELECT * FROM sandbox_payments WHERE id=? AND user_id=?').bind(inv.id,user.id).first();
   if(done?.state!=='simulated_confirmed')return bad('payment_conflict',409);
   if(result.meta?.changes===1){
-   await e.DB.prepare("INSERT INTO operation_events(id,entity_type,entity_id,state,actor,note,created_at) VALUES (?,'order',?,'sandbox_confirmed','guest','USDT sandbox simulated; no actual funds collected',?)").bind(crypto.randomUUID(),inv.order_id,ts).run();
+   await logAudit(e,{actor:'guest',role:'guest',module:'order',entityType:'order',entityId:inv.order_id,objectLabel:inv.order_id,action:'sandbox_confirmed',field:'payment',oldValue:'pending',newValue:'simulated_confirmed',source:'miniapp',note:'USDT sandbox simulated; no actual funds collected'});
    await queueAlert(e,ctx,'order',inv.order_id,'sandbox_confirmed')
   }
   return json({payment:view(done)})

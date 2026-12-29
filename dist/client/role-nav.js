@@ -6,8 +6,8 @@
     cashier_waiter:['收银兼服务员双模式','/operations'],kitchen:['厨房 KDS 出餐屏','/operations'],
     marketing:['营销工作台','/marketing']};
   const LINKS={
-    owner:[['驾驶舱','/operations','ops'],['桌台','/tables','tables'],['收银日结','/settlement','settle'],['预约','/reservations','res'],['菜单','/launch#products'],['营业设置','/launch#settings'],['CRM','/launch#crm'],['会员优惠','/launch#loyalty'],['营销','/marketing','mkt'],['青瓷知识','/operations#knowledge'],['员工','/staff']],
-    manager:[['指挥台','/operations','ops'],['桌台','/tables','tables'],['收银日结','/settlement','settle'],['预约','/reservations','res'],['菜单','/launch#products'],['营业设置','/launch#settings'],['CRM','/launch#crm'],['会员优惠','/launch#loyalty'],['营销','/marketing','mkt'],['青瓷知识','/operations#knowledge'],['员工','/staff']],
+    owner:[['驾驶舱','/operations','ops'],['桌台','/tables','tables'],['收银日结','/settlement','settle'],['预约','/reservations','res'],['菜单','/launch#products'],['营业设置','/launch#settings'],['CRM','/launch#crm'],['会员优惠','/launch#loyalty'],['营销','/marketing','mkt'],['青瓷知识','/operations#knowledge'],['员工','/staff'],['操作日志','/audit']],
+    manager:[['指挥台','/operations','ops'],['桌台','/tables','tables'],['收银日结','/settlement','settle'],['预约','/reservations','res'],['菜单','/launch#products'],['营业设置','/launch#settings'],['CRM','/launch#crm'],['会员优惠','/launch#loyalty'],['营销','/marketing','mkt'],['青瓷知识','/operations#knowledge'],['员工','/staff'],['操作日志','/audit']],
     cashier:[['收银台','/operations','ops'],['收款日结','/settlement','settle'],['桌台','/tables','tables'],['预约','/reservations','res'],['菜单售罄/改价','/launch#products'],['CRM','/launch#crm'],['会员优惠','/launch#loyalty']],
     waiter:[['桌台地图','/tables','tables'],['订单核单','/operations','ops'],['收款登记','/settlement','settle'],['预约','/reservations','res'],['菜单售罄/改价','/launch#products'],['CRM','/launch#crm'],['会员优惠','/launch#loyalty']],
     cashier_waiter:[['收银台模式','/operations','ops'],['桌台模式','/tables','tables'],['收款日结','/settlement','settle'],['预约','/reservations','res'],['菜单售罄/改价','/launch#products'],['CRM','/launch#crm'],['会员优惠','/launch#loyalty']],

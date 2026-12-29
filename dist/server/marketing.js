@@ -1,4 +1,5 @@
 import {permitted} from './staff.js';
+import {logAudit} from './audit.js';
 import manifest from '../client/assets/manifest.json' with {type:'json'};
 const SYSTEM_IMAGES=[
  ...Object.values(manifest.menu||{}).map(x=>({value:x.src.replace('/assets/',''),label:x.nameZh||x.src,category:'menu'})),
@@ -98,7 +99,7 @@ export async function marketing(r,e,ctx){
   const buf=await r.arrayBuffer();if(buf.byteLength<12||buf.byteLength>4000000)return bad('invalid_image');
   const a=new Uint8Array(buf);
   if(ext==='jpg'&&!(a[0]===255&&a[1]===216)||ext==='png'&&!(a[0]===137&&a[1]===80&&a[2]===78&&a[3]===71)||ext==='webp'&&!(String.fromCharCode(...a.slice(0,4))==='RIFF'&&String.fromCharCode(...a.slice(8,12))==='WEBP'))return bad('invalid_image');
-  const key=crypto.randomUUID()+'.'+ext;await e.KB_FILES.put('marketing/'+key,buf);
+  const key=crypto.randomUUID()+'.'+ext;await e.KB_FILES.put('marketing/'+key,buf);await logAudit(e,{staff:user,module:'marketing',entityType:'campaign',entityId:key,objectLabel:'营销图片 '+key,action:'image_upload',field:'image',oldValue:null,newValue:key});
   return json({value:'upload/'+key,url:'/api/marketing/image?key='+key},201);
  }
  if(p==='/api/marketing/campaigns'&&r.method==='GET'){const x=await e.DB.prepare('SELECT * FROM campaigns ORDER BY created_at DESC LIMIT 200').all();return json({campaigns:x.results||[]})}
@@ -107,11 +108,14 @@ export async function marketing(r,e,ctx){
   const title=String(x.title||'').trim(),body=String(x.body||'').trim(),image=String(x.image||''),target=String(x.target||'home');
   if(!title||title.length>100||!body||body.length>850||!imageOk(image)||!TARGETS.includes(target))return bad('invalid_campaign');
   if(typeof x.id==='string'){
+   const before=await e.DB.prepare('SELECT title,status FROM campaigns WHERE id=?').bind(x.id).first();
    const result=await e.DB.prepare("UPDATE campaigns SET title=?,body=?,image=?,target=? WHERE id=? AND status='draft'").bind(title,body,image,target,x.id).run();
+   if(result.meta?.changes===1)await logAudit(e,{staff:user,module:'marketing',entityType:'campaign',entityId:x.id,objectLabel:title,action:'draft_update',field:'title',oldValue:before?.title??null,newValue:title});
    return result.meta?.changes===1?json({ok:true,id:x.id}):bad('not_draft',409);
   }
   const id=crypto.randomUUID();
   await e.DB.prepare("INSERT INTO campaigns(id,title,body,image,target,created_at) VALUES (?,?,?,?,?,?)").bind(id,title,body,image,target,Date.now()).run();
+  await logAudit(e,{staff:user,module:'marketing',entityType:'campaign',entityId:id,objectLabel:title,action:'draft_create',field:'status',oldValue:null,newValue:'draft'});
   return json({ok:true,id},201);
  }
  if(p==='/api/marketing/publish'&&r.method==='POST'){
@@ -132,9 +136,11 @@ export async function marketing(r,e,ctx){
   if(!sent?.message_id){
    // An uncertain delivery must not be retried automatically; review the channel first.
    await e.DB.prepare("UPDATE campaigns SET status='review' WHERE id=? AND status='sending'").bind(d.id).run();
+   await logAudit(e,{staff:user,module:'marketing',entityType:'campaign',entityId:d.id,objectLabel:d.title,action:'publish',field:'status',oldValue:'draft',newValue:'review',result:'failed',note:'delivery uncertain'});
    return bad('delivery_uncertain_check_channel',502);
   }
   await e.DB.prepare("UPDATE campaigns SET status='published',message_id=?,published_at=? WHERE id=?").bind(sent.message_id,Date.now(),d.id).run();
+  await logAudit(e,{staff:user,module:'marketing',entityType:'campaign',entityId:d.id,objectLabel:d.title,action:'publish',field:'status',oldValue:'draft',newValue:'published',note:'message_id '+sent.message_id});
   return json({ok:true,message_id:sent.message_id});
  }
  if(p==='/api/marketing/delete'&&r.method==='POST'){
@@ -143,14 +149,21 @@ export async function marketing(r,e,ctx){
   const d=await e.DB.prepare('SELECT * FROM campaigns WHERE id=?').bind(String(x.id||'')).first();
   if(!d)return bad('not_found',404);
   const cleanup=async()=>{if(UPLOAD_RE.test(d.image||'')&&e.KB_FILES){const refs=await e.DB.prepare('SELECT COUNT(*) AS n FROM campaigns WHERE image=? AND id<>?').bind(d.image,d.id).first();if(!refs?.n)await e.KB_FILES.delete('marketing/'+d.image.slice(7)).catch(()=>{})}};
-  if(d.status==='draft'){await e.DB.prepare("DELETE FROM campaigns WHERE id=? AND status='draft'").bind(d.id).run();await cleanup();return json({ok:true,deleted:true})}
+  if(d.status==='draft'){await e.DB.prepare("DELETE FROM campaigns WHERE id=? AND status='draft'").bind(d.id).run();await cleanup();
+   await logAudit(e,{staff:user,module:'marketing',entityType:'campaign',entityId:d.id,objectLabel:d.title,action:'delete',field:'status',oldValue:'draft',newValue:'deleted'});
+   return json({ok:true,deleted:true})}
   if(d.status==='published'&&d.message_id){
    const removed=await tg(e,'deleteMessage',{chat_id:channel(e),message_id:d.message_id});
-   if(removed){await e.DB.prepare('DELETE FROM campaigns WHERE id=?').bind(d.id).run();await cleanup();return json({ok:true,deleted:true,channel_deleted:true})}
+   if(removed){await e.DB.prepare('DELETE FROM campaigns WHERE id=?').bind(d.id).run();await cleanup();
+    await logAudit(e,{staff:user,module:'marketing',entityType:'campaign',entityId:d.id,objectLabel:d.title,action:'unpublish',field:'status',oldValue:'published',newValue:'deleted',note:'channel post deleted'});
+    return json({ok:true,deleted:true,channel_deleted:true})}
    await e.DB.prepare("UPDATE campaigns SET status='unpublished' WHERE id=?").bind(d.id).run();
+   await logAudit(e,{staff:user,module:'marketing',entityType:'campaign',entityId:d.id,objectLabel:d.title,action:'unpublish',field:'status',oldValue:'published',newValue:'unpublished',result:'failed',note:'channel post needs manual delete'});
    return json({ok:true,deleted:false,channel_deleted:false,manual_delete_required:true,message_id:d.message_id});
   }
-  if(d.status==='unpublished'){await e.DB.prepare('DELETE FROM campaigns WHERE id=?').bind(d.id).run();return json({ok:true,deleted:true,channel_deleted:false,manual_delete_required:!!d.message_id,message_id:d.message_id})}
+  if(d.status==='unpublished'){await e.DB.prepare('DELETE FROM campaigns WHERE id=?').bind(d.id).run();
+   await logAudit(e,{staff:user,module:'marketing',entityType:'campaign',entityId:d.id,objectLabel:d.title,action:'delete',field:'status',oldValue:'unpublished',newValue:'deleted'});
+   return json({ok:true,deleted:true,channel_deleted:false,manual_delete_required:!!d.message_id,message_id:d.message_id})}
   return bad('not_deletable',409);
  }
  return bad('not_found',404);

@@ -1,4 +1,5 @@
 import {permitted} from './staff.js';
+import {logAudit} from './audit.js';
 
 const root='/api/operations/tables';
 const setup=['create','edit','rotate','disable','enable'];
@@ -51,6 +52,7 @@ async function change(db,ctx,staff,action,x){
  if(details&&(typeof x.area!=='string'||!x.area.trim()||x.area.trim().length>40||/[\u0000-\u001f]/.test(x.area)||
     !Number.isInteger(x.capacity)||x.capacity<1||x.capacity>30))return bad('invalid_table');
  const event=crypto.randomUUID(),actor=String(staff.id),now=Date.now();
+ const before=action==='create'?null:await db.prepare('SELECT area,capacity,enabled,dining_id FROM dining_tables WHERE id=?').bind(x.id).first();
  const statement=(sql,...args)=>db.prepare(sql).bind(...args);
  const audit=`INSERT INTO dining_table_events
   (event_id,actor,action,created_at,table_id,target_id,dining_id,result_dining_id,area,capacity)`;
@@ -108,6 +110,16 @@ async function change(db,ctx,staff,action,x){
   throw err;
  }
  if(log.meta.changes!==1)return bad(action==='create'?'table_exists':'table_conflict',409);
+ const stateOf=t=>!t?null:!t.enabled?'disabled':t.dining_id?'occupied':'empty';
+ await logAudit({DB:db},{staff,module:'table',entityType:'table',entityId:x.id,
+  objectLabel:'桌台 '+x.id+(transfer?' → '+x.toId:''),
+  action:'table_'+action,
+  field:details?'area/capacity':action==='rotate'?'code':'status',
+  oldValue:details&&before?before.area+'/'+before.capacity:stateOf(before),
+  newValue:details?x.area.trim()+'/'+x.capacity
+   :action==='open'||action==='move'?'occupied':action==='clear'?'empty'
+   :action==='merge'?'merged into '+x.toId:action==='disable'?'disabled'
+   :action==='enable'?'empty':action==='rotate'?'rotated':action});
  return json({ok:true})
 }
 

@@ -5,6 +5,7 @@ import {scheduleApi} from './schedule.js';
 import {alertEnabled,queueAlert} from './notifications.js';
 import {catalog} from './catalog.js';
 import {permitted} from './staff.js';
+import {logAudit} from './audit.js';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const idOk=x=>typeof x==='string'&&UUID.test(x);
 const str=(x,max)=>typeof x==='string'?x.trim().slice(0,max):'';
@@ -19,7 +20,10 @@ const toReservation=r=>({...r,preorder:JSON.parse(r.preorder_json||'[]'),preorde
 function customerReservation(r){const {id,date,time,guests,occasion,status,created_at,updated_at,staff_note,mode,table_id,cancel_requested_at}=r;return {id,date,time,guests,occasion,status,cancel_requested_at:cancel_requested_at||null,created_at,updated_at,staff_note,mode,table_id,preorder:JSON.parse(r.preorder_json||'[]')}}
 async function body(r){try{if(Number(r.headers.get('content-length')||0)>20000)return null;const x=await r.text();return x.length<20000?JSON.parse(x):null}catch{return null}}
 async function putFunnel(e,m,event){if(m.sid)await e.DB.prepare('INSERT OR IGNORE INTO funnel_sessions(session_id,event,source,campaign,created_at) VALUES (?,?,?,?,?)').bind(m.sid,event,m.source,m.campaign,now()).run()}
-async function addEvent(e,type,id,status,actor,note){await e.DB.prepare('INSERT INTO operation_events(id,entity_type,entity_id,state,actor,note,created_at) VALUES (?,?,?,?,?,?,?)').bind(crypto.randomUUID(),type,id,status,actor,note,now()).run()}
+async function addEvent(e,type,id,status,actor,note,extra={}){
+ await logAudit(e,{actor,role:actor==='guest'?'guest':null,module:type,entityType:type,entityId:id,
+  objectLabel:id,action:status,field:'status',source:'miniapp',note,...extra});
+}
 async function auditHistory(e,type,id){const result=await e.DB.prepare('SELECT state,actor,note,created_at FROM operation_events WHERE entity_type=? AND entity_id=? ORDER BY created_at').bind(type,id).all();return result.results||[]}
 export async function operations(r,e,ctx){
  const {json,bad,session,staffSession,tg,SITE}=ctx,p=new URL(r.url).pathname;
@@ -51,14 +55,14 @@ export async function operations(r,e,ctx){
   if(type==='reservation'&&row.status==='submitted'){
    const result=await e.DB.prepare(`UPDATE ${table} SET status='cancelled',updated_at=? WHERE id=? AND user_id=? AND status='submitted'`).bind(now(),x.id,user.id).run();
    if(!result.meta?.changes)return bad('not_cancellable',409);
-   await addEvent(e,type,x.id,'cancelled','guest','Guest cancelled pending reservation');
+   await addEvent(e,type,x.id,'cancelled','guest','Guest cancelled pending reservation',{oldValue:row.status,newValue:'cancelled'});
    await queueAlert(e,ctx,type,x.id,'cancelled');return json({ok:true,cancelled:true})
   }
   const cancellable=type==='order'?['submitted','reviewed','preparing','ready'].includes(row.status)&&!row.delivered_at:row.status==='reviewed';
   if(!cancellable)return bad('not_cancellable',409);
   const ins=await e.DB.prepare('INSERT OR IGNORE INTO cancel_requests(entity_type,entity_id,requested_at,reason) VALUES (?,?,?,?)').bind(type,x.id,now(),str(x.reason,300)||null).run();
   if(!ins.meta?.changes)return bad('already_cancel_requested',409);
-  await addEvent(e,type,x.id,'cancel_requested','guest','Guest requested cancellation; awaiting manager approval');
+  await addEvent(e,type,x.id,'cancel_requested','guest','Guest requested cancellation; awaiting manager approval',{oldValue:row.status,newValue:'cancel_requested',note:str(x.reason,300)||'Guest requested cancellation; awaiting manager approval'});
   await queueAlert(e,ctx,type,x.id,'cancel_requested');
   return json({ok:true,pending:true})
  }
@@ -122,7 +126,9 @@ export async function operations(r,e,ctx){
   const x=await body(r);if(x?.test===true){const sent=await tg(e,'sendMessage',{chat_id:Number(user.id),text:'HU PAN 湖畔 · 通知测试 / Notification test\n你的员工通知连接正常。 / Your staff notification connection is working.',reply_markup:{inline_keyboard:[[{text:'经营后台 · Operations',url:SITE+'/operations'}]]}});return sent?.message_id?json({ok:true}):bad('start_bot_first',409)}
   if(typeof x?.enabled!=='boolean')return bad('invalid_request');
   if(x.enabled){const sent=await tg(e,'sendMessage',{chat_id:Number(user.id),text:'HU PAN · 已启用接单提醒 / Order alerts enabled.'});if(!sent)return bad('start_bot_first',409)}
-  await e.DB.prepare('INSERT INTO operation_staff(user_id,subscribed,created_at) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET subscribed=excluded.subscribed').bind(user.id,x.enabled?1:0,now()).run();return json({ok:true})
+  await e.DB.prepare('INSERT INTO operation_staff(user_id,subscribed,created_at) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET subscribed=excluded.subscribed').bind(user.id,x.enabled?1:0,now()).run();
+  await logAudit(e,{staff:user,module:'staff',entityType:'staff',entityId:user.id,objectLabel:user.label||user.id,action:x.enabled?'notify_on':'notify_off',field:'subscribed',oldValue:x.enabled?0:1,newValue:x.enabled?1:0});
+  return json({ok:true})
  }
  return bad('not_found',404);
 }
