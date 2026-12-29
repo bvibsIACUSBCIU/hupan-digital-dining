@@ -1,5 +1,5 @@
 import {settings} from './launch.js';
-import {submit,guestOrder,visibleOrder,changeOrder} from './service.js';
+import {submit,guestOrder,visibleOrder,changeOrder,ensureCancelTable} from './service.js';
 import {scheduleApi} from './schedule.js';
 import {alertEnabled,queueAlert} from './notifications.js';
 import {catalog} from './catalog.js';
@@ -15,7 +15,7 @@ function contact(x){const name=str(x.name,120),phone=str(x.phone,40);return name
 function quoteItems(raw,available=catalog,fulfil=null){if(!Array.isArray(raw)||raw.length===0||raw.length>available.length)return null;let count=0;const seen=new Set(),items=[];for(const x of raw){const product=available.find(p=>p.id===x?.id);if(!product||product.inquiry||!Number.isSafeInteger(product.priceFils)||product.priceFils<=0||product.active===false||(fulfil&&product[fulfil]===false)||(product.stock!==undefined&&product.stock!==null&&x.qty>product.stock)||seen.has(x.id)||!Number.isInteger(x.qty)||x.qty<1||x.qty>30)return null;seen.add(x.id);count+=x.qty;items.push({id:product.id,name:product.name,nameZh:product.nameZh,priceFils:product.priceFils,qty:x.qty,note:str(x.note,300),lineFils:x.qty*product.priceFils})}return count<=80?items:null}
 const toOrder=o=>({...o,items:JSON.parse(o.items_json||'[]'),items_json:undefined,client_key:undefined});
 const toReservation=r=>({...r,preorder:JSON.parse(r.preorder_json||'[]'),preorder_json:undefined,client_key:undefined});
-function customerReservation(r){const {id,date,time,guests,occasion,status,created_at,updated_at,staff_note,mode,table_id}=r;return {id,date,time,guests,occasion,status,created_at,updated_at,staff_note,mode,table_id,preorder:JSON.parse(r.preorder_json||'[]')}}
+function customerReservation(r){const {id,date,time,guests,occasion,status,created_at,updated_at,staff_note,mode,table_id,cancel_requested_at}=r;return {id,date,time,guests,occasion,status,cancel_requested_at:cancel_requested_at||null,created_at,updated_at,staff_note,mode,table_id,preorder:JSON.parse(r.preorder_json||'[]')}}
 async function body(r){try{if(Number(r.headers.get('content-length')||0)>20000)return null;const x=await r.text();return x.length<20000?JSON.parse(x):null}catch{return null}}
 async function putFunnel(e,m,event){if(m.sid)await e.DB.prepare('INSERT OR IGNORE INTO funnel_sessions(session_id,event,source,campaign,created_at) VALUES (?,?,?,?,?)').bind(m.sid,event,m.source,m.campaign,now()).run()}
 async function addEvent(e,type,id,status,actor,note){await e.DB.prepare('INSERT INTO operation_events(id,entity_type,entity_id,state,actor,note,created_at) VALUES (?,?,?,?,?,?,?)').bind(crypto.randomUUID(),type,id,status,actor,note,now()).run()}
@@ -37,13 +37,29 @@ export async function operations(r,e,ctx){
  }
  if(p==='/api/commerce/accept-fee'&&r.method==='POST')return changeOrder(e,ctx,user,await body(r),true);
  if(p==='/api/commerce/my'&&r.method==='GET'){
-  const [o,b]=await Promise.all([e.DB.prepare('SELECT * FROM guest_orders WHERE user_id=? AND ('+visibleOrder+" OR status IN ('completed','cancelled','rejected')) ORDER BY created_at DESC LIMIT 100").bind(user.id).all(),e.DB.prepare('SELECT * FROM guest_reservations WHERE user_id=? ORDER BY created_at DESC LIMIT 100').bind(user.id).all()]);
+  await ensureCancelTable(e);
+  const [o,b]=await Promise.all([e.DB.prepare('SELECT guest_orders.*,(SELECT requested_at FROM cancel_requests WHERE entity_type=\'order\' AND entity_id=guest_orders.id) AS cancel_requested_at FROM guest_orders WHERE user_id=? AND ('+visibleOrder+" OR status IN ('completed','cancelled','rejected')) ORDER BY created_at DESC LIMIT 100").bind(user.id).all(),e.DB.prepare("SELECT guest_reservations.*,(SELECT requested_at FROM cancel_requests WHERE entity_type='reservation' AND entity_id=guest_reservations.id) AS cancel_requested_at FROM guest_reservations WHERE user_id=? ORDER BY created_at DESC LIMIT 100").bind(user.id).all()]);
   return json({orders:(o.results||[]).map(guestOrder),reservations:(b.results||[]).map(customerReservation)})
  }
  if(p==='/api/commerce/cancel'&&r.method==='POST'){
   const x=await body(r),type=x?.type,table=type==='order'?'guest_orders':type==='reservation'?'guest_reservations':null;if(!table||typeof x.id!=='string')return bad('invalid_request');
-  const result=await e.DB.prepare(`UPDATE ${table} SET status='cancelled',updated_at=? WHERE id=? AND user_id=? AND status='submitted'`).bind(now(),x.id,user.id).run();
-  if(!result.meta?.changes)return bad('not_cancellable',409);await addEvent(e,type,x.id,'cancelled','guest','Guest cancelled pending request');return json({ok:true})
+  await ensureCancelTable(e);
+  const row=await e.DB.prepare(`SELECT * FROM ${table} WHERE id=? AND user_id=?`).bind(x.id,user.id).first();
+  if(!row)return bad('not_found',404);
+  /* 预约未确认可直接取消；订单一律申请审批（Beta 规则：顾客不可随便取消，需店长/老板同意）。 */
+  if(type==='reservation'&&row.status==='submitted'){
+   const result=await e.DB.prepare(`UPDATE ${table} SET status='cancelled',updated_at=? WHERE id=? AND user_id=? AND status='submitted'`).bind(now(),x.id,user.id).run();
+   if(!result.meta?.changes)return bad('not_cancellable',409);
+   await addEvent(e,type,x.id,'cancelled','guest','Guest cancelled pending reservation');
+   await queueAlert(e,ctx,type,x.id,'cancelled');return json({ok:true,cancelled:true})
+  }
+  const cancellable=type==='order'?['submitted','reviewed','preparing','ready'].includes(row.status)&&!row.delivered_at:row.status==='reviewed';
+  if(!cancellable)return bad('not_cancellable',409);
+  const ins=await e.DB.prepare('INSERT OR IGNORE INTO cancel_requests(entity_type,entity_id,requested_at,reason) VALUES (?,?,?,?)').bind(type,x.id,now(),str(x.reason,300)||null).run();
+  if(!ins.meta?.changes)return bad('already_cancel_requested',409);
+  await addEvent(e,type,x.id,'cancel_requested','guest','Guest requested cancellation; awaiting manager approval');
+  await queueAlert(e,ctx,type,x.id,'cancel_requested');
+  return json({ok:true,pending:true})
  }
  if(!p.startsWith('/api/operations/'))return bad('not_found',404);
  if(!permitted(user,'operations')&&!permitted(user,'kitchen'))return bad('staff_permission_denied',403);
@@ -56,9 +72,9 @@ export async function operations(r,e,ctx){
  }
  if(p==='/api/operations/overview'&&r.method==='GET'){
   const offset=Math.max(0,Math.min(100000,Number.parseInt(new URL(r.url).searchParams.get('offset')||'0',10)||0));
-  const [o,b,f,stats,staff,channelStats]=await Promise.all([
-   e.DB.prepare("SELECT guest_orders.*,campaigns.title AS campaign_title,EXISTS(SELECT 1 FROM settlement_order_state WHERE order_id=guest_orders.id AND settled=1) AS settled FROM guest_orders LEFT JOIN campaigns ON guest_orders.campaign=campaigns.id ORDER BY guest_orders.status IN ('submitted','reviewed','preparing','ready') DESC,guest_orders.created_at DESC LIMIT 50 OFFSET ?").bind(offset).all(),
-   e.DB.prepare('SELECT guest_reservations.*,campaigns.title AS campaign_title FROM guest_reservations LEFT JOIN campaigns ON guest_reservations.campaign=campaigns.id ORDER BY guest_reservations.created_at DESC LIMIT 50 OFFSET ?').bind(offset).all(),
+  const [,o,b,f,stats,staff,channelStats]=await Promise.all([
+   await ensureCancelTable(e),e.DB.prepare("SELECT guest_orders.*,campaigns.title AS campaign_title,(SELECT requested_at FROM cancel_requests WHERE entity_type='order' AND entity_id=guest_orders.id) AS cancel_requested_at,EXISTS(SELECT 1 FROM settlement_order_state WHERE order_id=guest_orders.id AND settled=1) AS settled FROM guest_orders LEFT JOIN campaigns ON guest_orders.campaign=campaigns.id ORDER BY guest_orders.status IN ('submitted','reviewed','preparing','ready') DESC,guest_orders.created_at DESC LIMIT 50 OFFSET ?").bind(offset).all(),
+   e.DB.prepare("SELECT guest_reservations.*,campaigns.title AS campaign_title,(SELECT requested_at FROM cancel_requests WHERE entity_type='reservation' AND entity_id=guest_reservations.id) AS cancel_requested_at FROM guest_reservations LEFT JOIN campaigns ON guest_reservations.campaign=campaigns.id ORDER BY guest_reservations.created_at DESC LIMIT 50 OFFSET ?").bind(offset).all(),
    e.DB.prepare('SELECT event, COUNT(*) AS count FROM funnel_sessions GROUP BY event').all(),
    e.DB.prepare("SELECT 'orders' AS kind,status,COUNT(*) AS count,COALESCE(SUM(total_fils),0) AS fils FROM guest_orders GROUP BY status UNION ALL SELECT 'reservations',status,COUNT(*),0 FROM guest_reservations GROUP BY status").all(),
    e.DB.prepare('SELECT subscribed FROM operation_staff WHERE user_id=?').bind(user.id).first(),

@@ -37,7 +37,7 @@ const created=await o('commerce/orders','guest',offer);assert.equal(created.stat
 assert.equal((await l('commerce/catalog','')).j.items[0].stock,1);
 const held=await o('commerce/orders','other',{...offer,key:crypto.randomUUID()});assert.equal(held.status,201);assert.equal((await l('commerce/catalog','')).j.items[0].stock,0);
 assert.equal((await o('commerce/orders','other',{...offer,key:crypto.randomUUID()})).status,400);
-assert.equal((await o('commerce/cancel','other',{type:'order',id:held.j.order.id})).status,200);assert.equal((await l('commerce/catalog','')).j.items[0].stock,1);
+assert.equal((await o('commerce/cancel','other',{type:'order',id:held.j.order.id})).status,200);assert.equal((await l('commerce/catalog','')).j.items[0].stock,0);assert.equal((await o('commerce/cancel','other',{type:'order',id:held.j.order.id})).status,409);assert.equal((await o('operations/status','cashier',{type:'order',id:held.j.order.id,status:'cancel_approve'})).status,403);assert.equal((await o('operations/status','owner',{type:'order',id:held.j.order.id,status:'cancel_approve',note:'同意取消'})).status,200);assert.equal((await l('commerce/catalog','')).j.items[0].stock,1);
 assert.equal((await l('operations/launch/product','owner',product)).status,409);
 const finance=(role,x)=>call(settlementApi,'/api/operations/settlement',role,{mode:'live',...x});
 const settle={action:'collect',service_day:draft.date,amount_fils:30000,method:'card',ticket_no:'T1',allocations:[{order_id:id,amount_fils:30000}]};

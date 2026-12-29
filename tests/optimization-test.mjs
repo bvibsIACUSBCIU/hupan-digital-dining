@@ -6,15 +6,15 @@ for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>
   const src=read('dist/client/'+f).replace(/\/\*[\s\S]*?\*\//g,'');
   assert(!/(^|[^.\w])(confirm|alert|prompt)\s*\(/.test(src),f+' still uses a native dialog');
 }
-// v50 everywhere, modal loaded before business scripts.
+// v51 everywhere, modal loaded before business scripts.
 for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>x.endsWith('.html'))){
   const src=read('dist/client/'+f);
   assert(!src.includes('v46'),f+' still references v45');
-  for(const m of src.matchAll(/\?v=(\d+)/g))assert.equal(m[1],'50',f+' has ?v='+m[1]);
+  for(const m of src.matchAll(/\?v=(\d+)/g))assert.equal(m[1],'51',f+' has ?v='+m[1]);
 }
 const index=read('dist/client/index.html');
-assert(index.includes('data-release="50"')&&index.includes('/v50/app.js?v=50')&&index.includes('/v50/dining.js?v=50'));
-assert(index.indexOf('confirm-modal.js')<index.indexOf('/v50/app.js'));
+assert(index.includes('data-release="51"')&&index.includes('/v51/app.js?v=51')&&index.includes('/v51/dining.js?v=51'));
+assert(index.indexOf('confirm-modal.js')<index.indexOf('/v51/app.js'));
 // Key behaviours wired.
 const ops=read('dist/client/operations-ui.js');
 assert(ops.includes('登记收款并完结')&&ops.includes('尚未登记收款')&&ops.includes('/settlement?order='));
@@ -31,4 +31,4 @@ assert(ops.includes('hpTodo')&&ops.includes('hpBulk')&&ops.includes('hpSound'));
 assert(read('dist/client/launch-ui.js').includes('一键售罄'));
 import {execFileSync} from 'node:child_process';
 for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>x.endsWith('.js')))execFileSync(process.execPath,['--check',new URL('../dist/client/'+f,import.meta.url).pathname]);
-console.log('PASS optimization: no native dialogs, v50, settle-and-complete, queue follow, clear-table prompt, startapp table code, bind entry, text cards, history retention.');
+console.log('PASS optimization: no native dialogs, v51, settle-and-complete, queue follow, clear-table prompt, startapp table code, bind entry, text cards, history retention.');

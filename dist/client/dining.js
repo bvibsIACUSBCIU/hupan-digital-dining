@@ -594,7 +594,7 @@ function updateRequest(type,i,accept=false,decline=false){
  const o=(type==='order'?S.orders:S.reservations)[i];
  if(!o||updatingRequest)return;
  const change=()=>applyRequestChange(o,type,accept,decline);
- if(accept)change();else confirmAction(T('Cancel this request?','确认撤销申请？'),change);
+ if(accept)change();else confirmAction(type==='reservation'&&o.status==='submitted'?T('Cancel this booking request?','确认取消预约申请？'):T('Request cancellation? The restaurant manager must approve it; your order stays active until then.','申请取消？需店长/老板同意后才会取消，审批前订单继续有效。'),change);
 }
 async function applyRequestChange(o,type,accept,decline){
  if(updatingRequest)return;
@@ -626,7 +626,10 @@ function requestCard(o,i,type,detail){
  ${o.fulfil?(o.feePending?'':'<b>'+T('Total','总额')+' · '+amount(o.total_fils)+'</b>'):'<b>'+Number(o.guests)+T(' guests',' 位')+'</b>'}
  ${o.mode==='live'&&o.fulfil?({collected:T(' · Receipt recorded',' · 已登记收款'),refunded:T(' · Refunded',' · 已退款')})[o.payment_status]||'':''}
  ${o.staff_note?'<p>'+E(o.staff_note)+'</p>':''}
- ${o.status==='submitted'?btn(T('Cancel request','撤销申请'),['updateRequest',type,i],'outline'):''}
+ ${o.cancel_requested_at?'<p class="status-banner" role="status"><strong>'+T('Cancellation requested · awaiting manager approval','已申请取消 · 等待店长/老板确认')+'</strong></p>':
+   (type==='order'&&['submitted','reviewed','preparing','ready'].includes(o.status)&&!o.delivered_at)?btn(T('Request cancellation','申请取消'),['updateRequest',type,i],'outline'):
+   (type==='reservation'&&o.status==='submitted')?btn(T('Cancel booking','取消预约'),['updateRequest',type,i],'outline'):
+   (type==='reservation'&&o.status==='reviewed')?btn(T('Request cancellation','申请取消预约'),['updateRequest',type,i],'outline'):''}
  ${acceptsFee?btn(T('Accept ','同意 ')+amount(o.total_fils)+T(' & start preparation',' 并开始备餐'),['updateRequest','order',i,true])+
   btn(T('Decline & cancel','不同意并撤单'),['updateRequest','order',i,false,true],'outline'):''}
  ${o.fulfil&&o.mode==='live'&&o.status==='completed'&&o.payment_status==='collected'&&!reviewedOrders.has(o.id)?btn(T('Leave feedback','评价'),['reviewForm',o.id],'outline'):''}

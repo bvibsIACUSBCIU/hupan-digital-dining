@@ -2,6 +2,7 @@ import {quoteItems} from './operations.js';
 import {menuCatalog, settings} from './launch.js';
 import {permitted} from './staff.js';
 import {queueAlert} from './notifications.js';
+import {ensureCancelTable,cancelPending} from './service.js';
 
 const DAY = 1440, STAY = 90, ROOT = '/api/operations/schedule';
 const clean = (x,n) => typeof x === 'string' ? x.trim().slice(0,n) : '';
@@ -210,12 +211,30 @@ async function submit(e,ctx,user,x,manual){
 }
 
 const transitions={submitted:['reviewed','rejected','cancelled'],reviewed:['completed','cancelled']};
-const labels={reviewed:'已确认 / Confirmed',completed:'已完成 / Completed',cancelled:'已撤销 / Cancelled',rejected:'未接受 / Declined'};
+const labels={reviewed:'已确认 / Confirmed',completed:'已完成 / Completed',cancelled:'已撤销 / Cancelled',cancel_approved:'取消申请已同意，预约已取消 / Cancellation approved',cancel_rejected:'取消申请未通过，预约继续保留 / Cancellation declined, booking kept',rejected:'未接受 / Declined'};
 async function status(e,ctx,user,x){
   const {json,bad}=ctx;
   if(typeof x.id!=='string'||!Object.hasOwn(labels,x.status)) return bad('invalid_request');
   const row=await e.DB.prepare('SELECT * FROM guest_reservations WHERE id=?').bind(x.id).first();
-  if(!row||!transitions[row.status]?.includes(x.status)) return bad('invalid_transition',409);
+  if(!row) return bad('invalid_transition',409);
+  const pendingCancel=await cancelPending(e,'reservation',row.id);
+  if(['cancel_approve','cancel_reject'].includes(x.status)){
+    if(!['owner','manager'].includes(user.role)) return bad('staff_permission_denied',403);
+    if(!pendingCancel) return bad('no_cancel_request',409);
+    const note0=clean(x.note,500),ts0=Date.now(),notice0=row.mode==='live'&&!row.entered_by?'pending':null;
+    const r0=await e.DB.prepare('UPDATE guest_reservations SET status=?,staff_note=?,updated_at=?,guest_notice=? WHERE id=? AND status=?')
+      .bind(x.status==='cancel_approve'?'cancelled':row.status,note0,ts0,notice0,row.id,row.status).run();
+    if(!r0.meta.changes) return bad('conflict',409);
+    await e.DB.prepare("DELETE FROM cancel_requests WHERE entity_type='reservation' AND entity_id=?").bind(row.id).run();
+    await event(e,'reservation',row.id,x.status,'staff:'+user.id,note0);
+    await queueAlert(e,ctx,'reservation',row.id,x.status);
+    if(notice0){let sent=false;try{const m=await ctx.tg(e,'sendMessage',{chat_id:Number(row.user_id),text:`HU PAN 湖畔 · 预约 / Reservation\n${row.id}\n${row.date} ${row.time}\n${labels[x.status]}${note0?'\n'+note0:''}`,reply_markup:{inline_keyboard:[[{text:'打开湖畔 / Open Hu Pan',url:ctx.SITE}]]}});sent=!!m?.message_id}catch{}
+      await e.DB.prepare('UPDATE guest_reservations SET guest_notice=? WHERE id=?').bind(sent?'sent':'failed',row.id).run();}
+    const cur=await e.DB.prepare('SELECT * FROM guest_reservations WHERE id=?').bind(row.id).first();
+    return json({ok:true,reservation:customer(cur)});
+  }
+  if(pendingCancel) return bad('cancel_pending',409);
+  if(!transitions[row.status]?.includes(x.status)) return bad('invalid_transition',409);
   const note=clean(x.note,500), ts=Date.now(), notice=row.mode==='live'&&!row.entered_by?'pending':null;
   if(x.status==='reviewed'){
     const now=dubaiNow(), days=await calendar(e,row.date);
@@ -270,15 +289,16 @@ async function overview(e,ctx,user,url){
   if(!validDate(date)||!Number.isSafeInteger(offset)||offset<0) return ctx.bad('invalid_request');
   const [cfg,seats,days,rows,pending]=await Promise.all([
     settings(e),tables(e),calendar(e,date),
-    e.DB.prepare(`SELECT id,date,time,guests,contact_name,phone,occasion,budget_fils,notes,status,staff_note,
-        source,entered_by,mode,preorder_json,table_id,minimum_fils,deposit_fils,guest_notice
-      FROM guest_reservations WHERE date=? ORDER BY time,id LIMIT 51 OFFSET ?`).bind(date,offset).all(),
+    (await ensureCancelTable(e),e.DB.prepare(`SELECT id,date,time,guests,contact_name,phone,occasion,budget_fils,notes,status,staff_note,
+        source,entered_by,mode,preorder_json,table_id,minimum_fils,deposit_fils,guest_notice,
+        (SELECT requested_at FROM cancel_requests WHERE entity_type='reservation' AND entity_id=guest_reservations.id) AS cancel_requested_at
+      FROM guest_reservations WHERE date=? ORDER BY time,id LIMIT 51 OFFSET ?`).bind(date,offset).all()),
     e.DB.prepare(`SELECT date,count(*) AS count FROM guest_reservations WHERE status='submitted'
       AND date BETWEEN ? AND ? GROUP BY date ORDER BY date`).bind(today,shift(today,7)).all()
   ]);
   const {opening,cutoff,closing,closed,revision}=days[1];
   return ctx.json({today,date,offset,more:rows.results.length>50,pending:pending.results,mode:cfg.live?'live':'trial',
-    canEditHours:['owner','manager'].includes(user.role),hours:{opening,cutoff,closing,closed,custom:!!revision,revision:revision||null},
+    canEditHours:['owner','manager'].includes(user.role),role:user.role,hours:{opening,cutoff,closing,closed,custom:!!revision,revision:revision||null},
     tables:seats,reservations:rows.results.slice(0,50).map(({preorder_json,...row})=>({...row,preorder:JSON.parse(preorder_json)}))});
 }
 

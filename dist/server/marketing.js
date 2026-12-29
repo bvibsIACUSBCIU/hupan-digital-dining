@@ -1,7 +1,28 @@
 import {permitted} from './staff.js';
+import manifest from '../client/assets/manifest.json' with {type:'json'};
+const SYSTEM_IMAGES=[
+ ...Object.values(manifest.menu||{}).map(x=>({value:x.src.replace('/assets/',''),label:x.nameZh||x.src,category:'menu'})),
+ ...(manifest.venue||[]).map((x,i)=>({value:x.src.replace('/assets/',''),label:'餐厅环境 '+(i+1),category:'venue'})),
+];
+const SYSTEM_SET=new Set(SYSTEM_IMAGES.map(x=>x.value));
+const UPLOAD_RE=/^upload\/[a-f0-9-]{36}\.(jpg|png|webp)$/;
+const imageOk=v=>v===''||SYSTEM_SET.has(v)||UPLOAD_RE.test(v);
+const imageUrl=(SITE,v)=>UPLOAD_RE.test(v)?SITE+'/api/marketing/image?key='+encodeURIComponent(v.slice(7)):SITE+'/assets/'+v;
+async function sendPhotoFile(e,channel,photoUrl,caption,button){
+ try{
+  const img=await fetch(photoUrl);if(!img.ok)return null;
+  const buf=await img.arrayBuffer();if(buf.byteLength>10000000)return null;
+  const type=img.headers.get('content-type')||'image/jpeg';
+  const form=new FormData();
+  form.append('chat_id',channel);form.append('caption',caption);
+  form.append('reply_markup',JSON.stringify(button));
+  form.append('photo',new Blob([buf],{type}),'photo.'+(type.includes('png')?'png':type.includes('webp')?'webp':'jpg'));
+  const r=await fetch('https://api.telegram.org/bot'+e.TELEGRAM_BOT_TOKEN+'/sendPhoto',{method:'POST',body:form,signal:AbortSignal.timeout(20000)});
+  const j=await r.json();return j.ok?j.result:null;
+ }catch{return null}
+}
 const CHANNEL_RE=/^@[a-zA-Z][a-zA-Z0-9_]{4,31}$/;
 export const channel=e=>CHANNEL_RE.test(e.TELEGRAM_CHANNEL||'')?e.TELEGRAM_CHANNEL:null;
-const IMAGES=['','menu/061.webp','venue/007.webp','venue/043.webp','venue/006.webp','venue/001.webp'];
 const TARGETS=['home','menu','reserve','ai','member','tea'];
 export async function channelAccess(e,user,tg){
  const ch=channel(e);if(!ch||!user)return false;
@@ -52,6 +73,12 @@ export async function marketing(r,e,ctx){
   if(!e.DB||r.headers.get('origin')!==SITE)return bad('unavailable',403);
   try{const {id}=await r.json();if(typeof id==='string'&&/^[0-9a-f-]{36}$/.test(id))await e.DB.prepare("UPDATE campaigns SET visits=visits+1 WHERE id=? AND status='published'").bind(id).run();return json({ok:true})}catch{return bad('invalid_request')}
  }
+ if(p==='/api/marketing/image'&&r.method==='GET'){
+  const key=new URL(r.url).searchParams.get('key');
+  if(!/^[a-f0-9-]{36}\.(jpg|png|webp)$/.test(key||'')||!e.KB_FILES)return bad('not_found',404);
+  const item=await e.KB_FILES.get('marketing/'+key);if(!item)return bad('not_found',404);
+  return new Response(item.body,{headers:{'content-type':key.endsWith('.png')?'image/png':key.endsWith('.webp')?'image/webp':'image/jpeg','cache-control':'public,max-age=86400','x-content-type-options':'nosniff'}});
+ }
  if(!channel(e))return bad('channel_not_configured',503);
  if(!e.DB)return bad('database_unavailable',503);
  const user=await staffSession(r,e);if(!user)return bad('staff_login_required',401);
@@ -59,11 +86,26 @@ export async function marketing(r,e,ctx){
  if(r.method!=='GET'&&r.headers.get('origin')!==SITE)return bad('origin',403);
  if(p==='/api/marketing/navigation'&&r.method==='POST'){let x;try{x=await r.json()}catch{return bad('invalid_request')}if(x.confirm!==true)return bad('confirmation_required');return publishNavigation(e,ctx)}
  if(p==='/api/marketing/status'&&r.method==='GET')return json(await channelStatus(e,tg));
+ if(p==='/api/marketing/images'&&r.method==='GET'){
+  let uploads=[];
+  if(e.KB_FILES){const listed=await e.KB_FILES.list({prefix:'marketing/',limit:200});uploads=(listed.objects||[]).map(o=>({value:'upload/'+o.key.slice(10),label:'已上传图片',category:'upload',url:'/api/marketing/image?key='+encodeURIComponent(o.key.slice(10))})).filter(x=>UPLOAD_RE.test(x.value))}
+  return json({images:[...SYSTEM_IMAGES.map(x=>({...x,url:'/assets/'+x.value})),...uploads]});
+ }
+ if(p==='/api/marketing/image'&&r.method==='POST'){
+  if(!e.KB_FILES)return bad('storage_unavailable',503);
+  const type=r.headers.get('content-type'),ext=({'image/jpeg':'jpg','image/png':'png','image/webp':'webp'})[type];
+  if(!ext||Number(r.headers.get('content-length')||0)>4000000)return bad('invalid_image');
+  const buf=await r.arrayBuffer();if(buf.byteLength<12||buf.byteLength>4000000)return bad('invalid_image');
+  const a=new Uint8Array(buf);
+  if(ext==='jpg'&&!(a[0]===255&&a[1]===216)||ext==='png'&&!(a[0]===137&&a[1]===80&&a[2]===78&&a[3]===71)||ext==='webp'&&!(String.fromCharCode(...a.slice(0,4))==='RIFF'&&String.fromCharCode(...a.slice(8,12))==='WEBP'))return bad('invalid_image');
+  const key=crypto.randomUUID()+'.'+ext;await e.KB_FILES.put('marketing/'+key,buf);
+  return json({value:'upload/'+key,url:'/api/marketing/image?key='+key},201);
+ }
  if(p==='/api/marketing/campaigns'&&r.method==='GET'){const x=await e.DB.prepare('SELECT * FROM campaigns ORDER BY created_at DESC LIMIT 200').all();return json({campaigns:x.results||[]})}
  if(p==='/api/marketing/campaigns'&&r.method==='POST'){
   let x;try{x=await r.json()}catch{return bad('invalid_request')}
   const title=String(x.title||'').trim(),body=String(x.body||'').trim(),image=String(x.image||''),target=String(x.target||'home');
-  if(!title||title.length>100||!body||body.length>850||!IMAGES.includes(image)||!TARGETS.includes(target))return bad('invalid_campaign');
+  if(!title||title.length>100||!body||body.length>850||!imageOk(image)||!TARGETS.includes(target))return bad('invalid_campaign');
   if(typeof x.id==='string'){
    const result=await e.DB.prepare("UPDATE campaigns SET title=?,body=?,image=?,target=? WHERE id=? AND status='draft'").bind(title,body,image,target,x.id).run();
    return result.meta?.changes===1?json({ok:true,id:x.id}):bad('not_draft',409);
@@ -77,7 +119,7 @@ export async function marketing(r,e,ctx){
   if(x.confirm!==true||typeof x.id!=='string')return bad('confirmation_required');
   const st=await channelStatus(e,tg);if(!st.ready)return bad('bot_needs_channel_post_permission',409);
   const d=await e.DB.prepare('SELECT * FROM campaigns WHERE id=?').bind(x.id).first();if(!d||d.status!=='draft')return bad('not_draft',409);
-  if(!IMAGES.includes(d.image))return bad('campaign_image_unavailable',409);
+  if(!imageOk(d.image)||!d.image&&false)return bad('campaign_image_unavailable',409);
   const lock=await e.DB.prepare("UPDATE campaigns SET status='sending' WHERE id=? AND status='draft'").bind(d.id).run();
   if(lock.meta?.changes!==1)return bad('already_processing',409);
   const link=st.mainApp?'https://t.me/'+e.TELEGRAM_BOT_USERNAME.replace(/^@/,'')+'?startapp=c_'+d.id+'_'+d.target:SITE+'/?view='+d.target+'&campaign='+d.id;
@@ -85,7 +127,7 @@ export async function marketing(r,e,ctx){
   const button={inline_keyboard:[[{text:'Explore Hu Pan · 探索湖畔',url:link}]]};
   const payload={chat_id:st.channel,reply_markup:button};
   const sent=d.image
-   ?await tg(e,'sendPhoto',{...payload,photo:SITE+'/assets/'+d.image,caption:message})
+   ?(await sendPhotoFile(e,st.channel,imageUrl(SITE,d.image),message,button))||await tg(e,'sendPhoto',{...payload,photo:imageUrl(SITE,d.image),caption:message})
    :await tg(e,'sendMessage',{...payload,text:message,link_preview_options:{is_disabled:true}});
   if(!sent?.message_id){
    // An uncertain delivery must not be retried automatically; review the channel first.
@@ -100,10 +142,11 @@ export async function marketing(r,e,ctx){
   if(x.confirm!==true)return bad('confirmation_required');
   const d=await e.DB.prepare('SELECT * FROM campaigns WHERE id=?').bind(String(x.id||'')).first();
   if(!d)return bad('not_found',404);
-  if(d.status==='draft'){await e.DB.prepare("DELETE FROM campaigns WHERE id=? AND status='draft'").bind(d.id).run();return json({ok:true,deleted:true})}
+  const cleanup=async()=>{if(UPLOAD_RE.test(d.image||'')&&e.KB_FILES){const refs=await e.DB.prepare('SELECT COUNT(*) AS n FROM campaigns WHERE image=? AND id<>?').bind(d.image,d.id).first();if(!refs?.n)await e.KB_FILES.delete('marketing/'+d.image.slice(7)).catch(()=>{})}};
+  if(d.status==='draft'){await e.DB.prepare("DELETE FROM campaigns WHERE id=? AND status='draft'").bind(d.id).run();await cleanup();return json({ok:true,deleted:true})}
   if(d.status==='published'&&d.message_id){
    const removed=await tg(e,'deleteMessage',{chat_id:channel(e),message_id:d.message_id});
-   if(removed){await e.DB.prepare('DELETE FROM campaigns WHERE id=?').bind(d.id).run();return json({ok:true,deleted:true,channel_deleted:true})}
+   if(removed){await e.DB.prepare('DELETE FROM campaigns WHERE id=?').bind(d.id).run();await cleanup();return json({ok:true,deleted:true,channel_deleted:true})}
    await e.DB.prepare("UPDATE campaigns SET status='unpublished' WHERE id=?").bind(d.id).run();
    return json({ok:true,deleted:false,channel_deleted:false,manual_delete_required:true,message_id:d.message_id});
   }
