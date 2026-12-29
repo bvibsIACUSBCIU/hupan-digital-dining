@@ -19,8 +19,8 @@ assert(read('dist/server/index.js').includes('versionedScript'),'worker serves v
 // v60 admin shell on every management page, legacy entries converged.
 for(const f of ['operations.html','tables.html','settlement.html','marketing.html','launch.html','audit.html','staff.html','reservations.html','staff-login.html']){
   const src=read('dist/client/'+f);
-  assert(src.includes('/admin.css?v=63'),f+' missing admin.css');
-  assert(src.includes('/role-nav.js?v=63'),f+' missing role shell');
+  assert(src.includes('/admin.css?v=65'),f+' missing admin.css');
+  assert(src.includes('/role-nav.js?v=65'),f+' missing role shell');
 }
 const shell=read('dist/client/role-nav.js');
 assert(shell.includes('hp-shell-nav')&&shell.includes('shortcutBlocked')&&shell.includes('pushLayer')&&shell.includes('aria-current'));
