@@ -29,7 +29,7 @@ async function askQ(value){
    return;
   }
   if(!response.ok)throw Error(data.error);
-  item.reply=data.reply;item.sources=data.sources;item.booking=data.booking;
+  item.reply=data.reply;item.sources=data.sources;item.booking=data.booking;item.dishes=data.dishes;
   item.handoff=data.handoff;item.lookup=data.kind==='lookup';
  }catch(e){item.error=e.name==='AbortError'?'timeout':e.message||'unavailable'}
  finally{
@@ -45,7 +45,55 @@ function chooseQTime(index){
  if(!time||!S.user||Q.busy)return;
  book('casual',{date:query.date,guests:query.guests,time});
 }
-function qAnswer(item,current){
+
+// Render the model's Markdown safely: escape first, then headings/bold/lists.
+function qMarkdown(text){
+ const inline=t=>E(t).replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>').replace(/\*([^*]+)\*/g,'<em>$1</em>');
+ const out=[];let list=null;
+ const closeList=()=>{if(list){out.push('</'+list+'>');list=null}};
+ for(const raw of String(text||'').split('\n')){
+  const line=raw.trim();
+  if(!line){closeList();continue}
+  if(/^-{3,}$/.test(line)){closeList();out.push('<hr>');continue}
+  const head=line.match(/^#{1,6}\s+(.*)$/);
+  if(head){closeList();out.push('<h3>'+inline(head[1])+'</h3>');continue}
+  const item=line.match(/^[-*·]\s+(.*)$/)||line.match(/^\d+[.、)]\s+(.*)$/);
+  if(item){if(list!=='ul'){closeList();out.push('<ul>');list='ul'}out.push('<li>'+inline(item[1])+'</li>');continue}
+  closeList();out.push('<p>'+inline(line)+'</p>');
+ }
+ closeList();
+ return out.join('');
+}
+function qDishCards(item,index){
+ const rows=(item.dishes||[]).map(({id,qty})=>{
+  const i=menu.findIndex(d=>d.id===id),d=menu[i];
+  return d?{d,i,qty:Math.min(30,Math.max(1,Number(qty)||1))}:null;
+ }).filter(Boolean);
+ if(!rows.length)return '';
+ const total=rows.reduce((sum,{d,qty})=>sum+d.priceFils*qty,0);
+ return '<div class="q-dishes">'+rows.map(({d,i,qty})=>
+  '<article class="q-dish"><button type="button" class="q-dish-photo" '+actionAttrs(['selectDish',i])+' aria-label="'+E(tm(d,'name'))+'">'+picture(d)+'</button>'+
+  '<div class="q-dish-body"><b>'+E(tm(d,'name'))+'</b><span>'+amount(d.priceFils)+(qty>1?' × '+qty:'')+'</span></div>'+
+  '<button type="button" class="plus-dish" aria-label="'+T('Add ','加入')+E(tm(d,'name'))+'" '+actionAttrs(['add',i])+'>'+icon('plus')+'</button></article>').join('')+
+  '<div class="q-dishes-foot"><span>'+T('Recommended total ','推荐合计 ')+amount(total)+'</span>'+
+  btn(T('Order these dishes','去点餐 · 加入购物车'),['addQingDishes',index],'primary')+'</div></div>';
+}
+function addQingDishes(index){
+ const item=Q.history[index];
+ if(!item?.dishes?.length)return;
+ let added=0;
+ for(const {id,qty} of item.dishes){
+  const i=menu.findIndex(d=>d.id===id),d=menu[i];
+  if(!d||!d.available||!d[S.fulfil])continue;
+  const want=Math.min(30,Math.max(1,Number(qty)||1));
+  const line=S.cart[d.id]||{qty:0,note:''};
+  const next=Math.min(30,d.stock==null?want:Math.min(want,d.stock),line.qty+want);
+  if(next>line.qty){line.qty=next;S.cart[d.id]=line;added++}
+ }
+ if(!added)return toast(T('These dishes are unavailable now.','这些菜品暂时无法点餐。'));
+ persist();go('cart');
+}
+function qAnswer(item,current,index){
  const waiting=current&&Q.busy;
  const error=item.error==='ai_limit'?T('Daily AI limit reached. You can still look up dishes and booking times.','今日模型额度已用完，仍可查询菜品和预约时段。'):
   item.error==='timeout'?T('The connection is taking too long. Please try again.','网络响应超时，请重试。'):
@@ -53,8 +101,8 @@ function qAnswer(item,current){
  const times=current&&item.booking?.times;
  return `<article class="q-turn" ${current?'id="qreply" aria-live="polite"':''}>
   <div class="qq">${E(item.message)}</div>
-  <div class="q-model-reply">${waiting?T('Checking…','正在查询…'):E(item.reply||error)}</div>
-  ${item.sources?.length?'<small class="q-source">'+T('References · ','参考资料 · ')+item.sources.map(E).join(' / ')+'</small>':''}
+  <div class="q-model-reply">${waiting?T('Checking…','正在查询…'):item.reply?qMarkdown(item.reply):E(error)}</div>
+  ${waiting?'':qDishCards(item,index)}${item.sources?.length?'<small class="q-source">'+T('References · ','参考资料 · ')+item.sources.map(E).join(' / ')+'</small>':''}
   ${times?.length?`<div class="qs q-times">${times.map((time,i)=>btn(E(time),['chooseQTime',i],'outline')).join('')}</div>
     <small>${T('Select a time to review your request.','点选时间，进入订位页核对。')}</small>`:''}
   ${current&&(item.handoff||item.error)?contactLinks():''}
@@ -73,7 +121,7 @@ function ai(){
   <p>${T('Ask about a dish, opening hours or a table. Include your date and party size for availability.',
    '可以查菜价、营业时间和可预约时段。订位请告诉我日期和人数。')}</p>
   <div class="qs">${prompts().map((x,i)=>'<button type="button" '+(Q.busy?'disabled ':'')+actionAttrs(['askPrompt',i])+'>'+E(x)+'</button>').join('')}</div>
-  ${Q.history.map((item,i)=>qAnswer(item,i===Q.history.length-1)).join('')}
+  ${Q.history.map((item,i)=>qAnswer(item,i===Q.history.length-1,i)).join('')}
   <form id="qing-form">
    <input required ${Q.busy?'disabled':''} maxlength="600" name="query" autocomplete="off" aria-label="${T('Ask Qingci','问青瓷')}" placeholder="${T('Ask Qingci…','问问青瓷…')}">
    <button ${Q.busy?'disabled':''}>${T('Send','发送')}</button>

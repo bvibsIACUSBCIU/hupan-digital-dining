@@ -1001,3 +1001,5 @@ textarea:focus-visible {
     animation-duration: .01ms !important;
   }
 }
+
+.mark-logo{height:34px;width:auto;vertical-align:middle;margin-right:8px}
