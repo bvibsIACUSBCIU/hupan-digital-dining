@@ -334,6 +334,8 @@ function askConfirm(message, confirmLabel) {
   $('confirmCopy').textContent = message;
   $('confirmAccept').textContent = confirmLabel;
   const dialog = $('confirmDialog');
+  const releaseLayer=window.hpShell?.pushLayer(()=>finishConfirm(false));
+  dialog.addEventListener('close',()=>releaseLayer?.(),{once:true});
   dialog.showModal();
   $('confirmAccept').focus();
   return new Promise(resolve => {

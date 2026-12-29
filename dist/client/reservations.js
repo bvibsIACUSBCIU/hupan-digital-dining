@@ -130,6 +130,8 @@ for(const d of document.querySelectorAll('dialog')){
 function show(id,hint){
   $(id).querySelector('.hint').textContent=hint;
   $(id).querySelector('[role=alert]').textContent='';
+  const releaseLayer=window.hpShell?.pushLayer(()=>$(id).close());
+  $(id).addEventListener('close',()=>releaseLayer?.(),{once:true});
   $(id).showModal();
 }
 $('new').onclick=()=>{

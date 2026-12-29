@@ -24,15 +24,15 @@
    '.hp-modal .hp-modal-msg{margin:0;white-space:pre-line;overflow-wrap:anywhere}',
    '.hp-modal label{display:block;margin-top:14px;color:#60716c;font-size:14px}',
    '.hp-modal input,.hp-modal select{width:100%;box-sizing:border-box;margin-top:5px;font:inherit;',
-   'border:1px solid #bbc9c1;border-radius:7px;min-height:44px;background:#fff;color:#1b332f;padding:9px 12px}',
+   'border:1px solid #bbc9c1;border-radius:7px;min-height:48px;font-size:16px;background:#fff;color:#1b332f;padding:9px 12px}',
    '.hp-modal input[readonly]{background:#f6f5ee;color:#60716c}',
    '.hp-modal .hp-modal-hint{margin:6px 0 0;color:#60716c;font-size:13px}',
    '.hp-modal .hp-modal-error{margin:12px 0 0;color:#9f3522;white-space:pre-line;overflow-wrap:anywhere}',
    '.hp-modal .hp-modal-error a{color:#9f3522;font-weight:650;text-underline-offset:3px}',
    '.hp-modal .hp-modal-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:20px}',
-   '.hp-modal button{font:inherit;cursor:pointer;border-radius:7px;min-height:44px;padding:9px 18px;',
+   '.hp-modal button{font:inherit;cursor:pointer;border-radius:7px;min-height:48px;padding:9px 18px;',
    'border:1px solid #bbc9c1;background:#fff;color:#1b332f}',
-   '.hp-modal button.hp-primary{background:#123f37;border-color:transparent;color:#fff;font-weight:650}',
+   '.hp-modal button.hp-primary{background:#305343;border-color:transparent;color:#fff;font-weight:650}',
    '.hp-modal button.hp-danger{background:#9f3522;border-color:transparent;color:#fff;font-weight:650}',
    '.hp-modal button:disabled{opacity:.55;cursor:default}',
    '.hp-modal :focus-visible{outline:3px solid #b5863b;outline-offset:2px}'
@@ -154,6 +154,8 @@
     if(value!==undefined)finish(value);
    });
    document.body.append(dialog);
+   const releaseLayer=window.hpShell?.pushLayer(()=>finish(dismissValue));
+   dialog.addEventListener('close',()=>releaseLayer?.(),{once:true});
    dialog.showModal();
    const focusTarget=field||bar.querySelector('.hp-primary,.hp-danger')||bar.querySelector('button');
    focusTarget?.focus();

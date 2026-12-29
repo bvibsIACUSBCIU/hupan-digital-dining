@@ -1,28 +1,82 @@
 'use strict';
-/* v52 角色导航：按角色只显示有权模块 + 待办徽标。服务端权限为准，这里只做收敛展示。 */
+/* v57 岗位外壳：电脑左侧岗位导航 / 手机常用入口+更多，收敛各页旧入口为一套。
+   服务端权限为准，这里只按角色展示有权模块；保留 next/order/hash 深链原样。
+   同时提供弹层栈（返回先关层、恢复焦点、滚动锁）、离线横幅、快捷键守卫、统一状态组件。 */
 (function(){
-  const HOMES={owner:['老板驾驶舱','/operations'],manager:['店长指挥台','/operations'],
-    cashier:['收银台','/operations'],waiter:['服务员桌台地图','/tables'],
-    cashier_waiter:['收银兼服务员双模式','/operations'],kitchen:['厨房 KDS 出餐屏','/operations'],
-    marketing:['营销工作台','/marketing']};
-  const LINKS={
-    owner:[['驾驶舱','/operations','ops'],['桌台','/tables','tables'],['收银日结','/settlement','settle'],['预约','/reservations','res'],['菜单','/launch#products'],['营业设置','/launch#settings'],['CRM','/launch#crm'],['会员优惠','/launch#loyalty'],['营销','/marketing','mkt'],['青瓷知识','/operations#knowledge'],['员工','/staff'],['操作日志','/audit']],
-    manager:[['指挥台','/operations','ops'],['桌台','/tables','tables'],['收银日结','/settlement','settle'],['预约','/reservations','res'],['菜单','/launch#products'],['营业设置','/launch#settings'],['CRM','/launch#crm'],['会员优惠','/launch#loyalty'],['营销','/marketing','mkt'],['青瓷知识','/operations#knowledge'],['员工','/staff'],['操作日志','/audit']],
-    cashier:[['收银台','/operations','ops'],['收款日结','/settlement','settle'],['桌台','/tables','tables'],['预约','/reservations','res'],['菜单售罄/改价','/launch#products'],['CRM','/launch#crm'],['会员优惠','/launch#loyalty']],
-    waiter:[['桌台地图','/tables','tables'],['订单核单','/operations','ops'],['收款登记','/settlement','settle'],['预约','/reservations','res'],['菜单售罄/改价','/launch#products'],['CRM','/launch#crm'],['会员优惠','/launch#loyalty']],
-    cashier_waiter:[['收银台模式','/operations','ops'],['桌台模式','/tables','tables'],['收款日结','/settlement','settle'],['预约','/reservations','res'],['菜单售罄/改价','/launch#products'],['CRM','/launch#crm'],['会员优惠','/launch#loyalty']],
-    kitchen:[['厨房 KDS','/operations','ops'],['售罄标记','/launch#products']],
-    marketing:[['营销工作台','/marketing','mkt'],['知识草稿','/operations#knowledge'],['发券','/launch#loyalty'],['菜单查看','/launch#products']]
+  const HOMES={owner:'老板驾驶舱',manager:'店长指挥台',cashier:'收银台',waiter:'服务员桌台地图',
+    cashier_waiter:'收银兼服务员双模式',kitchen:'厨房 KDS 出餐屏',marketing:'营销工作台'};
+  const GROUPS={
+    owner:[['门店运营',[['经营概览','/operations','ops'],['桌台管理','/tables','tables'],['预约管理','/reservations','res'],['收银与日结','/settlement','settle'],['代录订单','/?staff=1&view=menu']]],
+      ['顾客与营销',[['营销内容','/marketing','mkt'],['青瓷知识','/operations#knowledge'],['CRM','/launch#crm'],['会员优惠','/launch#loyalty']]],
+      ['门店管理',[['菜单管理','/launch#products'],['营业设置','/launch#settings'],['财务中心','/launch#finance'],['员工与权限','/staff'],['操作日志','/audit']]]],
+    manager:[['门店运营',[['指挥台','/operations','ops'],['桌台管理','/tables','tables'],['预约管理','/reservations','res'],['收银与日结','/settlement','settle'],['代录订单','/?staff=1&view=menu']]],
+      ['顾客与营销',[['营销内容','/marketing','mkt'],['青瓷知识','/operations#knowledge'],['CRM','/launch#crm'],['会员优惠','/launch#loyalty']]],
+      ['门店管理',[['菜单管理','/launch#products'],['营业设置','/launch#settings'],['财务中心','/launch#finance'],['员工与权限','/staff'],['操作日志','/audit']]]],
+    cashier:[['收银工作',[['收银台','/operations','ops'],['收款日结','/settlement','settle'],['代录订单','/?staff=1&view=menu']]],
+      ['门店服务',[['桌台','/tables','tables'],['预约','/reservations','res'],['菜单售罄/改价','/launch#products']]],
+      ['顾客服务',[['CRM','/launch#crm'],['会员优惠','/launch#loyalty']]]],
+    waiter:[['门店服务',[['桌台地图','/tables','tables'],['订单核单','/operations','ops'],['预约','/reservations','res'],['代录订单','/?staff=1&view=menu']]],
+      ['收银与菜单',[['收款登记','/settlement','settle'],['菜单售罄/改价','/launch#products']]],
+      ['顾客服务',[['CRM','/launch#crm'],['会员优惠','/launch#loyalty']]]],
+    cashier_waiter:[['双模式',[['收银台模式','/operations','ops'],['桌台模式','/tables','tables'],['收款日结','/settlement','settle'],['代录订单','/?staff=1&view=menu']]],
+      ['门店服务',[['预约','/reservations','res'],['菜单售罄/改价','/launch#products']]],
+      ['顾客服务',[['CRM','/launch#crm'],['会员优惠','/launch#loyalty']]]],
+    kitchen:[['厨房',[['厨房 KDS','/operations','ops'],['售罄标记','/launch#products']]]],
+    marketing:[['营销',[['营销工作台','/marketing','mkt'],['知识草稿','/operations#knowledge'],['发券','/launch#loyalty'],['菜单查看','/launch#products']]]]
   };
-  const style=document.createElement('style');
-  style.textContent='.hp-role-nav{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 16px;background:#24382f;color:#fff;position:sticky;top:0;z-index:50}'
-    +'.hp-role-nav strong{margin-right:8px;font-size:14px}.hp-role-nav a{color:#dce8df;text-decoration:none;padding:6px 10px;border:1px solid #4a6557;border-radius:999px;font-size:13px;min-height:44px;display:inline-flex;align-items:center}'
-    +'.hp-role-nav a[aria-current="page"]{background:#e8b34b;color:#24382f;border-color:#e8b34b;font-weight:700}'
-    +'.hp-badge{background:#c0392b;color:#fff;border-radius:999px;padding:0 7px;margin-left:6px;font-size:12px;font-weight:700}'
-    +'@media(max-width:720px){.hp-role-nav{position:fixed;left:0;right:0;bottom:0;top:auto;flex-wrap:nowrap;overflow-x:auto;padding:8px 10px calc(8px + env(safe-area-inset-bottom));box-shadow:0 -2px 12px #0003}'
-    +'.hp-role-nav strong{display:none}.hp-role-nav a{flex:none;min-height:44px;padding:10px 14px}'
-    +'body{padding-bottom:76px}}';
-  document.head.append(style);
+  const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const layers=[];
+  function syncLayerUi(){
+    document.body.classList.toggle('hp-scroll-lock',layers.length>0);
+    const back=window.Telegram?.WebApp?.BackButton;
+    if(back){try{layers.length?back.show():back.hide()}catch{}}
+  }
+  function pushLayer(close){
+    const entry={close,focus:document.activeElement};
+    layers.push(entry);syncLayerUi();
+    return ()=>{const i=layers.indexOf(entry);if(i>=0)layers.splice(i,1);syncLayerUi();
+      if(entry.focus&&document.contains(entry.focus))entry.focus.focus?.({preventScroll:true})};
+  }
+  function closeTopLayer(){const top=layers[layers.length-1];if(top){top.close();return true}return false}
+  try{window.Telegram?.WebApp?.BackButton?.onClick?.(()=>closeTopLayer())}catch{}
+  function shortcutBlocked(e){
+    if(e.metaKey||e.ctrlKey||e.altKey||e.isComposing||e.keyCode===229)return true;
+    if(document.querySelector('dialog[open]'))return true;
+    const el=document.activeElement;
+    return !!el&&(el.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(el.tagName));
+  }
+  function stateHtml(kind,title,message,actionsHtml){
+    return '<div class="hp-state" data-kind="'+esc(kind)+'" role="'+(kind==='error'||kind==='conflict'?'alert':'status')+'">'
+      +(title?'<strong>'+esc(title)+'</strong>':'')+(message?'<p>'+esc(message)+'</p>':'')
+      +(actionsHtml?'<div class="hp-state-actions">'+actionsHtml+'</div>':'')+'</div>';
+  }
+  let offlineBar=null;
+  function paintOffline(){
+    if(!offlineBar){
+      offlineBar=document.createElement('div');offlineBar.className='hp-offline-bar';offlineBar.setAttribute('role','alert');
+      offlineBar.innerHTML='<span>当前离线，显示的是上次快照；收款/审批等写操作请恢复网络后先刷新核对。</span>';
+      document.body.prepend(offlineBar);
+    }
+    offlineBar.hidden=navigator.onLine;
+  }
+  window.addEventListener('offline',paintOffline);
+  window.addEventListener('online',paintOffline);
+  window.hpShell={pushLayer,closeTopLayer,shortcutBlocked,stateHtml,
+    get layerCount(){return layers.length}};
+  function markCurrent(root){
+    const links=[...root.querySelectorAll('a.hp-shell-link')];
+    let best=null,bestScore=-1;
+    for(const a of links){
+      const u=new URL(a.getAttribute('href'),location.origin);
+      if(u.pathname!==location.pathname)continue;
+      const score=u.hash?(u.hash===location.hash?2:-1):(location.hash?0:1);
+      if(score>bestScore){bestScore=score;best=a}
+    }
+    for(const a of links){
+      if(a===best)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
+    }
+    return best;
+  }
   async function badges(role){
     const out={};
     try{
@@ -31,8 +85,8 @@
           const st={};for(const s of d.stats||[])st[s.kind+':'+s.status]=Number(s.count)||0;
           const orders=d.orders||[];
           out.ops=(st['orders:submitted']||0)+(st['orders:reviewed']||0)+(st['orders:preparing']||0)+(st['orders:ready']||0);
-          out.tables=orders.filter(o=>o.status==='ready'&&!o.delivered_at).length;
-          out.settle=orders.filter(o=>o.status==='ready'&&o.delivered_at&&!o.settled).length;
+          out.tables={n:orders.filter(o=>o.status==='ready'&&!o.delivered_at).length,page:true};
+          out.settle={n:orders.filter(o=>o.status==='ready'&&o.delivered_at&&!o.settled).length,page:true};
           out.res=st['reservations:submitted']||0;
         }
       }else{
@@ -43,18 +97,60 @@
     return out;
   }
   async function init(){
+    if(location.pathname==='/staff-login')return;
     let me;try{const r=await fetch('/api/staff/me');if(!r.ok)return;me=await r.json()}catch{return}
-    const role=me.staff?.role;if(!LINKS[role])return;
-    const nav=document.createElement('nav');nav.className='hp-role-nav';nav.setAttribute('aria-label','角色导航');
-    const home=HOMES[role];
-    nav.innerHTML='<strong>'+home[0]+'</strong>'+LINKS[role].map(([label,href,key])=>
-      '<a href="'+href+'"'+(location.pathname===href.split('#')[0]&&(!href.includes('#')||location.hash===href.slice(href.indexOf('#')))?' aria-current="page"':'')
-      +(key?' data-badge="'+key+'"':'')+'>'+label+'</a>').join('');
+    const role=me.staff?.role;if(!GROUPS[role])return;
+    const flat=GROUPS[role].flatMap(([,links])=>links);
+    const nav=document.createElement('nav');
+    nav.className='hp-shell-nav';nav.setAttribute('aria-label','岗位导航');
+    const linkHtml=([label,href,key])=>'<a class="hp-shell-link" href="'+esc(href)+'"'+(key?' data-badge="'+key+'"':'')+'>'+esc(label)+'</a>';
+    nav.innerHTML='<a class="hp-shell-brand" href="'+esc(flat[0][1])+'"><img src="/assets/logo.png" alt="">'
+      +'<span><strong>HU PAN</strong><small>湖畔 · DUBAI</small></span></a>'
+      +'<p class="hp-shell-role">'+esc(HOMES[role])+(me.staff?.label?' · '+esc(me.staff.label):'')+'</p>'
+      +GROUPS[role].map(([group,links])=>'<p class="hp-shell-group">'+esc(group)+'</p>'+links.map(linkHtml).join('')).join('');
+    const sheet=document.createElement('div');
+    sheet.className='hp-shell-sheet';sheet.hidden=true;sheet.setAttribute('aria-label','更多入口');
+    sheet.innerHTML=flat.slice(4).map(linkHtml).join('');
+    const more=document.createElement('button');
+    more.type='button';more.className='hp-shell-more-btn';more.textContent='更多';
+    more.setAttribute('aria-expanded','false');
+    let releaseSheet=null;
+    const closeSheet=()=>{if(sheet.hidden)return;sheet.hidden=true;more.setAttribute('aria-expanded','false');
+      const r=releaseSheet;releaseSheet=null;r?.()};
+    more.onclick=()=>{
+      if(sheet.hidden){sheet.hidden=false;more.setAttribute('aria-expanded','true');
+        releaseSheet=pushLayer(closeSheet);sheet.querySelector('a')?.focus()}
+      else closeSheet();
+    };
+    sheet.addEventListener('click',e=>{if(e.target.closest('a'))closeSheet()});
+    document.addEventListener('click',e=>{
+      if(!sheet.hidden&&!sheet.contains(e.target)&&e.target!==more)closeSheet();
+    });
+    const style=document.createElement('style');
+    style.textContent='@media(max-width:860px){.hp-shell-nav a.hp-shell-link.hp-shell-extra{display:none}}';
+    document.head.append(style);
+    nav.querySelectorAll('a.hp-shell-link').forEach((a,i)=>{if(i>=4)a.classList.add('hp-shell-extra')});
+    if(flat.length>4)nav.append(more);
+    document.body.prepend(sheet);
     document.body.prepend(nav);
+    document.body.classList.add('hp-shell');
+    const remark=()=>{
+      /* 全局唯一当前项：手机上当前入口在「更多」里时高亮更多面板那份，桌面高亮左导航。 */
+      const mobile=window.matchMedia('(max-width:860px)').matches;
+      const navBest=markCurrent(nav);
+      const inSheet=mobile&&navBest?.classList.contains('hp-shell-extra');
+      if(inSheet){navBest.removeAttribute('aria-current');markCurrent(sheet)}
+      else sheet.querySelectorAll('[aria-current]').forEach(a=>a.removeAttribute('aria-current'));
+    };
+    window.addEventListener('resize',remark);
+    remark();
+    window.addEventListener('hashchange',remark);
     const counts=await badges(role);
-    for(const a of nav.querySelectorAll('[data-badge]')){
-      const n=counts[a.dataset.badge];if(n>0)a.insertAdjacentHTML('beforeend','<span class="hp-badge">'+n+'</span>');
+    for(const a of document.querySelectorAll('.hp-shell-nav [data-badge],.hp-shell-sheet [data-badge]')){
+      const v=counts[a.dataset.badge];const n=typeof v==='object'&&v?v.n:v;
+      if(n>0)a.insertAdjacentHTML('beforeend','<span class="hp-badge"'+(v?.page?' title="本页计数"':'')+'>'+n+'</span>');
     }
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+  paintOffline();
 })();
