@@ -87,7 +87,7 @@ export async function knowledgeApi(r,e,ctx){
   try{
    let result;if(doc)result=await e.DB.prepare('UPDATE qing_knowledge SET title=?,category=?,body=?,file_key=?,file_name=?,file_size=?,revision=revision+1,updated_at=?,updated_by=? WHERE id=? AND revision=?').bind(title,category,body,fileKey,fileName,fileSize,Date.now(),owner.id,id,rev).run();
    else result=await e.DB.prepare('INSERT INTO qing_knowledge(id,title,category,body,file_key,file_name,file_size,updated_at,updated_by) VALUES (?,?,?,?,?,?,?,?,?)').bind(id,title,category,body,fileKey,fileName,fileSize,Date.now(),owner.id).run();
-   if(result.meta?.changes!==1){if(newKey)await e.KB_FILES.delete(newKey);return ctx.bad('revision_conflict',409)}
+   if(!(result.meta?.changes>=1)){if(newKey)/* D1 changes may include trigger rows */await e.KB_FILES.delete(newKey);return ctx.bad('revision_conflict',409)}
   }catch(err){if(newKey)await e.KB_FILES.delete(newKey);throw err}
   if(newKey&&doc?.file_key)try{await e.KB_FILES.delete(doc.file_key)}catch{}
   return ctx.json({id,revision:doc?rev+1:1})
