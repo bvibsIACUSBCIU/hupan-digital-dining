@@ -413,6 +413,7 @@ let mountedPage,mountedLanguage,videoObserver;
 function mountApp(){
  const actions=new Map(Object.entries({
   go,language,loginPage,logout,openMenu,book,channel,menuCategory,toggleMenuBasket,selectDish,add,reduceLine,refreshTable,bindTable,
+  applyCoupon,chooseCoupon,removeCoupon,
   retryTelegramSignIn,joinLoyalty,saveProfile,loadMyActivity,locateGuest,demo,updateRequest,reviewForm,showOrder,
   chooseQTime,addQingDishes,askPrompt:i=>askQ(prompts()[i]),restartQ:()=>{Q=freshQ();render();scrollPageTop()},
   addFromDetail:i=>add(i,1,document.getElementById('item-note')?.value||''),

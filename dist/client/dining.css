@@ -75,3 +75,11 @@ body.telegram-apple{
 .q-dish-photo .dish-textcard{padding:4px;gap:2px}
 .q-dish-photo .dish-textcard strong{font-size:26px}
 .q-dish-photo .dish-textcard small{display:none}
+.coupon-box{border:1px dashed var(--line,#cbbfa5);border-radius:12px;padding:12px;margin:12px 0;display:grid;gap:8px}
+.coupon-box label{display:grid;gap:6px;font-weight:600}
+.coupon-box input{text-transform:uppercase}
+.coupon-ok{color:#1d6b3c;font-weight:600;margin:0}
+.coupon-err{color:#b3261e;margin:0}
+.coupon-total{margin:0;font-size:1.05em}
+.coupon-list{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.coupon-chip{border:1px solid var(--line,#cbbfa5);background:#fff8e6;border-radius:999px;padding:6px 12px;cursor:pointer}

@@ -6,21 +6,21 @@ for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>
   const src=read('dist/client/'+f).replace(/\/\*[\s\S]*?\*\//g,'');
   assert(!/(^|[^.\w])(confirm|alert|prompt)\s*\(/.test(src),f+' still uses a native dialog');
 }
-// v59 everywhere, modal loaded before business scripts.
+// v60 everywhere, modal loaded before business scripts.
 for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>x.endsWith('.html'))){
   const src=read('dist/client/'+f);
   assert(!src.includes('v46'),f+' still references v45');
-  for(const m of src.matchAll(/\?v=(\d+)/g))assert.equal(m[1],'59',f+' has ?v='+m[1]);
+  for(const m of src.matchAll(/\?v=(\d+)/g))assert.equal(m[1],'60',f+' has ?v='+m[1]);
 }
 const index=read('dist/client/index.html');
-assert(index.includes('data-release="59"')&&index.includes('/v59/app.js?v=59')&&index.includes('/v59/dining.js?v=59'));
-assert(index.indexOf('confirm-modal.js')<index.indexOf('/v59/app.js'));
+assert(index.includes('data-release="60"')&&index.includes('/v60/app.js?v=60')&&index.includes('/v60/dining.js?v=60'));
+assert(index.indexOf('confirm-modal.js')<index.indexOf('/v60/app.js'));
 assert(read('dist/server/index.js').includes('versionedScript'),'worker serves versioned scripts');
-// v59 admin shell on every management page, legacy entries converged.
+// v60 admin shell on every management page, legacy entries converged.
 for(const f of ['operations.html','tables.html','settlement.html','marketing.html','launch.html','audit.html','staff.html','reservations.html','staff-login.html']){
   const src=read('dist/client/'+f);
-  assert(src.includes('/admin.css?v=59'),f+' missing admin.css');
-  assert(src.includes('/role-nav.js?v=59'),f+' missing role shell');
+  assert(src.includes('/admin.css?v=60'),f+' missing admin.css');
+  assert(src.includes('/role-nav.js?v=60'),f+' missing role shell');
 }
 const shell=read('dist/client/role-nav.js');
 assert(shell.includes('hp-shell-nav')&&shell.includes('shortcutBlocked')&&shell.includes('pushLayer')&&shell.includes('aria-current'));
@@ -31,8 +31,8 @@ for(const token of ['#24382F','#E8B34B','#F5F4EC','#173448','#305343','min-heigh
 const ops=read('dist/client/operations-ui.js');
 assert(ops.includes('登记收款并完结')&&ops.includes('尚未登记收款')&&ops.includes('/settlement?order='));
 assert(ops.includes('followQueue')&&ops.includes('offerClearTable')&&ops.includes('核单并收款'));
-const dining=read('dist/client/dining.js');
-assert(dining.includes('t_')&&dining.includes('bindTable')&&dining.includes('dish-textcard')&&dining.includes('10000'));
+const diningJs=read('dist/client/dining.js');
+assert(diningJs.includes('t_')&&diningJs.includes('bindTable')&&diningJs.includes('dish-textcard')&&diningJs.includes('10000'));
 assert(read('dist/server/tables.js').includes('startapp=t_'));
 assert(read('dist/server/operations.js').includes("status IN ('completed','cancelled','rejected')"));
 assert(read('dist/client/settlement.js').includes("get('order')"));
@@ -63,13 +63,13 @@ assert(mkt.includes('hpMkDraft')&&mkt.includes('mkChecklist')&&mkt.includes('不
 assert(read('dist/client/settlement.js').includes('ticketFilter')&&read('dist/client/settlement.js').includes('点差额进原票'));
 assert(read('dist/client/reservations.js').includes('分配前重新核对')&&read('dist/client/reservations.js').includes('未确认：可直接取消'));
 const launch=read('dist/client/launch-ui.js');
-assert(launch.includes('价格对照')&&launch.includes('文字卡')&&launch.includes('积分当前关闭')&&read('dist/client/launch.html').includes('顾客结账页优惠码入口尚未接通'));
+assert(launch.includes('价格对照')&&launch.includes('文字卡')&&launch.includes('积分当前关闭')&&read('dist/client/launch.html').includes('优惠券已接通顾客结账页'));
 assert(read('dist/client/knowledge-ui.js').includes('顾客可见标题')&&read('dist/client/knowledge-ui.js').includes('草稿（未发布/已撤下）'));
 assert(read('dist/client/staff-ui.js').includes('会话立即失效')&&read('dist/client/staff-ui.js').includes('受保护'));
 assert(read('dist/client/audit.js').includes('audit-change')&&read('dist/client/audit.css').includes('position:sticky'));
 assert(read('dist/client/staff-login.html').includes('/stafflogin')&&read('dist/client/staff-login.html').includes('必达通知'));
 
-// v59 batch3 acceptance fixes: detail back truly hides layer; deep links survive staff login.
+// v60 batch3 acceptance fixes: detail back truly hides layer; deep links survive staff login.
 assert(ops.includes('detailOpen')&&ops.includes("aside.hidden=true")&&ops.includes('if(!detailOpen)'),'detail close must hide layer and not reopen on refresh');
 assert(ops.includes("q.set('order',ord)")&&ops.includes("q.set('hash'"),'operations 401 must preserve order/hash through login');
 const login=read('dist/client/staff-login.js');
@@ -79,6 +79,20 @@ assert(read('dist/client/settlement.js').includes('next=settlement&order='),'set
 assert(read('dist/client/tables.html').includes('/staff-login?next=tables'),'tables login must return to tables');
 assert(read('dist/client/reservations.html').includes('/staff-login?next=reservations'),'reservations login must return to reservations');
 
+// v60 defect fixes: coupon checkout entry, marketing image delete, pending price keeps dish visible.
+const diningV60=read('dist/client/dining.js');
+assert(diningV60.includes('couponBox')&&diningV60.includes("commerce('coupon'")&&diningV60.includes("commerce('coupons'")&&diningV60.includes('coupon_code:couponDiscount()'),'checkout must offer coupon code + available coupons and send coupon_code');
+assert(diningV60.includes('expected_total_fils:cartTotal()-couponDiscount()'),'expected total must net the coupon discount');
+assert(read('dist/server/loyalty.js').includes("/api/commerce/coupons"),'guest available-coupons endpoint');
+assert(read('dist/server/index.js').includes("'/api/commerce/coupons'"),'coupons route wired');
+const mktSrv=read('dist/server/marketing.js');
+assert(mktSrv.includes("/api/marketing/image/delete")&&mktSrv.includes('image_referenced'),'image delete endpoint with reference guard');
+assert(read('dist/client/marketing-ui.js').includes('deleteUploadedImage')&&read('dist/client/marketing-ui.js').includes('data-del-image'),'image library delete entry');
+const menuJs=read('dist/server/menu.js');
+assert(menuJs.includes('pendingPriceFils'),'pending price stored separately from current price');
+assert(read('dist/server/launch.js').includes('pendingPriceFils,...item'),'guest catalog must not leak pending price');
+assert(launch.includes('待审新价')&&launch.includes('继续按现价对顾客可见'),'launch UI explains pending price behaviour');
+
 import {execFileSync} from 'node:child_process';
 for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>x.endsWith('.js')))execFileSync(process.execPath,['--check',new URL('../dist/client/'+f,import.meta.url).pathname]);
-console.log('PASS optimization v59 batch3 acceptance + no native dialogs, v58, settle-and-complete, queue follow, clear-table prompt, startapp table code, bind entry, text cards, history retention.');
+console.log('PASS optimization v60 batch3 acceptance + no native dialogs, v58, settle-and-complete, queue follow, clear-table prompt, startapp table code, bind entry, text cards, history retention.');

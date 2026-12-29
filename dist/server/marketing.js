@@ -91,7 +91,21 @@ export async function marketing(r,e,ctx){
  if(p==='/api/marketing/images'&&r.method==='GET'){
   let uploads=[];
   if(e.KB_FILES){const listed=await e.KB_FILES.list({prefix:'marketing/',limit:200});uploads=(listed.objects||[]).map(o=>({value:'upload/'+o.key.slice(10),label:'已上传图片',category:'upload',url:'/api/marketing/image?key='+encodeURIComponent(o.key.slice(10))})).filter(x=>UPLOAD_RE.test(x.value))}
+  if(uploads.length){const refs=await e.DB.prepare("SELECT image,COUNT(*) AS n FROM campaigns WHERE image LIKE 'upload/%' GROUP BY image").all();const byImage=new Map((refs.results||[]).map(x=>[x.image,x.n]));for(const u of uploads)u.refs=byImage.get(u.value)||0}
   return json({images:[...SYSTEM_IMAGES.map(x=>({...x,url:'/assets/'+x.value})),...uploads]});
+ }
+ if(p==='/api/marketing/image/delete'&&r.method==='POST'){
+  let x;try{x=await r.json()}catch{return bad('invalid_request')}
+  if(x.confirm!==true)return bad('confirmation_required');
+  const key=String(x.key||'');
+  if(!/^[a-f0-9-]{36}\.(jpg|png|webp)$/.test(key)||!e.KB_FILES)return bad('invalid_image');
+  const value='upload/'+key;
+  const refs=await e.DB.prepare('SELECT id,title,status FROM campaigns WHERE image=? ORDER BY created_at DESC').bind(value).all();
+  if(refs.results?.length)return json({error:'image_referenced',campaigns:refs.results.map(c=>({id:c.id,title:c.title,status:c.status}))},409);
+  const existing=await e.KB_FILES.get('marketing/'+key);if(!existing)return bad('not_found',404);
+  await e.KB_FILES.delete('marketing/'+key);
+  await logAudit(e,{staff:user,module:'marketing',entityType:'campaign',entityId:key,objectLabel:'营销图片 '+key,action:'image_delete',field:'image',oldValue:key,newValue:null});
+  return json({ok:true,deleted:true});
  }
  if(p==='/api/marketing/image'&&r.method==='POST'){
   if(!e.KB_FILES)return bad('storage_unavailable',503);

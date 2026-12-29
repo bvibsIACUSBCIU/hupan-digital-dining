@@ -48,7 +48,7 @@ async function tg(e,method,body={}){try{const r=await fetch('https://api.telegra
 // Coarse per-address limits on public writes. They are deliberately generous: every guest in the
 // restaurant shares one public address, so the per-account limits below are the real control.
 const IP_LIMITS={'/api/telegram/login':['login',100,60000],'/api/telegram/logout':['logout',60,60000],'/api/staff/widget':['staff_login',30,60000],'/api/commerce/event':['event',600,60000],'/api/marketing/visit':['visit',300,60000],'/api/commerce/orders':['orders_ip',300,60000],'/api/commerce/reservations':['reservations_ip',200,60000]};
-const USER_LIMITS={'/api/commerce/demo-invoice':['demo',10,60000],'/api/commerce/orders':['orders',10,60000],'/api/commerce/reservations':['reservations',6,60000],'/api/commerce/coupon':['coupon',10,60000],'/api/qingci/chat':['chat',6,60000]};
+const USER_LIMITS={'/api/commerce/demo-invoice':['demo',10,60000],'/api/commerce/orders':['orders',10,60000],'/api/commerce/reservations':['reservations',6,60000],'/api/commerce/coupon':['coupon',10,60000],'/api/commerce/coupons':['coupons',10,60000],'/api/qingci/chat':['chat',6,60000]};
 const tooMany=windowMs=>json({ok:false,error:'rate_limited'},429,{'retry-after':String(Math.ceil(windowMs/1000))});
 async function handler(r,e,execution){
  const SITE=typeof e.SITE==='string'?e.SITE.replace(/\/$/,''):'';
@@ -71,7 +71,7 @@ async function handler(r,e,execution){
  if(['/api/commerce/demo-invoice','/api/commerce/demo-confirm','/api/commerce/delivery-quote'].includes(p))return deliveryApi(r,e,service);
  if(p==='/api/operations/launch/finance'&&r.method==='POST')return bad('use_settlement',410);
  if(p.startsWith('/api/commerce/sandbox-'))return bad('use_demo_invoice',410);
- if(p.startsWith('/api/operations/loyalty')||['/api/commerce/loyalty','/api/commerce/coupon','/api/commerce/review'].includes(p))return loyaltyApi(r,e,service);
+ if(p.startsWith('/api/operations/loyalty')||['/api/commerce/loyalty','/api/commerce/coupon','/api/commerce/coupons','/api/commerce/review'].includes(p))return loyaltyApi(r,e,service);
  if(p.startsWith('/api/operations/launch/')||['/api/commerce/catalog','/api/commerce/availability','/api/commerce/product-image','/api/commerce/profile'].includes(p))return launchApi(r,e,service);
  if(p.startsWith('/api/qingci/')||p==='/api/operations/qing-usage')return qingApi(r,e,{json,bad,session,staffSession,SITE});
  if(p==='/api/operations/knowledge'||p.startsWith('/api/operations/knowledge/'))return knowledgeApi(r,e,{json,bad,staffSession,SITE});
