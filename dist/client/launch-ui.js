@@ -20,10 +20,12 @@ function reviewHint(){
   if(field('approved').disabled&&!managerRole)field('approved').checked=editing?.approved===true&&!changed;
   const compare=editing&&editing.priceFils!=null&&price
     ?'价格对照：'+money(editing.priceFils)+' → '+money(Math.round(Number(price)*100))+'。':'';
+  const pending=editing?.pendingPriceFils;
+  const pendingNote=pending!=null?('有待审新价：'+money(pending)+'（现价 '+money(editing.priceFils)+'）。老板/店长把价格填为待审价保存即核定生效；保持现价保存即驳回待审价。'):'';
   $('reviewHint').textContent=!price?'待定价菜品不能上架（定价与上下架分开）。'
     :changed?compare+(managerRole?'老板/店长改价直接生效，保存即按新价对顾客可见。'
-      :'改价将提交待审：待审期间该菜暂不上架，顾客看不到此菜，核定后才按新价可见。')
-    :(editing?'当前价 '+money(editing.priceFils)+'，未改价。售罄/恢复只改库存，上下架只改可见性。':'');
+      :'改价将提交待审：待审期间该菜继续按现价对顾客可见，核定后才切换新价，驳回则保持现价。')
+    :(editing?'当前价 '+money(editing.priceFils)+'，未改价。售罄/恢复只改库存，上下架只改可见性。'+pendingNote:'');
   for(const key of channels){
     field(key).disabled=field('inquiry').checked||role==='kitchen'||role==='marketing';
     if(field('inquiry').checked)field(key).checked=false;
@@ -55,7 +57,7 @@ function editProduct(p){
 }
 function showProducts(){
   const list=$('productList'),query=$('menuQuery').value.trim().toLowerCase(),group=$('menuGroup').value;
-  const filters={pending:p=>!p.approved,approved:p=>p.approved,unknown:p=>p.priceFils==null,
+  const filters={pending:p=>!p.approved||p.pendingPriceFils!=null,approved:p=>p.approved,unknown:p=>p.priceFils==null,
     off:p=>!p.active,empty:p=>p.stock===0,inquiry:p=>p.inquiry};
   const match=filters[$('menuFilter').value];
   const scroll=list.scrollTop;
@@ -69,6 +71,7 @@ function showProducts(){
     const state=!p.active?'下架':p.inquiry?'只询价':p.stock===0?'售罄':p.stock==null?'上架':'余 '+p.stock;
     b.innerHTML=(p.photo?'':'<span class="hp-tag" data-tone="muted">文字卡 · 无图</span> ')
       +'<b>'+escapeHTML(p.nameZh)+'</b><small>'+price+' · 定价:'+(p.approved?'已核定':'待审核')
+      +(p.pendingPriceFils!=null?' · 待审新价:'+money(p.pendingPriceFils):'')
       +' · 上下架:'+(p.active?'上架':'下架')+' · 库存:'+(p.stock===0?'售罄':p.stock==null?'不限':'余 '+p.stock)
       +(p.inquiry?' · 只询价':'')+'</small>';
     b.onclick=()=>{editProduct(p);if(matchMedia('(max-width:700px)').matches)productForm.scrollIntoView()};
@@ -129,7 +132,7 @@ productForm.onsubmit=async e=>{
     showProducts();
     if(editing===selected){
       editProduct(j.product);
-      $('productNotice').textContent=j.pricePending?'新价格已提交待审，老板/店长核定后生效。':j.priceChanged?'新价格已直接生效。':'菜品已保存 / Product saved';
+      $('productNotice').textContent=j.pricePending?'新价格已提交待审：该菜继续按现价对顾客可见，老板/店长核定后切换新价。':j.priceChanged?'新价格已直接生效。':'菜品已保存 / Product saved';
     }
   }catch(err){$('productNotice').textContent=message(err)}
   finally{btn.disabled=false}
@@ -218,7 +221,7 @@ async function loadLoyalty(){try{const j=await loyaltyRequest(),x=j.rules,form=$
  $('loyaltyState').textContent=x.enabled
   ?'积分已正式启用：仅对新完成的已支付会员订单发放，退款自动撤销。关闭前请确认对顾客权益的影响。'
   :'积分当前关闭（默认），不会自动启用；须老板/店长确认规则后手动开启。';form.querySelector('button').disabled=!['owner','manager'].includes(role);$('couponForm').hidden=false;const out=$('couponRows');out.replaceChildren();for(const c of j.coupons){const a=document.createElement('article'),b=document.createElement('b'),s=document.createElement('small');b.textContent=c.code+' · '+money(c.discount_fils);s.textContent='最低消费 '+money(c.minimum_fils)+' · '+c.used+'/'+c.max_uses+' · '+(c.enabled?'启用':'停用')+' · '+new Date(c.expires_at).toLocaleString('en-AE',{timeZone:'Asia/Dubai'});a.append(b,s);if(c.enabled){const btn=document.createElement('button');btn.className='tertiary';btn.textContent='停用 / Disable';btn.onclick=async()=>{if(await hpConfirm('确认停用优惠券 '+c.code+'？')){try{await loyaltyRequest('/coupon',{action:'disable',code:c.code});await loadLoyalty()}catch(e){inform(message(e))}}};a.append(btn)}out.append(a)}if(!j.coupons.length)out.textContent='尚无优惠券。';$('reviewSummary').textContent=j.summary.count?j.summary.count+' 条 · 平均 '+Number(j.summary.avg).toFixed(1)+' / 5':'暂无正式评价';$('reviewRows').innerHTML=j.reviews.map(v=>'<article><b>'+escapeHTML(v.telegram_name||v.user_id)+' · '+v.rating+' / 5</b><small>'+escapeHTML(v.order_id)+'</small><p>'+escapeHTML(v.comment)+'</p></article>').join('')}catch(e){inform(message(e))}}
-$('loyaltyForm').onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries(new FormData(e.target));try{if(f(e.target,'enabled').checked&&!await hpConfirm('确认正式启用积分？启用后对新完成的已支付会员订单发放积分；顾客结账优惠码入口尚未接通，不要承诺可用。'))return;await loyaltyRequest('',{enabled:f(e.target,'enabled').checked,pointsPerAed:Number(x.points),silverFils:Math.round(Number(x.silver)*100),goldFils:Math.round(Number(x.gold)*100),benefitsZh:x.benefitsZh,benefitsEn:x.benefitsEn});await loadLoyalty();inform('会员规则已保存')}catch(e){inform(message(e))}};
+$('loyaltyForm').onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries(new FormData(e.target));try{if(f(e.target,'enabled').checked&&!await hpConfirm('确认正式启用积分？启用后对新完成的已支付会员订单发放积分；顾客结账页已支持优惠码与可用券选择。'))return;await loyaltyRequest('',{enabled:f(e.target,'enabled').checked,pointsPerAed:Number(x.points),silverFils:Math.round(Number(x.silver)*100),goldFils:Math.round(Number(x.gold)*100),benefitsZh:x.benefitsZh,benefitsEn:x.benefitsEn});await loadLoyalty();inform('会员规则已保存')}catch(e){inform(message(e))}};
 $('couponForm').onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries(new FormData(e.target));try{await loyaltyRequest('/coupon',{code:x.code,discount_fils:Math.round(Number(x.discount)*100),minimum_fils:Math.round(Number(x.minimum)*100),max_uses:Number(x.uses),expires_at:Date.parse(x.expiry+'+04:00')});e.target.reset();await loadLoyalty();inform('优惠券已创建')}catch(e){inform(message(e))}};
 
 /* v47：当前菜品一键售罄/恢复供应 + 记住菜单筛选，减少进表单改库存的步数。 */

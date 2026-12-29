@@ -51,16 +51,21 @@ assert.equal(r.j.pricePending,false);
 const mgrAt=r.j.product.updatedAt;
 r=await call(launchApi,'/api/operations/launch/product','cashier',
   {...dish,priceFils:12000,approved:true,expectedUpdatedAt:mgrAt});
-assert.equal(r.status,200);assert.equal(r.j.product.approved,false,'前线改价待审');
+assert.equal(r.status,200);assert.equal(r.j.product.approved,true,'前线改价待审期间保持核定（按现价可见）');
+assert.equal(r.j.product.priceFils,11000,'待审期间现价不变');
+assert.equal(r.j.product.pendingPriceFils,12000,'新价记为待审价');
 assert.equal(r.j.pricePending,true);
 const cashierAt=r.j.product.updatedAt;
 r=await call(launchApi,'/api/operations/launch/product','waiter',
   {...dish,priceFils:12000,approved:true,expectedUpdatedAt:cashierAt});
-assert.equal(r.j.product.approved,false,'前线不能自行核定待审价');
+assert.equal(r.j.product.priceFils,11000,'前线不能自行核定待审价（现价未切换）');
+assert.equal(r.j.product.pendingPriceFils,12000);
 const waiterAt=r.j.product.updatedAt;
 r=await call(launchApi,'/api/operations/launch/product','manager',
   {...dish,priceFils:12000,approved:true,expectedUpdatedAt:waiterAt});
 assert.equal(r.j.product.approved,true,'店长核定待审价');
+assert.equal(r.j.product.priceFils,12000,'核定后切换新价');
+assert.equal(r.j.product.pendingPriceFils,null);
 const approvedAt=r.j.product.updatedAt;
 r=await call(launchApi,'/api/operations/launch/product','kitchen',
   {...dish,priceFils:12000,stock:0,expectedUpdatedAt:approvedAt});

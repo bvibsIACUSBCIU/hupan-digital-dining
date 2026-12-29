@@ -15,7 +15,7 @@ export async function menuCatalog(e){
 }
 export async function publicCatalog(e){
  const {cfg,items}=await menuCatalog(e);
- return {live:cfg.live,paused:cfg.paused,locationEnabled:!!cfg.origin,deliveryLive:cfg.live&&cfg.deliveryApproved,slotMinutes:90,minDeliveryFils:cfg.minDeliveryFils,deliveryArea:cfg.deliveryArea,policyZh:cfg.policyZh,policyEn:cfg.policyEn,categories,items:items.map(({updatedAt,printed,...item})=>item)};
+ return {live:cfg.live,paused:cfg.paused,locationEnabled:!!cfg.origin,deliveryLive:cfg.live&&cfg.deliveryApproved,slotMinutes:90,minDeliveryFils:cfg.minDeliveryFils,deliveryArea:cfg.deliveryArea,policyZh:cfg.policyZh,policyEn:cfg.policyEn,categories,items:items.map(({updatedAt,printed,pendingPriceFils,...item})=>item)};
 }
 export const printedCatalog={categories,items:menu2026.filter(item=>item.active&&item.priceFils!=null)};
 async function input(r,max=40000){try{const t=await r.text();return t.length<=max?JSON.parse(t):null}catch{return null}}

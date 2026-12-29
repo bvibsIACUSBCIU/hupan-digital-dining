@@ -173,6 +173,34 @@ m=await mcall('/api/marketing/delete',{id:cid,confirm:true});
 assert.equal(m.status,200,JSON.stringify(m.j));
 assert.deepEqual(rows("WHERE module='marketing'").map(x=>x.action),['draft_create','publish','unpublish']);
 
+// v60 营销图库删图：未被引用可删（modal 确认在前端），被草稿引用时拦截并列出引用方
+const imgStore=new Map();
+const menv2={...menv,KB_FILES:{async put(k,v){imgStore.set(k,v)},async get(k){return imgStore.has(k)?{body:imgStore.get(k)}:null},async delete(k){imgStore.delete(k)},async list(){return{objects:[...imgStore.keys()].map(key=>({key}))}}}};
+async function mcall2(path,body){
+ const resp=await marketing(new Request(SITE+path,{method:'POST',
+  headers:{origin:SITE,'content-type':'application/json'},body:JSON.stringify(body)}),menv2,mctx);
+ return{status:resp.status,j:await resp.json().catch(()=>({}))};
+}
+async function uploadTestImage(){
+ const png=new Uint8Array([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82]);
+ const resp=await marketing(new Request(SITE+'/api/marketing/image',{method:'POST',
+  headers:{origin:SITE,'content-type':'image/png'},body:png}),menv2,mctx);
+ assert.equal(resp.status,201);return (await resp.json()).value;
+}
+const imgA=await uploadTestImage();
+let md=await mcall2('/api/marketing/image/delete',{key:imgA.slice(7),confirm:true});
+assert.equal(md.status,200,JSON.stringify(md.j));assert.equal(imgStore.size,0,'未引用图片已删');
+const imgB=await uploadTestImage();
+const draftB=await mcall2('/api/marketing/campaigns',{title:'TEST60 引用图',body:'正文',image:imgB,target:'home'});
+assert.equal(draftB.status,201);
+md=await mcall2('/api/marketing/image/delete',{key:imgB.slice(7),confirm:true});
+assert.equal(md.status,409);assert.equal(md.j.error,'image_referenced');
+assert.equal(md.j.campaigns[0].title,'TEST60 引用图');assert.equal(imgStore.size,1,'被引用图片保留');
+md=await mcall2('/api/marketing/image/delete',{key:imgB.slice(7)});
+assert.equal(md.status,400,'删除需确认');
+await mcall2('/api/marketing/delete',{id:draftB.j.id,confirm:true});
+assert.equal(imgStore.size,0,'草稿删除后引用图随之清理');
+
 // 知识保存/发布/删除
 const kctx={...ctx,staffSession:async()=>owner};
 const form=new FormData();form.set('title','TEST54 知识');form.set('category','brand');

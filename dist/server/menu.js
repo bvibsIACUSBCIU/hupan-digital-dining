@@ -23,8 +23,11 @@ export function safeProduct(x){
   const inquiry=base?.inquiry===true||x.inquiry===true;
   const canSell=!inquiry&&!pending;
   const image=imageKey(x.image)?x.image:'';
+  const pendingPriceFils=x.pendingPriceFils===undefined?(base?.pendingPriceFils??null):x.pendingPriceFils;
+  if(pendingPriceFils!==null&&!int(pendingPriceFils,1,10000000))return null;
   return {
     id:x.id,name:text(x.name,120),nameZh:text(x.nameZh,120),priceFils:x.priceFils,group:x.group,
+    pendingPriceFils,
     desc:text(x.desc,1600),descZh:text(x.descZh,1600),allergens:text(x.allergens,600)||guidance,
     craft:text(x.craft,1200),size:base?.inquiry?'kg':text(x.size,120),stock:x.stock,
     active:!pending&&x.active===true,dinein:canSell&&x.dinein===true,pickup:canSell&&x.pickup===true,
@@ -64,6 +67,7 @@ export async function saveProduct(e,ctx,staff,raw){
   if((raw.expectedUpdatedAt??null)!==(prior?.updated_at??null))return ctx.bad('product_conflict',409);
   const old=prior?JSON.parse(prior.body):originals.get(product.id);
   const priceChanged=!!old&&old.priceFils!==product.priceFils;
+  const oldPending=old?.pendingPriceFils??null;
   const managerRole=staff.role==='owner'||staff.role==='manager';
   // 厨房仅可售罄/恢复供应（改库存），其余字段与现行菜品不一致即拒绝。
   if(staff.role==='kitchen'){
@@ -71,11 +75,28 @@ export async function saveProduct(e,ctx,staff,raw){
       return ctx.bad('staff_permission_denied',403);
     Object.assign(product,{...old,stock:product.stock});
   }else if(managerRole){
-    // 老板/店长改价直接生效免审（Beta 修订）；新建菜品按表单核定状态。
-    if(priceChanged&&product.priceFils!=null)product.approved=true;
+    if(prior&&oldPending!=null){
+      // 处理前线待审价：提交价=待审价且勾核定→通过（下方两步生效）；
+      // 提交价=现价→驳回待审价；提交其他价→按新价直接改价。三者都清待审标记。
+      product.pendingPriceFils=null;
+      if(product.priceFils!==oldPending&&product.priceFils!==old.priceFils&&product.priceFils!=null)product.approved=true;
+    }else{
+      // 老板/店长改价直接生效免审（Beta 修订）；新建菜品按表单核定状态。
+      product.pendingPriceFils=null;
+      if(priceChanged&&product.priceFils!=null)product.approved=true;
+    }
   }else{
-    // 前线改价提交待审；也不能自行核定待审价格或新建即核定。
-    if(priceChanged||!old||old.approved!==true)product.approved=false;
+    if(prior&&priceChanged){
+      // 前线改价提交待审：现价与核定状态保持不变，顾客端继续按现价可见，
+      // 新价只记为待审价，老板/店长核定后才切换（核定逻辑见上）。
+      product.pendingPriceFils=product.priceFils;
+      product.priceFils=old.priceFils;
+      product.approved=old.approved===true;
+    }else{
+      // 无改价的编辑不影响待审价；也不能自行核定待审价格或新建即核定。
+      product.pendingPriceFils=oldPending;
+      if(!old||old.approved!==true)product.approved=false;
+    }
   }
   let updatedAt=Math.max(Date.now(),(prior?.updated_at??0)+1);
   // DB 触发器禁止「改价+核定」同一步（menu_price_review）；老板/店长免审改价
@@ -101,11 +122,12 @@ export async function saveProduct(e,ctx,staff,raw){
    note:'active='+product.active+' approved='+product.approved});
   else await logDiff(e,base,[
    {field:'priceFils',action:'price',oldValue:aed(old?.priceFils),newValue:aed(product.priceFils)},
+   {field:'pendingPriceFils',action:'price',oldValue:aed(oldPending),newValue:aed(product.pendingPriceFils)},
    {field:'active',action:product.active?'shelf_on':'shelf_off',oldValue:old?.active,newValue:product.active},
    {field:'stock',action:product.stock===0?'sold_out':'stock',oldValue:old?.stock??'unlimited',newValue:product.stock??'unlimited'},
    {field:'approved',action:product.approved?'approve':'unapprove',oldValue:old?.approved,newValue:product.approved},
    {field:'nameZh',oldValue:old?.nameZh,newValue:product.nameZh}]);
-  return ctx.json({ok:true,product:{...product,updatedAt},priceChanged,pricePending:priceChanged&&!product.approved});
+  return ctx.json({ok:true,product:{...product,updatedAt},priceChanged,pricePending:product.pendingPriceFils!=null});
 }
 
 export async function importMenu(e,ctx,staff,raw){

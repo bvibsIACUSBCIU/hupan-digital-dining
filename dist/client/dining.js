@@ -16,6 +16,7 @@ let catalogSource='none';
 const referenceCatalog=()=>catalogSource.startsWith('printed-');
 const catalogUrl='/api/commerce/catalog';
 let orderDraft={},orderError='',focusedOrder=null;
+let couponState=null,couponList=null,couponMsg='';
 const basketOwner=()=>manual?'staff-'+manualId:String(S.user?.id??'');
 const basketScope=()=>[basketOwner(),S.fulfil,table?.open?tableCode:null,table?.open?table.diningId:null].join('|');
 function restoreBasket(allowGuest=false,initial=false){
@@ -30,7 +31,7 @@ function restoreBasket(allowGuest=false,initial=false){
   if(unassignedDinein||!sameOwner&&guest)persist();
  }catch{S.cart={}}
 }
-function clearOrderDraft(){orderDraft={};orderError='';invoice=null}
+function clearOrderDraft(){orderDraft={};orderError='';invoice=null;couponState=null;couponMsg=''}
 const dateDubai=(n=0)=>new Date(Date.now()+4*3600000+n*86400000).toISOString().slice(0,10);
 const amount=f=>fmt(f/100);
 const cartLines=()=>Object.entries(S.cart).map(([id,line])=>({id,qty:line.qty,note:line.note||''}));
@@ -409,6 +410,37 @@ function submitButton(label,draft){
  return (liveMode()&&policy?'<details class="checkout-terms"><summary>'+T('Restaurant terms & privacy','餐厅服务与隐私条款')+'</summary><p>'+E(policy)+'</p></details>':'')+
  `<label class="row term-check"><input type="checkbox" name="terms" required ${draft.terms?'checked':''}> ${liveMode()?T('I agree to the service terms. Staff will confirm my request.','我同意服务条款，申请须经员工确认。'):T('I understand this is a trial.','我知道这是演练。')}</label><button class="btn primary wide" type="submit" ${working?'disabled':''}>${working?T('Sending…','提交中…'):label}</button>`;
 }
+function couponDiscount(){return couponState&&couponState.subtotal===cartTotal()?couponState.discount_fils:0}
+async function applyCoupon(codeArg){
+ const input=document.querySelector('#checkout-form [name="coupon"]');
+ const code=(typeof codeArg==='string'?codeArg:input?.value||'').trim().toUpperCase();
+ if(!code||working)return;
+ try{
+  const z=await commerce('coupon',{code,subtotal_fils:cartTotal()});
+  couponState={code,discount_fils:z.discount_fils,subtotal:cartTotal()};couponMsg='';
+ }catch(e){couponState=null;couponMsg=commerceError(e.message)}
+ render();
+}
+function chooseCoupon(code){applyCoupon(code)}
+function removeCoupon(){couponState=null;couponMsg='';render()}
+async function loadCoupons(){
+ if(couponList!==null||!S.user)return;couponList=[];
+ try{const z=await commerce('coupons',{subtotal_fils:cartTotal()});couponList=z.coupons||[]}catch{couponList=[]}
+ if(S.page==='checkout')render();
+}
+function couponBox(d){
+ loadCoupons();
+ const sub=cartTotal(),applied=couponState&&couponState.subtotal===sub?couponState:null;
+ const stale=couponState&&couponState.subtotal!==sub;
+ const list=(couponList||[]).filter(c=>c.applicable&&(!applied||c.code!==applied.code));
+ return `<div class="coupon-box"><label>${T('Coupon code','优惠券码')}<input name="coupon" type="text" maxlength="32" autocomplete="off" autocapitalize="characters" value="${E(applied?applied.code:(d.coupon||''))}" placeholder="TEST-10"></label>
+ ${applied?'<p class="coupon-ok">'+T('Coupon applied','已使用优惠券')+' '+E(applied.code)+' · −'+amount(applied.discount_fils)+'</p><p class="coupon-total">'+T('Payable after coupon','优惠后应付')+' <strong>'+amount(sub-applied.discount_fils)+'</strong></p>'+btn(T('Remove coupon','移除优惠券'),'removeCoupon','outline')
+ :stale?'<p class="coupon-err">'+T('Basket changed. Apply the coupon again.','购物车已变化，请重新使用优惠券。')+'</p>':''}
+ ${couponMsg?'<p class="coupon-err">'+E(couponMsg)+'</p>':''}
+ ${applied?'':btn(T('Apply coupon','使用优惠券'),'applyCoupon','outline')}
+ ${list.length?'<div class="coupon-list"><span>'+T('Available coupons','可用优惠券')+'</span>'+list.map(c=>'<button type="button" class="coupon-chip" '+actionAttrs(['chooseCoupon',c.code])+'>'+E(c.code)+' · −'+amount(Math.min(c.discount_fils,Math.max(sub-1,0)))+'</button>').join('')+'</div>':''}
+ </div>`;
+}
 function checkout(){
  const delivery=S.fulfil==='delivery',dine=S.fulfil==='dinein',d=orderDraft;
  const intro=pageHeading(T('Review & submit','核对并提交'),fulfilLabel(S.fulfil))+tableInfo()+serviceNotice()+catalogNotice()+
@@ -434,6 +466,7 @@ function checkout(){
  ${field('floor',T('Floor','楼层'),'text','',d.floor)}${field('unit',T('Unit','房号'),'text','',d.unit)}</fieldset>
  <label>${T('Payment preference','付款偏好')}<select name="pay"><option value="cash">${T('Cash on delivery','货到付现金')}</option><option value="card" ${d.pay==='card'?'selected':''}>${T('Card on delivery','货到刷卡')}</option></select></label>`:''}
  ${delivery&&!manual&&launchCfg.locationEnabled?btn(d.coords?T('Location attached for calculation only','已附定位，仅用于算距'):T('Optional · use current location for distance only','可选 · 仅用当前位置估算距离'),'locateGuest','outline'):''}
+ ${!manual&&liveMode()?couponBox(d):''}
  ${notesField(d)}${submitButton(T('Submit for staff review','提交给服务员核单'),d)}</form>`;
 }
 function bindRequestDraft(){
@@ -535,7 +568,7 @@ async function sendRequest(event,booking){
  const user=S.user,scope=basketScope(),id=booking?'booking':'order';
  const draft={...commerceMeta,...fields,items:booking&&!x.preorder?[]:cartLines(),acceptTrial:!liveMode(),acceptLive:liveMode()};
  if(booking)Object.assign(draft,{guests:Number(x.guests),occasion:S.occasion});
- else Object.assign(draft,{fulfil:S.fulfil,pay:x.pay||'cash',expected_total_fils:cartTotal(),code:tableCode,diningId:table?.diningId,address:{...orderDraft.coords,area:x.area,building:x.building,floor:x.floor,unit:x.unit}});
+ else Object.assign(draft,{fulfil:S.fulfil,pay:x.pay||'cash',expected_total_fils:cartTotal()-couponDiscount(),...(manual?{}:{coupon_code:couponDiscount()?couponState.code:undefined}),code:tableCode,diningId:table?.diningId,address:{...orderDraft.coords,area:x.area,building:x.building,floor:x.floor,unit:x.unit}});
  try{
   // Remember only a digest and request key across a lost response/reload.
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify({...draft,sid:null}))))).join('-');
@@ -553,7 +586,7 @@ async function sendRequest(event,booking){
   if(user!==S.user||scope!==basketScope())return;
   S.qNote='';
   if(booking){S.bookingDraft={};go('orders',{replace:true});return}
-  S.cart={};clearOrderDraft();persist();
+  S.cart={};clearOrderDraft();couponList=null;persist();
   const order=result.order;
   S.orders=[order,...S.orders.filter(entry=>entry.id!==order.id)];
   showOrder(order.id,true);

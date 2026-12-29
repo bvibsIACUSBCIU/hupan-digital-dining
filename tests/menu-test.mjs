@@ -128,4 +128,32 @@ assert.equal(history.at(-1).actor,'staff-manager');
 assert.equal(history[4].actor,'staff-owner');
 assert.equal(history[4].before.priceFils,38800);
 assert.equal(history[4].after.priceFils,12345);
+// v60: frontline price change is stored as a pending price; the dish stays
+// visible at the current price until a manager approves or rejects it.
+const freshProduct=async id=>(await call('settings')).products.find(p=>p.id===id);
+const frontSave=async(p,changes={})=>call('product',{...p,expectedUpdatedAt:p.updatedAt,...changes},'cashier');
+const cur=await freshProduct(product.id);
+assert.equal(cur.priceFils,12345);
+const pend=await frontSave(cur,{priceFils:15000});
+assert.equal(pend.pricePending,true);
+assert.equal(pend.product.priceFils,12345,'pending keeps current price');
+assert.equal(pend.product.pendingPriceFils,15000);
+assert.equal(pend.product.approved,true,'pending keeps approval');
+const liveItem=(await publicMenu()).items.find(p=>p.id===product.id);
+assert.ok(liveItem&&liveItem.priceFils===12345,'dish stays visible at current price during review');
+assert.ok(!('pendingPriceFils' in liveItem),'guest catalog must not leak the pending price');
+// Manager rejects by saving at the current price.
+const pendRow=await freshProduct(product.id);
+const rejected=await save(pendRow,{priceFils:12345});
+assert.equal(rejected.product.pendingPriceFils,null);
+assert.equal(rejected.product.priceFils,12345);
+// Frontline resubmits; manager approves by saving at the pending price.
+const pend2=await frontSave(await freshProduct(product.id),{priceFils:15000});
+assert.equal(pend2.product.pendingPriceFils,15000);
+const approvedPending=await save(await freshProduct(product.id),{priceFils:15000,approved:true});
+assert.equal(approvedPending.product.priceFils,15000);
+assert.equal(approvedPending.product.pendingPriceFils,null);
+assert.equal(approvedPending.product.approved,true);
+assert.equal((await publicMenu()).items.find(p=>p.id===product.id).priceFils,15000,'approved pending price goes live');
+await save(await freshProduct(product.id),{priceFils:12345,approved:true});
 console.log('PASS: 161 dishes / 170 rows, 19 categories, import, approval, history, permissions, inquiry and inventory.');

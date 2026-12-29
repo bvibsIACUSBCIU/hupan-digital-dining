@@ -7,7 +7,7 @@ const imageUrlOf = v => !v ? '' : v.startsWith('upload/') ? '/api/marketing/imag
 function renderImageGrid() {
   const q = ($('imageSearch')?.value || '').trim().toLowerCase(), cat = $('imageCategory')?.value || '';
   const list = imageLibrary.filter(x => (!cat || x.category === cat) && (!q || x.label.toLowerCase().includes(q))).slice(0, 120);
-  $('imageGrid').innerHTML = list.map(x => `<button type="button" role="option" aria-selected="${$('image').value === x.value}" data-image="${escapeHtml(x.value)}"><img loading="lazy" src="${escapeHtml(x.url)}" alt=""><small>${escapeHtml(x.label)}</small></button>`).join('')
+  $('imageGrid').innerHTML = list.map(x => `<span class="image-cell"><button type="button" role="option" aria-selected="${$('image').value === x.value}" data-image="${escapeHtml(x.value)}"><img loading="lazy" src="${escapeHtml(x.url)}" alt=""><small>${escapeHtml(x.label)}${x.category === 'upload' && x.refs ? ' · ' + x.refs + t(' 处引用', ' refs') : ''}</small></button>${x.category === 'upload' ? `<button type="button" class="image-del" data-del-image="${escapeHtml(x.value)}" title="${t('删除这张已上传图片', 'Delete this uploaded image')}" aria-label="${t('删除图片', 'Delete image')}">✕</button>` : ''}</span>`).join('')
     || '<p class="small">' + t('没有匹配图片', 'No matching images') + '</p>';
   const sel = imageLibrary.find(x => x.value === $('image').value);
   $('imageSelected').textContent = $('image').value ? t('已选：', 'Selected: ') + (sel?.label || $('image').value) : t('未选图片（纯文字）', 'Text only');
@@ -19,6 +19,29 @@ async function loadImages() {
     AVAILABLE_IMAGES.clear(); imageLibrary.forEach(x => AVAILABLE_IMAGES.add(x.value));
   } catch {}
   renderImageGrid(); updatePreview();
+}
+async function deleteUploadedImage(value) {
+  const item = imageLibrary.find(x => x.value === value);
+  if (!item || item.category !== 'upload') return;
+  const confirmed = await askConfirm(t('确定删除这张已上传图片？删除后图库不再显示；被草稿或已发布内容引用的图片不能删除。', 'Delete this uploaded image? It will disappear from the library. Images referenced by drafts or posts cannot be deleted.'), t('确认删除', 'Delete'));
+  if (!confirmed) return;
+  try {
+    const response = await fetch('/api/marketing/image/delete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: value.slice(7), confirm: true }) });
+    const data = await response.json();
+    if (!response.ok) {
+      if (data.error === 'image_referenced') {
+        const names = (data.campaigns || []).map(c => '「' + c.title + '」').join('、');
+        toast(t('图片正被引用，无法删除：' + names + '。请先在这些内容中改图或删除内容。', 'Image is referenced by: ' + names + '. Change or delete those items first.'));
+        return;
+      }
+      throw Error(data.error || 'request_failed');
+    }
+    imageLibrary = imageLibrary.filter(x => x.value !== value);
+    AVAILABLE_IMAGES.delete(value);
+    if ($('image').value === value) { $('image').value = ''; $('legacyImageNotice').hidden = true; }
+    renderImageGrid(); updatePreview(); saveLocalDraft();
+    toast(t('图片已删除', 'Image deleted'));
+  } catch (error) { toast(reason(error.message)); }
 }
 async function uploadImage(file) {
   if (!file) return;
@@ -32,7 +55,7 @@ async function uploadImage(file) {
     const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.85));
     const res = await fetch('/api/marketing/image', { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: blob });
     const j = await res.json(); if (!res.ok) throw Error(j.error || 'invalid_image');
-    imageLibrary.unshift({ value: j.value, label: file.name || '已上传图片', category: 'upload', url: j.url });
+    imageLibrary.unshift({ value: j.value, label: file.name || '已上传图片', category: 'upload', url: j.url, refs: 0 });
     AVAILABLE_IMAGES.add(j.value);
     $('image').value = j.value;
     $('legacyImageNotice').hidden = true;
@@ -437,6 +460,8 @@ $('target').addEventListener('change', () => { updatePreview(); saveLocalDraft()
 $('imageSearch').addEventListener('input', renderImageGrid);
 $('imageCategory').addEventListener('change', renderImageGrid);
 $('imageGrid').addEventListener('click', event => {
+  const del = event.target.closest('[data-del-image]');
+  if (del) { deleteUploadedImage(del.dataset.delImage); return; }
   const b = event.target.closest('[data-image]'); if (!b) return;
   $('image').value = b.dataset.image;
   $('legacyImageNotice').hidden = true;
