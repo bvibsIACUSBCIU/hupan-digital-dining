@@ -8,7 +8,8 @@ const labels={
  create:['新增餐桌','Add table'],edit:['编辑餐桌','Edit table'],open:['开台','Open'],
  clear:['清台','Clear'],move:['换桌','Move'],merge:['并桌','Merge'],rotate:['轮换桌码','Rotate code'],
  disable:['停用桌码','Disable code'],enable:['启用新码','Enable new code'],
- history:['操作记录','History'],settings:['管理','Manage'],print:['打印桌码','Print codes']
+ history:['操作记录','History'],settings:['管理','Manage'],print:['打印桌码','Print codes'],
+ manual:['代录','Manual order'],view:['看单','Orders']
 };
 const name=action=>t(...labels[action]);
 function node(tag,text,cls){
@@ -48,13 +49,17 @@ function draw(){
  const area=$('area').value,state=$('state').value,q=$('query').value.trim().toLowerCase();
  visible=tables.filter(r=>(!area||r.area===area)&&r.id.toLowerCase().includes(q)&&
   (!state||(state==='disabled'?!r.enabled:state==='open'?!!r.diningId:r.enabled&&!r.diningId)));
+ /* v56 待上桌置顶，其次待清台，再用餐时长久的，空桌最后。 */
+ const rank=r=>!r.enabled?4:r.ready>0?0:r.diningId&&!r.pending?1:r.diningId?2:3;
+ visible.sort((a,b)=>rank(a)-rank(b)||(b.ready||0)-(a.ready||0)||(a.since||Infinity)-(b.since||Infinity));
  const open=visible.filter(r=>r.diningId).length;
- $('counts').textContent=t(`共 ${visible.length} 桌 · 用餐中 ${open}`,`${visible.length} tables · ${open} occupied`);
+ const readyTables=visible.filter(r=>r.ready>0).length;
+ $('counts').textContent=t(`共 ${visible.length} 桌 · 用餐中 ${open}`+(readyTables?` · 待上桌 ${readyTables} 桌`:''),`${visible.length} tables · ${open} occupied`+(readyTables?` · ${readyTables} to serve`:''));
  $('print').disabled=!visible.some(r=>r.url);
  const cards=visible.map(r=>{
-  const card=node('article'),top=node('div',null,'row'),actions=node('div',null,'row actions');
-  top.append(node('h3',r.id),node('span',r.diningId?t('用餐中','Occupied'):t('空桌','Empty'),'badge'+(r.diningId?' open':'')));
-  if(!r.enabled)top.append(node('span',t('桌码停用','Code disabled'),'badge disabled'));
+  const card=node('article',null,'state-'+(!r.enabled?'disabled':r.ready>0?'ready':r.diningId&&!r.pending?'clear':r.diningId?'open':'empty')),top=node('div',null,'row'),actions=node('div',null,'row actions');
+  const stateLabel=!r.enabled?t('桌码停用','Code disabled'):r.ready>0?t('待上桌 ','Serve ')+r.ready:r.diningId&&!r.pending?t('待清台','Clear table'):r.diningId?t('用餐中','Occupied'):t('空桌','Empty');
+  top.append(node('h3',r.id),node('span',stateLabel,'badge'+(r.ready>0?' ready':r.diningId?' open':'')));
   const mins=r.since?Math.max(0,Math.round((Date.now()-r.since)/60000)):null;
   const detail=r.area+' · '+r.capacity+t(' 座',' seats')+(r.diningId?' · '+r.pending+t(' 单未完成',' pending')+(mins!=null?' · '+t('已用餐 ','seated ')+(mins>=60?Math.floor(mins/60)+t('小时','h '):'')+(mins%60)+t('分钟','m'):'')+(r.amount?' · AED '+(r.amount/100).toFixed(2):''):'');
   card.append(top,node('p',detail));
@@ -63,12 +68,19 @@ function draw(){
    clear.disabled=r.pending>0;
    actions.append(clear,button('move',()=>change('move',r)),button('merge',()=>change('merge',r)))
   }else if(r.enabled)actions.append(button('open',()=>change('open',r),'primary'));
+  const link=(action,href)=>{const a=node('a',name(action),'quick');a.href=href;return a};
+  if(r.enabled)actions.append(link('manual','/?staff=1&view=menu'));
+  if(r.diningId)actions.append(link('view','/operations?order='+encodeURIComponent(r.id)));
   if(canConfigure)actions.append(button('settings',()=>settings(r)));
   if(actions.childElementCount)card.append(actions);
   return card
  });
  $('grid').replaceChildren(...cards);
- if(!cards.length)$('grid').append(node('p',tables.length?t('没有匹配的餐桌。','No matching tables.'):t('暂无餐桌，请由店长或老板新增。','Ask a manager or owner to add tables.')))
+ if(!cards.length){const guide=node('div',null,'empty-guide');
+  guide.append(node('p',tables.length?t('没有匹配的餐桌，换个区域/状态或清空桌号搜索试试。','No matching tables. Try another area/status or clear the search.'):t('暂无餐桌。店长/老板点「新增餐桌」建桌后，服务员即可开台、代录。','No tables yet. A manager/owner adds tables, then staff can open and order.')));
+  if(tables.length){const clear=node('button',t('清空筛选','Clear filters'));clear.type='button';
+   clear.onclick=()=>{$('area').value=$('state').value=$('query').value='';draw()};guide.append(clear)}
+  $('grid').append(guide)}
 }
 async function refresh(note=''){
  if(busy||panel.open)return;

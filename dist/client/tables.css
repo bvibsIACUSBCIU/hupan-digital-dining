@@ -60,3 +60,15 @@ dialog.preview #confirm{position:sticky;bottom:0;box-shadow:0 0 0 6px white}
  body.printing #paper{display:block!important}
  .slip{display:inline-flex;width:88mm;min-height:105mm;margin:2mm;vertical-align:top;page-break-inside:avoid}
 }
+
+/* v56 桌台状态色块 + 快捷操作 + 空状态 */
+article.state-ready{border:2px solid #c0392b;background:#fdf1ec}
+article.state-open{border-color:#7fb69e;background:#f2f8f4}
+article.state-clear{border-color:#dfc68f;background:#fdf8ea}
+article.state-empty{background:#fff}
+article.state-disabled{opacity:.65;background:#f4f4f4}
+.badge.ready{color:#fff;background:#c0392b;font-weight:700}
+.actions .quick{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 13px;border:1px solid #c8d0d1;border-radius:9px;background:#fff;text-decoration:none;font-size:15px;font-weight:550;flex:auto}
+.empty-guide{grid-column:1/-1;border:1px dashed #c8d0d1;border-radius:14px;padding:22px;background:#fff;display:grid;gap:12px;justify-items:start}
+@media(max-width:600px){#grid{grid-template-columns:1fr 1fr;gap:10px}article{padding:12px;gap:10px}h3{font-size:21px}.actions button,.actions .quick{flex:1 1 44%;padding:8px 6px;font-size:14px}}
+@media(max-width:380px){#grid{grid-template-columns:1fr}}

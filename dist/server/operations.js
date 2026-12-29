@@ -25,6 +25,36 @@ async function addEvent(e,type,id,status,actor,note,extra={}){
   objectLabel:id,action:status,field:'status',source:'miniapp',note,...extra});
 }
 async function auditHistory(e,type,id){const result=await e.DB.prepare('SELECT state,actor,note,created_at FROM operation_events WHERE entity_type=? AND entity_id=? ORDER BY created_at').bind(type,id).all();return result.results||[]}
+
+/* v56 老板/店长驾驶舱：近7日（迪拜日）净收/订单/客单/渠道/热销，仅 manager 返回。 */
+async function dashboard(e,live){
+ const mode=live?'live':'trial';
+ const dayExpr="COALESCE(NULLIF(service_day,''),NULLIF(pickup_date,''),date(created_at/1000,'unixepoch','+4 hours'))";
+ const since="date('now','+4 hours','-6 days')";
+ const [orders,received,refunded,channels,items]=await Promise.all([
+  e.DB.prepare(`SELECT ${dayExpr} AS day,COUNT(*) AS orders,COALESCE(SUM(total_fils),0) AS total_fils FROM guest_orders WHERE mode=? AND status NOT IN ('cancelled','rejected') AND ${dayExpr}>=${since} GROUP BY day`).bind(mode).all(),
+  e.DB.prepare(`SELECT service_day AS day,COALESCE(SUM(amount_fils),0) AS fils FROM settlement_tickets WHERE mode=? AND superseded=0 AND difference_fils=0 AND service_day>=${since} GROUP BY service_day`).bind(mode).all(),
+  e.DB.prepare(`SELECT r.service_day AS day,COALESCE(SUM(t.amount_fils),0) AS fils FROM settlement_refunds r JOIN settlement_tickets t ON t.id=r.ticket_id WHERE t.mode=? AND r.service_day>=${since} GROUP BY r.service_day`).bind(mode).all(),
+  e.DB.prepare(`SELECT fulfil,COUNT(*) AS orders,COALESCE(SUM(total_fils),0) AS total_fils FROM guest_orders WHERE mode=? AND status NOT IN ('cancelled','rejected') AND ${dayExpr}>=${since} GROUP BY fulfil`).bind(mode).all(),
+  e.DB.prepare(`SELECT items_json FROM guest_orders WHERE mode=? AND status NOT IN ('cancelled','rejected') AND ${dayExpr}>=${since} ORDER BY created_at DESC LIMIT 2000`).bind(mode).all()
+ ]);
+ const byDay={};const put=(rows,key)=>{for(const r of rows.results||[]){byDay[r.day]=byDay[r.day]||{day:r.day,orders:0,total_fils:0,net_fils:0};byDay[r.day][key]=Number(r[key==='net_fils'?'fils':key])||0}};
+ put(orders,'orders');put(orders,'total_fils');
+ for(const r of received.results||[]){byDay[r.day]=byDay[r.day]||{day:r.day,orders:0,total_fils:0,net_fils:0};byDay[r.day].net_fils+=Number(r.fils)||0}
+ for(const r of refunded.results||[]){byDay[r.day]=byDay[r.day]||{day:r.day,orders:0,total_fils:0,net_fils:0};byDay[r.day].net_fils-=Number(r.fils)||0}
+ const days=[];const today=new Date(Date.now()+4*3600000);
+ for(let i=6;i>=0;i--){const d=new Date(today.getTime()-i*86400000).toISOString().slice(0,10);
+  const row=byDay[d]||{day:d,orders:0,total_fils:0,net_fils:0};
+  row.avg_fils=row.orders?Math.round(row.total_fils/row.orders):0;days.push(row)}
+ const top={};
+ for(const r of items.results||[]){let lines=[];try{lines=JSON.parse(r.items_json||'[]')}catch{}
+  for(const x of lines){const name=x.nameZh||x.name||x.id;if(!name)continue;
+   top[name]=top[name]||{name,nameEn:x.name||name,qty:0,fils:0};
+   top[name].qty+=Number(x.qty)||0;top[name].fils+=Number(x.lineFils)||0}}
+ return {mode,days,channels:(channels.results||[]).map(c=>({fulfil:c.fulfil,orders:Number(c.orders)||0,total_fils:Number(c.total_fils)||0})),
+  top:Object.values(top).sort((a,b)=>b.qty-a.qty||b.fils-a.fils).slice(0,8)};
+}
+
 export async function operations(r,e,ctx){
  const {json,bad,session,staffSession,tg,SITE}=ctx,p=new URL(r.url).pathname;
  if(!e.DB)return bad('database_unavailable',503);
@@ -103,7 +133,7 @@ export async function operations(r,e,ctx){
   });
   if(canManageOrders)assignPosSuggestions(orders,new Set((usedPos.results||[]).map(r=>(r.service_day||'')+'|'+r.pos_ref)));
   const reservations=canManageReservations?(b.results||[]).map(r=>({...customerReservation(r),contact_name:r.contact_name,phone:r.phone,notes:r.notes,guest_notice:r.guest_notice})):[];
-  return json({role:user.role,live:mode.live,paused:mode.paused,canManageOrders,canManageReservations,canSettle:finance,payMethods:await otherMethodEnabled(e.DB)?['cash','card','other']:['cash','card'],canAlert:permitted(user,'alerts'),orders,reservations,funnel:manager?f.results:[],stats:stats.results.map(s=>finance?s:{...s,fils:0}),notify:await alertEnabled(e,user),attribution:manager?channelStats.results:[],offset});
+  return json({role:user.role,live:mode.live,paused:mode.paused,canManageOrders,canManageReservations,canSettle:finance,payMethods:await otherMethodEnabled(e.DB)?['cash','card','other']:['cash','card'],canAlert:permitted(user,'alerts'),orders,reservations,funnel:manager?f.results:[],stats:stats.results.map(s=>finance?s:{...s,fils:0}),notify:await alertEnabled(e,user),attribution:manager?channelStats.results:[],dashboard:manager?await dashboard(e,mode.live):null,offset});
  }
  if(p==='/api/operations/history'&&r.method==='GET'){const u=new URL(r.url),id=u.searchParams.get('id'),type=u.searchParams.get('type');if(!['order','reservation'].includes(type)||!id)return bad('invalid_request');if(kitchen){if(type!=='order')return bad('staff_permission_denied',403);const o=await e.DB.prepare("SELECT status FROM guest_orders WHERE id=?").bind(id).first();if(!o||!['preparing','ready'].includes(o.status))return bad('not_found',404);return json({events:(await auditHistory(e,type,id)).map(({state,created_at})=>({state,created_at}))})}if(!canManageOrders)return bad('staff_permission_denied',403);
  const events=await auditHistory(e,type,id);

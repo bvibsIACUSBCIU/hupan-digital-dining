@@ -48,6 +48,33 @@ function drawMetrics(){const os=data.stats.filter(x=>x.kind==='orders'),bs=data.
  const f=Object.fromEntries(data.funnel.map(x=>[x.event,Number(x.count)])),base=f.visit||0;const steps=[['visit',t('访问','Visit')],['menu',t('浏览菜单','Menu')],['cart',t('查看购物车','Cart')],['checkout',t('进入结算','Checkout')],['order_submitted',t('提交订单','Order request')],['concierge',t('青瓷管家','Concierge')],['reserve',t('进入预约','Reservation')],['reservation_submitted',t('提交预约','Reservation request')]];
  $('funnel').innerHTML=steps.map(([k,n])=>'<div class="funnelrow"><span>'+esc(n)+'</span><div class="funnelbar"><span style="width:'+Math.min(100,base?100*(f[k]||0)/base:0)+'%"></span></div><b>'+Number(f[k]||0)+'</b></div>').join('');$('conversion').textContent=base?t('申请下单率 ','Request rate ')+((f.order_submitted||0)/base*100).toFixed(1)+'%':t('暂无访问数据','No visit data')
 }
+
+/* v56 驾驶舱图表：纯 CSS 条形，数据来自 overview.dashboard（仅老板/店长）。 */
+function drawDashboard(){
+ const panel=$('dashboardPanel');if(!panel)return;
+ const d=data.dashboard;panel.hidden=!d;if(!d)return;
+ $('dashboardMode').textContent=(d.mode==='live'?t('正式营业数据','Live data'):t('演练数据，不计真实收款','Trial data'))+' · '+t('迪拜日','Dubai day');
+ const days=d.days||[],today=days[days.length-1]||{orders:0,total_fils:0,net_fils:0,avg_fils:0};
+ const hasData=days.some(x=>x.orders||x.net_fils);
+ if(!hasData){$('dashboard').innerHTML='<div class="empty-guide"><p>'+t('近7日还没有订单数据。顾客下单并登记收款后，这里会显示净收趋势、渠道占比和热销菜。','No orders in the last 7 days yet. Trends, channel mix and top dishes appear after orders and payments.')+'</p><p><a class="tertiary" href="/?staff=1&view=menu">'+t('代录一单试试','Create a manual order')+'</a> <a class="tertiary" href="/tables">'+t('查看桌台','View tables')+'</a></p></div>';return}
+ const maxNet=Math.max(1,...days.map(x=>Math.abs(x.net_fils)));
+ const bars=days.map(x=>'<div class="dash-day"><span>'+esc(x.day.slice(5))+(x===today?t(' 今日',' today'):'')+'</span><div class="dash-bar"><span style="width:'+Math.round(100*Math.abs(x.net_fils)/maxNet)+'%"></span></div><b>'+money(x.net_fils)+'</b><small>'+x.orders+t(' 单',' orders')+' · '+t('客单 ','avg ')+money(x.avg_fils)+'</small></div>').join('');
+ const totalCh=(d.channels||[]).reduce((n,c)=>n+c.orders,0);
+ const chName={dinein:t('堂食','Dine-in'),pickup:t('自提','Pickup'),delivery:t('外卖','Delivery')};
+ const channels=totalCh?(d.channels||[]).map(c=>'<div class="dash-day"><span>'+esc(chName[c.fulfil]||c.fulfil)+'</span><div class="dash-bar ch"><span style="width:'+Math.round(100*c.orders/totalCh)+'%"></span></div><b>'+c.orders+t(' 单','')+' · '+Math.round(100*c.orders/totalCh)+'%</b><small>'+money(c.total_fils)+'</small></div>').join('')
+  :'<p class="empty">'+t('暂无渠道数据','No channel data')+'</p>';
+ const top=(d.top||[]).length?'<ol class="dash-top">'+d.top.map(x=>'<li><span>'+esc(lang==='zh'?x.name:x.nameEn)+'</span><b>× '+x.qty+'</b><small>'+money(x.fils)+'</small></li>').join('')+'</ol>'
+  :'<p class="empty">'+t('暂无热销数据，下单后自动统计。','No top dishes yet.')+'</p>';
+ $('dashboard').innerHTML='<div class="dash-kpis">'
+  +'<article><small>'+t('今日净收','Net today')+'</small><strong>'+money(today.net_fils)+'</strong></article>'
+  +'<article><small>'+t('今日订单','Orders today')+'</small><strong>'+today.orders+'</strong></article>'
+  +'<article><small>'+t('今日客单价','Avg ticket today')+'</small><strong>'+money(today.avg_fils)+'</strong></article>'
+  +'<article><small>'+t('近7日净收','Net 7 days')+'</small><strong>'+money(days.reduce((n,x)=>n+x.net_fils,0))+'</strong></article></div>'
+  +'<h3>'+t('近7日净收趋势','Net receipts, 7 days')+'</h3>'+bars
+  +'<h3>'+t('渠道占比（近7日订单）','Channel mix (7-day orders)')+'</h3>'+channels
+  +'<h3>'+t('热销菜 Top（近7日）','Top dishes (7 days)')+'</h3>'+top;
+}
+
 function row(label,value){return '<div><small>'+esc(label)+'</small><span>'+esc(value||'—')+'</span></div>'}
 function drawAttribution(){const a=data.attribution||[];$('attribution').innerHTML=a.length?a.map(x=>'<div class="attribution-row"><strong>'+esc(source(x.source))+(x.campaign_title?' · '+esc(x.campaign_title):'')+'</strong><span>'+t('访问','Visits')+' '+Number(x.visits)+' · '+t('订单申请','Order requests')+' '+Number(x.order_requests)+' · '+t('预约申请','Reservations')+' '+Number(x.reservation_requests)+'</span></div>').join(''):'<p class="small">'+t('暂无归因数据','No attribution data')+'</p>'}
 const progress={
@@ -135,6 +162,23 @@ function drawQueues(){
   return `<button type="button" class="tertiary" data-queue="${k}" aria-pressed="${queue===k}">${label} · ${count}</button>`;
  }).join('');
 }
+
+/* v56 空状态引导：按队列给下一步入口。 */
+function emptyGuide(){
+ const hints={cancel:t('没有待审批的取消申请，很好。','No cancellation approvals waiting.'),
+  submitted:t('暂无待核新单。新订单到达会推 Bot 通知，也可先代录。','No orders to review. New orders alert via bot; or create one manually.'),
+  guest:t('暂无待客确认订单。','Nothing awaiting guest approval.'),
+  pos:t('暂无待录 POS 的订单。','No orders awaiting POS entry.'),
+  preparing:t('厨房暂无备餐中的订单。','Kitchen queue is clear.'),
+  ready:t('暂无待交付订单。','Nothing awaiting handover.'),
+  settle:t('暂无待完结订单。','Nothing awaiting completion.')};
+ const msg=hints[queue]||t('当前筛选下暂无记录，可清除筛选或查看全部队列。','No records under this filter. Clear it or view all queues.');
+ return '<div class="empty-guide"><p>'+msg+'</p><p>'
+  +'<button type="button" class="tertiary" data-empty-clear>'+t('查看全部','View all')+'</button> '
+  +(data.canManageOrders?'<a class="tertiary" href="/?staff=1&view=menu">'+t('代录订单','Manual order')+'</a> <a class="tertiary" href="/tables">'+t('桌台地图','Table map')+'</a>':'')
+  +'</p></div>';
+}
+
 function drawList(){
  if(!data)return;
  const q=$('search').value.toLowerCase().trim(),st=$('statusFilter').value,pay=$('paymentFilter').value;
@@ -156,7 +200,7 @@ function drawList(){
    ${o.items.map(x=>`<div class="lineitem"><span>${esc(lang==='zh'?x.nameZh:x.name)} <b>${esc(x.note)}</b></span><b>× ${x.qty}</b></div>`).join('')}
    ${actions(o)}
    ${data.canManageOrders?'<details data-id="'+esc(o.id)+'"><summary>'+t('处理记录','History')+'</summary><div data-history></div></details>':''}</article>`;
- }).join('')||'<p class="empty">'+t('当前页暂无匹配记录。','No matching records.')+'</p>';
+ }).join('')||emptyGuide();
  const total=data.stats.filter(x=>x.kind==='orders').reduce((n,x)=>n+Number(x.count),0);
  $('pageNum').textContent=(Math.floor(offset/50)+1)+' / '+Math.max(1,Math.ceil(total/50));$('prev').disabled=offset===0;$('next').disabled=offset+50>=total;
 }
@@ -166,7 +210,7 @@ function draw(){
  const title=({owner:t('老板驾驶舱','Owner cockpit'),manager:t('店长指挥台','Manager command'),cashier:t('收银台','Cashier desk'),waiter:t('服务员 · 订单与上桌','Waiter · Orders & serving'),cashier_waiter:t('收银兼服务员 · 双模式','Cashier & waiter · Dual mode'),kitchen:t('厨房 KDS 出餐屏','Kitchen KDS')})[data.role];
  if(title)$('workspaceTitle').textContent=title;
  $('queueScope').textContent=data.kitchen?t('仅显示本页已录 POS 的批次','POS batches on this page') :t('当前页分组 · 自己认领的订单优先','This page · My claimed orders first');
- $('opmetrics').hidden=!manager;$('funnelPanel').hidden=!manager;$('notifySection').hidden=!data.canAlert;if(data.canAlert)loadNotifyPrefs();
+ $('opmetrics').hidden=!manager;drawDashboard();$('funnelPanel').hidden=!manager;$('notifySection').hidden=!data.canAlert;if(data.canAlert)loadNotifyPrefs();
  $('resTab').hidden=!data.canManageReservations;$('sandboxPanel').hidden=true;$('qingPanel').hidden=!manager;
  $('paymentFilter').hidden=data.kitchen||data.role==='waiter';
  $('search').placeholder=t('扫码/输入桌号、POS 号、订单号后回车定位','Scan or type table / POS / order ID, Enter to locate');
@@ -518,6 +562,7 @@ async function saveNotifyPrefs(){
  try{const r=await api('notify',{prefs:{lang:notifyPrefs.lang,off:notifyPrefs.off}});notifyPrefs=r.prefs;toast(t('通知偏好已保存','Alert preference saved'))}
  catch(e){toast(reason(e.message));notifyPrefs=null;loadNotifyPrefs()}
 }
+$('list').addEventListener('click',e=>{if(e.target.closest('[data-empty-clear]')){queue='';$('search').value='';$('statusFilter').value='';$('paymentFilter').value='';drawList()}});
 $('list').addEventListener('toggle',async e=>{const d=e.target;if(d.tagName!=='DETAILS'||!d.open)return;const out=d.querySelector('[data-history]');try{const j=await api('history?id='+encodeURIComponent(d.dataset.id)+'&type='+tab);out.innerHTML=(j.events||[]).map(x=>'<div>'+esc(date(x.created_at))+' · '+esc(word(x.state))+' · '+esc(String(x.actor||'').startsWith('staff')?t('餐厅','Staff'):t('顾客','Guest'))+' '+esc(x.note||'')+'</div>').join('')||t('暂无记录','No history')}catch{out.textContent=t('处理记录暂不可用','History unavailable')}},true);
 $('lang').onclick=()=>{lang=lang==='zh'?'en':'zh';document.documentElement.lang=lang;$('lang').textContent=lang==='zh'?'EN':'中文';document.querySelectorAll('[data-zh]').forEach(el=>el.textContent=el.dataset[lang]);$('search').placeholder=t('搜索当前页单号、姓名、手机号','Search current page');if(window.kbOwner)window.kbRender?.();if(data)draw();else $('reason').textContent=t('请从 Telegram 发送 /admin','Send /admin in Telegram')};
 $('logout').onclick=async()=>{await fetch('/api/staff/logout',{method:'POST'});location.replace('/staff-login')};

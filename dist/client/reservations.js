@@ -88,10 +88,10 @@ function render(){
   $('date').value=data.date;
   $('mode').textContent=mode(data.mode);
   $('pending').replaceChildren(node('small','待确认 · Pending'));
-  if(!data.pending.length) $('pending').append(node('small','暂无 · None'));
+  if(!data.pending.length) $('pending').append(node('small','暂无待确认预约 · No pending requests'));
   for(const d of data.pending) $('pending').append(button(d.date.slice(5)+'  ·  '+d.count,()=>load(d.date),'chip'));
   $('list').replaceChildren(...data.reservations.map(card));
-  if(!data.reservations.length) $('list').append(node('p','当天暂无预约 · No reservations for this date','empty'));
+  if(!data.reservations.length) $('list').append(node('p','当天暂无预约，可点上方「员工代录」新增，或切换日期查看 · No reservations; add one above or change date','empty'));
   $('previous').hidden=!data.offset;
   $('next').hidden=!data.more;
   const h=data.hours;

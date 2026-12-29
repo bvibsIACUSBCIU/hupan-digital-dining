@@ -71,3 +71,6 @@ article.diff-alert{border:2px solid #c0392b;border-radius:10px;padding:8px;backg
 article.diff-alert .alert{color:#c0392b;font-weight:800}
 .alloc-line{display:flex;justify-content:space-between;gap:10px}
 .hp-flash{outline:3px solid #c98a2d;outline-offset:2px}
+
+/* v56 移动端触控 */
+@media(max-width:720px){button,input,select,.button{min-height:44px}}

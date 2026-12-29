@@ -1,6 +1,6 @@
 .audit-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:16px 0}
 .audit-filters label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:#43534b}
-.audit-filters input,.audit-filters select{min-height:40px;padding:6px 10px;border:1px solid #c9d4cc;border-radius:8px;font-size:14px;background:#fff}
+.audit-filters input,.audit-filters select{min-height:44px;padding:6px 10px;border:1px solid #c9d4cc;border-radius:8px;font-size:14px;background:#fff}
 .audit-filters button{min-height:44px;padding:8px 18px;border-radius:999px;border:1px solid #3b5247;background:#fff;cursor:pointer}
 .audit-filters button.primary{background:#3b5247;color:#fff}
 .audit-check{flex-direction:row!important;align-items:center;gap:6px;color:#b3261e!important;font-weight:600}
@@ -13,3 +13,4 @@
 .audit-table tr.sensitive td:first-child{border-left:4px solid #c0392b}
 .audit-badge{display:inline-block;background:#c0392b;color:#fff;border-radius:999px;padding:0 7px;font-size:11px;font-weight:700;margin-left:6px}
 #auditMore{margin:14px 0;min-height:44px;padding:8px 22px;border-radius:999px;border:1px solid #3b5247;background:#fff;cursor:pointer}
+@media(max-width:720px){.audit-filters label{flex:1 1 44%}.audit-filters input,.audit-filters select{width:100%}}
