@@ -2,7 +2,7 @@ import QRCode from './vendor/tables-qr.js';
 
 const $=id=>document.getElementById(id);
 const panel=$('panel'),fields=$('fields');
-let english=false,tables=[],canConfigure=false,busy=false,visible=[],submit;
+let english=false,tables=[],canConfigure=false,busy=false,visible=[],submit,myRole='',selectedTable=null,lastOkAt=null;
 const t=(zh,en)=>english?en:zh;
 const labels={
  create:['新增餐桌','Add table'],edit:['编辑餐桌','Edit table'],open:['开台','Open'],
@@ -32,7 +32,7 @@ function describe(code){
   case 'staff_login_required':return t('请先登录员工账号。','Please sign in as staff.');
   case 'staff_permission_denied':return t('当前账号无此权限。','You do not have permission.');
   case 'table_exists':return t('桌号已存在。','Table already exists.');
-  case 'table_conflict':return t('桌台状态已变化或仍有未完成订单。请核对后重试。','Table changed or orders are pending. Review before retrying.');
+  case 'table_conflict':return t('版本冲突：桌台状态已被同事更新（或仍有未完成订单）。已刷新最新桌态，请核对来源桌、目标桌与受影响订单后再操作，不要按旧画面重试。','Version conflict: a colleague updated this table (or orders are pending). Latest state reloaded — re-check source, destination and affected orders before retrying.');
   case 'invalid_request':case 'invalid_table':return t('请检查桌号、区域和座位数。','Check the table number, area and seats.');
   default:return t('操作未确认，请刷新核对后再试。','Could not confirm. Refresh and verify before retrying.');
  }
@@ -48,7 +48,7 @@ async function api(path='',body){
 function draw(){
  const area=$('area').value,state=$('state').value,q=$('query').value.trim().toLowerCase();
  visible=tables.filter(r=>(!area||r.area===area)&&r.id.toLowerCase().includes(q)&&
-  (!state||(state==='disabled'?!r.enabled:state==='open'?!!r.diningId:r.enabled&&!r.diningId)));
+  (!state||(state==='disabled'?!r.enabled:state==='open'?!!r.diningId:state==='ready'?r.ready>0:state==='clear'?!!r.diningId&&!r.pending:r.enabled&&!r.diningId)));
  /* v56 待上桌置顶，其次待清台，再用餐时长久的，空桌最后。 */
  const rank=r=>!r.enabled?4:r.ready>0?0:r.diningId&&!r.pending?1:r.diningId?2:3;
  visible.sort((a,b)=>rank(a)-rank(b)||(b.ready||0)-(a.ready||0)||(a.since||Infinity)-(b.since||Infinity));
@@ -61,22 +61,28 @@ function draw(){
   const stateLabel=!r.enabled?t('桌码停用','Code disabled'):r.ready>0?t('待上桌 ','Serve ')+r.ready:r.diningId&&!r.pending?t('待清台','Clear table'):r.diningId?t('用餐中','Occupied'):t('空桌','Empty');
   top.append(node('h3',r.id),node('span',stateLabel,'badge'+(r.ready>0?' ready':r.diningId?' open':'')));
   const mins=r.since?Math.max(0,Math.round((Date.now()-r.since)/60000)):null;
-  const detail=r.area+' · '+r.capacity+t(' 座',' seats')+(r.diningId?' · '+r.pending+t(' 单未完成',' pending')+(mins!=null?' · '+t('已用餐 ','seated ')+(mins>=60?Math.floor(mins/60)+t('小时','h '):'')+(mins%60)+t('分钟','m'):'')+(r.amount?' · AED '+(r.amount/100).toFixed(2):''):'');
+  const detail=r.area+' · '+t('座位 ','Seats ')+r.capacity+(r.diningId?' · '+t('本餐次 ','Sitting: ')+r.pending+t(' 单未完成',' pending')+(mins!=null?' · '+t('首单至今 ','Since first order ')+(mins>=60?Math.floor(mins/60)+t('小时','h '):'')+(mins%60)+t('分钟','m'):' · '+t('首单至今未知（暂无订单）','since first order unknown (no orders yet)'))+(r.amount?' · '+t('本餐次金额 ','Sitting total ')+'AED '+(r.amount/100).toFixed(2):''):'');
   card.append(top,node('p',detail));
+  card.dataset.tableId=r.id;card.setAttribute('aria-selected',String(selectedTable===r.id));
+  if(selectedTable===r.id)card.classList.add('hp-flash');
+  card.addEventListener('click',e=>{if(!e.target.closest('button,a')){selectedTable=r.id;draw()}});
+  const link=(label,href)=>{const a=node('a',label,'quick');a.href=href;return a};
   if(r.diningId){
    const clear=button('clear',()=>change('clear',r),'primary');
    clear.disabled=r.pending>0;
-   actions.append(clear,button('move',()=>change('move',r)),button('merge',()=>change('merge',r)))
+   if(r.pending>0)clear.title=t('仍有未完成订单，不能清台','Open orders remain; cannot clear yet');
+   actions.append(link(t('上桌/看单','Serve / orders'),'/operations?order='+encodeURIComponent(r.id)),
+    link(t('收款','Collect'),'/settlement'),
+    button('move',()=>change('move',r)),button('merge',()=>change('merge',r)),clear)
   }else if(r.enabled)actions.append(button('open',()=>change('open',r),'primary'));
-  const link=(action,href)=>{const a=node('a',name(action),'quick');a.href=href;return a};
-  if(r.enabled)actions.append(link('manual','/?staff=1&view=menu'));
-  if(r.diningId)actions.append(link('view','/operations?order='+encodeURIComponent(r.id)));
+  if(r.enabled)actions.append(link(name('manual'),'/?staff=1&view=menu'));
   if(canConfigure)actions.append(button('settings',()=>settings(r)));
+  else if(r.enabled)card.append(node('small',t('桌码打印/轮换需老板或店长授权','Table-code printing/rotation needs owner/manager')));
   if(actions.childElementCount)card.append(actions);
   return card
  });
  $('grid').replaceChildren(...cards);
- if(!cards.length){const guide=node('div',null,'empty-guide');
+ if(!cards.length){const guide=node('div',null,'hp-state');guide.dataset.kind='empty';
   guide.append(node('p',tables.length?t('没有匹配的餐桌，换个区域/状态或清空桌号搜索试试。','No matching tables. Try another area/status or clear the search.'):t('暂无餐桌。店长/老板点「新增餐桌」建桌后，服务员即可开台、代录。','No tables yet. A manager/owner adds tables, then staff can open and order.')));
   if(tables.length){const clear=node('button',t('清空筛选','Clear filters'));clear.type='button';
    clear.onclick=()=>{$('area').value=$('state').value=$('query').value='';draw()};guide.append(clear)}
@@ -97,15 +103,22 @@ async function refresh(note=''){
   $('board').hidden=false;
   $('login').hidden=true;
   $('create').hidden=$('print').hidden=!canConfigure;
-  draw();
+  lastOkAt=Date.now();
+  drawDualTables();draw();
   const clock=new Date().toLocaleTimeString('en-GB',{timeZone:'Asia/Dubai'});
   message(note||t('迪拜时间 '+clock+' 更新','Updated '+clock+' Dubai time'))
  }catch(err){
-  tables=[];visible=[];canConfigure=false;
-  $('grid').replaceChildren();
-  $('board').hidden=$('create').hidden=$('print').hidden=true;
-  $('login').hidden=!['staff_login_required','staff_permission_denied'].includes(err.message);
-  message(describe(err.message),true)
+  if(tables.length&&!['staff_login_required','staff_permission_denied'].includes(err.message)){
+   /* 刷新失败保留快照并标时间，写操作前服务端 version 仍会复核。 */
+   const when=lastOkAt?new Date(lastOkAt).toLocaleTimeString('en-GB',{timeZone:'Asia/Dubai'}):'—';
+   message(t('刷新失败，显示上次快照（迪拜 '+when+'）。'+describe(err.message),'Refresh failed; showing snapshot ('+when+' Dubai). '+describe(err.message)),true);
+  }else{
+   tables=[];visible=[];canConfigure=false;
+   $('grid').replaceChildren();
+   $('board').hidden=$('create').hidden=$('print').hidden=true;
+   $('login').hidden=!['staff_login_required','staff_permission_denied'].includes(err.message);
+   message(describe(err.message),true)
+  }
  }finally{
   busy=false;$('board').inert=false;$('refresh').disabled=false
  }
@@ -172,14 +185,25 @@ function change(action,r){
    fields.append(node('p',action==='move'?t('没有可用空桌。','No available tables.'):t('没有其他已开台餐桌。','No other open tables.')));
    $('confirm').hidden=true;return
   }
+  fields.append(node('p',t('来源桌：','Source: ')+r.id+' · '+r.area+' · '+t('座位 ','Seats ')+r.capacity
+   +' · '+t('受影响：本餐次 ','Affected: this sitting ')+r.pending+t(' 单未完成',' pending')
+   +(r.amount?' · AED '+(r.amount/100).toFixed(2):'')));
   dest=input(t('目标桌','Destination'),node('select'));
   dest.add(new Option(t('选择桌号','Choose a table'),''));
-  targets.forEach(other=>dest.add(new Option(other.id+' · '+other.area+' · '+other.capacity+t(' 座',' seats'),other.id)));
+  targets.forEach(other=>dest.add(new Option(other.id+' · '+other.area+' · '+t('座位 ','Seats ')+other.capacity
+   +(action==='merge'?' · '+t('目标本餐次 ','target sitting ')+other.pending+t(' 单未完成',' pending')+(other.amount?' · AED '+(other.amount/100).toFixed(2):''):''),other.id)));
+  const destNote=node('p',t('先选目标桌核对受影响订单；提交时服务端按 version 复核，冲突会提示刷新。','Pick a destination to review affected orders; the server re-checks version on submit.'));
+  fields.append(destNote);
+  dest.onchange=()=>{const to=targets.find(o=>o.id===dest.value);
+   destNote.textContent=to?t('将把来源桌 '+r.id+' 本餐次全部订单'+(action==='merge'?'并入目标桌 ':'转到目标桌 ')+to.id
+    +(action==='merge'?'，两桌订单统一结账，原桌腾空。':'，原桌腾空。')+'请提醒顾客扫目标桌桌码。',
+    'All orders of this sitting move from '+r.id+' to '+to.id+'. Ask guests to scan the destination code.')
+    :destNote.textContent};
   fields.append(node('p',action==='merge'?t('并桌：本桌本轮所有订单将合并到目标桌统一结账，金额汇总到目标桌；原桌随即腾空。合并后请提醒顾客扫目标桌桌码继续点餐。','Merge: all orders from this sitting will be combined onto the destination table for one bill, with amounts totalled there; this table becomes free. Ask guests to scan the destination code to keep ordering.'):t('换桌：本轮所有订单将转到目标桌，原桌腾空。请提醒顾客重新扫码。','Move: all batches from this sitting will move to the destination table. The source table will be free. Ask guests to scan the destination code.')))
  }else{
   const hints={
-   open:['确认客人已落座？开台后可扫码下单。','Are guests seated? Opening allows ordering.'],
-   clear:['确认本轮用餐结束？清台后旧购物车不能再提交。','End this sitting? Existing carts can no longer be submitted.'],
+   open:['确认客人已落座？开台后可扫码下单。座位是桌台容量，系统无就餐人数字段，开台不强制填人数。','Are guests seated? Opening allows ordering. Seats are table capacity; no guest-count field exists, so none is required.'],
+   clear:['确认本餐次结束且无未完成订单？清台后旧购物车不能再提交。收款与清台分开确认。','End this sitting with no open orders? Existing carts can no longer be submitted. Payment and clearing are confirmed separately.'],
    rotate:['旧码立即失效。本轮用餐保留，请更换纸质桌码并请顾客重新扫码。','The old code will expire. Replace the printed code and ask guests to rescan. This sitting stays open if active.'],
    disable:['立即停用旧码，保留本轮订单。重新启用时需打印新码。','Disable ordering by this code and retain orders. Reprint when enabled again.'],
    enable:['启用后请打印并摆放新桌码。','Print and display the new code after enabling.']
@@ -274,6 +298,29 @@ $('lang').onclick=()=>{
  }
  refresh()
 };
+/* v58 兼岗双模式：桌台模式手动切回收银台，保留筛选上下文；刷新不强切。 */
+function saveTablesContext(){
+ try{sessionStorage.setItem('hpTablesCtx',JSON.stringify({area:$('area').value,state:$('state').value,query:$('query').value,selectedTable}))}catch{}
+}
+function drawDualTables(){
+ let bar=document.getElementById('hpDualMode');
+ if(myRole!=='cashier_waiter'){bar?.remove();return}
+ if(!bar){bar=node('nav',null,'hp-mode-switch');bar.id='hpDualMode';
+  bar.setAttribute('aria-label',t('兼岗双模式','Dual mode'));
+  document.querySelector('main').prepend(bar)}
+ bar.replaceChildren();
+ const a=node('a',t('收银台模式','Cashier mode'));a.href='/operations';a.onclick=()=>saveTablesContext();
+ const cur=node('span',t('桌台模式','Tables mode'));cur.setAttribute('aria-current','true');
+ bar.append(a,cur,node('span',t('切换保留本页筛选','Switching keeps filters here'),'hp-scope'));
+}
+fetch('/api/staff/me').then(r=>r.ok?r.json():null).then(x=>{
+ myRole=x?.staff?.role||'';
+ if(myRole==='cashier_waiter'){try{const ctx=JSON.parse(sessionStorage.getItem('hpTablesCtx')||'null');
+  if(ctx){$('state').value=ctx.state||'';$('query').value=ctx.query||'';selectedTable=ctx.selectedTable||null;
+   if(ctx.area&&tables.some(r=>r.area===ctx.area))$('area').value=ctx.area;draw()}}catch{}}
+ drawDualTables();
+}).catch(()=>{});
+for(const id of ['query','state','area'])$(id).addEventListener('change',saveTablesContext);
 if(window.top===window){
  refresh();
  setInterval(()=>{if(!document.hidden&&!$('board').hidden&&!document.activeElement?.matches('input,select,button'))refresh()},15000)

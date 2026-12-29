@@ -102,7 +102,10 @@ export async function operations(r,e,ctx){
  const mode=p==='/api/operations/overview'?await settings(e):null;
  if(p==='/api/operations/overview'&&r.method==='GET'&&kitchen){
   const offset=Math.max(0,Math.min(100000,Number.parseInt(new URL(r.url).searchParams.get('offset')||'0',10)||0));
-  const [o,stats]=await Promise.all([e.DB.prepare("SELECT id,status,fulfil,table_id,pos_ref,preferred_time,items_json,created_at,updated_at,mode FROM guest_orders WHERE status IN ('preparing','ready') ORDER BY created_at DESC LIMIT 50 OFFSET ?").bind(offset).all(),e.DB.prepare("SELECT 'orders' AS kind,status,COUNT(*) AS count FROM guest_orders WHERE status IN ('preparing','ready') GROUP BY status").all()]);
+  /* 厨房最小状态字段：delivered_at/cancel_requested_at 只为区分已备妥/已交付与冻结停做，
+     不下发金额、联系人、地址。 */
+  await ensureCancelTable(e);
+  const [o,stats]=await Promise.all([e.DB.prepare("SELECT id,status,fulfil,table_id,pos_ref,preferred_time,items_json,created_at,updated_at,mode,delivered_at,(SELECT requested_at FROM cancel_requests WHERE entity_type='order' AND entity_id=guest_orders.id) AS cancel_requested_at FROM guest_orders WHERE status IN ('preparing','ready') ORDER BY created_at DESC LIMIT 50 OFFSET ?").bind(offset).all(),e.DB.prepare("SELECT 'orders' AS kind,status,COUNT(*) AS count FROM guest_orders WHERE status IN ('preparing','ready') GROUP BY status").all()]);
   return json({role:user.role,kitchen:true,orders:(o.results||[]).map(x=>{const o=toOrder(x);return{...o,items:o.items.map(({id,name,nameZh,qty,note})=>({id,name,nameZh,qty,note}))}}),reservations:[],stats:stats.results||[],funnel:[],attribution:[],notify:await alertEnabled(e,user),canAlert:true,live:mode.live,paused:mode.paused,offset});
  }
  if(p==='/api/operations/overview'&&r.method==='GET'){

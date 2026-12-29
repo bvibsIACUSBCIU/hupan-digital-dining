@@ -1,4 +1,4 @@
-/* HU PAN 管理端公共布局规范 v57：双端共用令牌/导航/状态/触控。
+/* HU PAN 管理端公共布局规范 v58：双端共用令牌/导航/状态/触控。
    品牌色：深松绿 #24382F · 金 #E8B34B · 米白 #F5F4EC · 藏蓝 #173448 · 主操作绿 #305343。
    电脑左侧岗位导航；手机 3-5 常用入口 + 更多（底部导航）。页面旧入口在外壳就绪后收敛隐藏。 */
 :root{
@@ -106,3 +106,71 @@ body.hp-shell .hp-legacy-nav{display:none!important}
  #orderDetail{position:fixed;inset:0;z-index:75;border:0;border-radius:0;overflow:auto;background:var(--hp-rice);padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+/* ===== v58 批次2：全岗位与截图外模块统一布局 ===== */
+.hp-cockpit{display:grid;gap:14px;margin:14px 0}
+.hp-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px}
+.hp-kpi{border:1px solid var(--hp-line);border-radius:var(--hp-radius);background:var(--hp-surface);padding:16px;text-align:left;font:inherit;color:inherit}
+.hp-kpi small{color:var(--hp-muted);display:block}
+.hp-kpi strong{font-size:30px;color:var(--hp-navy);font-variant-numeric:tabular-nums;display:block;line-height:1.25;overflow-wrap:anywhere}
+.hp-kpi p{margin:4px 0 0;color:var(--hp-muted);font-size:13px}
+.hp-kpi[data-hero=true]{background:var(--hp-action);border-color:var(--hp-action);color:#fff}
+.hp-kpi[data-hero=true] small,.hp-kpi[data-hero=true] p{color:#cfe0d4}
+.hp-kpi[data-hero=true] strong{color:#fff}
+.hp-kpi[data-tone=danger]{border-color:#e0b3a8;background:var(--hp-danger-bg)}
+button.hp-kpi{cursor:pointer;min-height:44px}
+.hp-todo-list{display:grid;gap:0;border:1px solid var(--hp-line);border-radius:var(--hp-radius);background:var(--hp-surface);overflow:hidden}
+.hp-todo-list>h3{margin:0;padding:14px 16px 6px}
+.hp-todo-row{display:flex;align-items:center;gap:10px;width:100%;padding:12px 16px;min-height:56px;background:none;border:0;border-top:1px solid var(--hp-line);font:inherit;color:inherit;text-align:left;cursor:pointer;text-decoration:none}
+.hp-todo-row b{font-variant-numeric:tabular-nums}
+.hp-todo-row .hp-todo-when{margin-left:auto;color:var(--hp-muted);font-size:13px;white-space:nowrap}
+.hp-todo-row[data-tone=danger]{background:var(--hp-danger-bg)}
+.hp-scope{color:var(--hp-muted);font-size:13px;margin:6px 0}
+.hp-mode-switch{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.hp-mode-switch a,.hp-mode-switch span{display:inline-flex;align-items:center;min-height:48px;padding:10px 18px;border-radius:999px;border:1px solid var(--hp-line);background:var(--hp-surface);color:var(--hp-ink);text-decoration:none;font-weight:650}
+.hp-mode-switch [aria-current=true]{background:var(--hp-gold);border-color:var(--hp-gold);color:var(--hp-pine)}
+/* 厨房 KDS：大字菜名/数量/备注，等待与备妥分组 */
+.hp-kds-group{margin:18px 0 8px;display:flex;align-items:center;gap:10px}
+.hp-kds-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:14px;align-items:start}
+.hp-kds .entry-card{margin:0}
+.hp-kds .lineitem{font-size:22px;line-height:1.45;padding:10px 0;border-bottom:1px solid var(--hp-line);display:flex;justify-content:space-between;gap:12px}
+.hp-kds .lineitem b{font-size:24px;white-space:nowrap}
+.hp-kds .lineitem .hp-note{display:block;font-size:17px;color:var(--hp-warn);background:var(--hp-warn-bg);border-radius:8px;padding:4px 10px;margin-top:4px}
+.hp-kds .entry-select strong{font-size:26px}
+.hp-kds .opactions button{min-height:56px;font-size:18px;width:100%}
+.hp-kds [data-tone=danger]{font-size:15px}
+.hp-kds-select{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px}
+/* 表格：电脑固定表头+关键列，手机局部横滚保留行身份 */
+.hp-table-wrap{overflow:auto;max-width:100%;border:1px solid var(--hp-line);border-radius:var(--hp-radius);background:var(--hp-surface)}
+.hp-table-wrap table{border-collapse:collapse;width:100%;min-width:640px}
+.hp-table-wrap th{position:sticky;top:0;background:var(--hp-pine);color:#fff;text-align:left;padding:10px 12px;z-index:2;white-space:nowrap}
+.hp-table-wrap td{padding:10px 12px;border-top:1px solid var(--hp-line);vertical-align:top;overflow-wrap:anywhere}
+.hp-table-wrap td.hp-amount,.hp-table-wrap th.hp-amount{text-align:right}
+.hp-table-wrap tr[data-tone=danger] td{background:var(--hp-danger-bg)}
+/* 表单：手机单列、提交栏粘底且不挡最后一项（预留内边距） */
+.hp-form-actions{position:sticky;bottom:calc(76px + env(safe-area-inset-bottom));background:var(--hp-rice);padding:12px 0;display:flex;gap:8px;flex-wrap:wrap;z-index:5}
+@media(min-width:861px){.hp-form-actions{bottom:0}}
+.hp-field-error{color:var(--hp-danger);font-size:14px;margin:4px 0}
+[aria-invalid=true]{outline:2px solid var(--hp-danger);outline-offset:1px}
+.hp-compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:14px;align-items:start}
+.hp-flash{outline:3px solid var(--hp-gold)!important;outline-offset:2px}
+.hp-checklist{list-style:none;margin:8px 0;padding:0;display:grid;gap:8px}
+.hp-checklist li{display:flex;gap:8px;align-items:flex-start}
+.hp-checklist li::before{content:"○";color:var(--hp-muted)}
+.hp-checklist li[data-ok=true]::before{content:"✓";color:var(--hp-ok);font-weight:750}
+.hp-checklist li[data-ok=false]::before{content:"!";color:var(--hp-danger);font-weight:750}
+@media(max-width:860px){
+ .hp-kpis{grid-template-columns:1fr 1fr}
+ .hp-kpi strong{font-size:24px}
+ .hp-kds-grid{grid-template-columns:1fr}
+ body.hp-shell main{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+}
+@media(max-width:380px){.hp-kpis{grid-template-columns:1fr}}
+
+/* v58 防横滚：长状态标签可换行，队列/卡片可收缩 */
+.hp-tag{white-space:normal;overflow-wrap:anywhere}
+.hp-queue-layout>*{min-width:0}
+#list,.entry-card,.entry-select{min-width:0;max-width:100%}
+.entry-select>span{min-width:0;overflow-wrap:anywhere}
+.hp-todo{flex-wrap:wrap;max-width:100%}
+img,video{max-width:100%}

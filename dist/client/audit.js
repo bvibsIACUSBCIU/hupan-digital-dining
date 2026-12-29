@@ -21,7 +21,8 @@
   }
   function row(r){
     const who=esc(r.actor_label||r.actor)+(r.actor_role?'（'+esc(ROLE[r.actor_role]||r.actor_role)+'）':'');
-    const change=(r.old_value||r.new_value)?esc(r.old_value||'—')+' → '+esc(r.new_value||'—'):'';
+    const change=(r.old_value||r.new_value)
+      ?'<span class="audit-change"><span><small>旧值</small>'+esc(r.old_value||'—')+'</span><span aria-hidden="true">→</span><span><small>新值</small>'+esc(r.new_value||'—')+'</span></span>':'';
     return '<tr'+(r.sensitive?' class="sensitive"':'')+'><td>'+esc(r.dubai_time)+'</td><td>'+who
       +'<br><small>'+esc(r.actor)+'</small></td><td>'+esc(MODULE[r.module]||r.module)+'</td><td>'+esc(r.action)
       +(r.sensitive?'<span class="audit-badge">敏感</span>':'')+'</td><td>'+esc(r.object_label||r.entity_id)
@@ -34,13 +35,14 @@
     const r=await fetch('/api/operations/audit?'+p);
     if(r.status===401){$('auditStatus').innerHTML='请先<a href="/staff-login?next=audit">员工登录</a>。';return}
     if(r.status===403){$('auditStatus').textContent='操作日志仅老板/店长可查看。';return}
-    if(!r.ok){$('auditStatus').textContent='加载失败，请重试。';return}
+    if(!r.ok){$('auditStatus').innerHTML='加载失败（筛选条件保留）。<button type="button" id="auditRetry">重试</button>';
+      $('auditRetry').onclick=()=>load(true);return}
     const d=await r.json();total=d.total;
     $('auditStatus').textContent='全角色编辑行为记录 · 只增不删 · 迪拜时间';
     $('auditPanel').hidden=false;
     $('auditRows').insertAdjacentHTML('beforeend',d.events.map(row).join('')||'<tr><td colspan="9">无符合条件的记录，可放宽筛选（清空关键词/日期）后重试</td></tr>');
     offset+=d.events.length;
-    $('auditCount').textContent='共 '+total+' 条，已显示 '+Math.min(offset,total)+' 条';
+    $('auditCount').textContent='共 '+total+' 条，已显示 '+Math.min(offset,total)+' 条 · 只增不删 · 敏感操作红标 · 导出 CSV 按当前筛选（服务端限制）';
     $('auditMore').hidden=offset>=total;
     const sel=$('fActor');
     if(sel.options.length<=1)for(const a of d.actors){

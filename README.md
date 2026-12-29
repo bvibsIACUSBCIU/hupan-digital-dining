@@ -5,7 +5,7 @@
 - 线上地址：<https://hupan.getlantis.ai>（当前为**测试环境**，域名与数据均为测试用途，正式对外前需清理测试数据）
 - 顾客入口：Telegram Bot 小程序（桌码为 `t.me` startapp 深链，旧 `?table=` 链接兼容）
 - 员工入口：`/staff-login`（用授权 Telegram 账号向 Bot 发送 `/stafflogin` 取码登录）
-- 当前版本：前端资源 v57（2026-12-30 管理端双端重构批次1：公共布局外壳 + 订单/收银完整路径）
+- 当前版本：前端资源 v58（2026-12-30 管理端双端重构批次2：全岗位路径 + 截图外管理模块统一布局）
 
 > 登录方式为 Telegram 专用：顾客在小程序内自动登录，浏览器访客用 Bot 私聊 `/login` 私密代码登录；未登录可浏览菜单，不能下单、预约或使用青瓷。
 
@@ -98,7 +98,7 @@ tools/dev.sh
 ```
 
 - **分支流程**：功能在 `dev-muse` 分支开发，本地测试全绿后合并 `main`；推送用普通 git（SSH）。
-- **前端版本**：入口 HTML 不缓存；每次前端发布必须 bump 脚本/样式引用版本号（如 `?v=56` → `?v=57`，全站 HTML 同步），否则 Telegram WebView 会吃缓存旧脚本。
+- **前端版本**：入口 HTML 不缓存；每次前端发布必须 bump 脚本/样式引用版本号（如 `?v=57` → `?v=58`，全站 HTML 同步），否则 Telegram WebView 会吃缓存旧脚本。
 - **部署**：推送 GitHub `main` 触发 Cloudflare Workers Builds 自动部署到 `hupan.getlantis.ai`（根目录 `/`，无构建命令，部署命令 `npx wrangler deploy --config dist/server/wrangler.json --keep-vars`）。部署后确认线上资源版本号与新功能。
 - **数据库迁移**：与代码部署分开、需明确授权；新代码依赖新 schema 时先协调迁移再推代码。部分迁移运行时可幂等补齐（以各迁移说明为准）。
 - **回滚**：上线复测不通过时将 `main` 回退到上一稳定版本，在 `dev-muse` 修复后再合并。

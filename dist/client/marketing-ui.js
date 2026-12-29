@@ -162,6 +162,25 @@ function updateFieldCounts() {
   $('bodyCount').textContent = `${$('body').value.length} / 850`;
 }
 
+/* v58 编辑不丢稿：本机 session 草稿（仅营销文案，不含顾客信息），保存/取消后清除。 */
+function saveLocalDraft(){
+  try{sessionStorage.setItem('hpMkDraft',JSON.stringify({editingId,
+    title:$('title').value,body:$('body').value,image:$('image').value,target:$('target').value}))}catch{}
+}
+function clearLocalDraft(){try{sessionStorage.removeItem('hpMkDraft')}catch{}}
+function drawChecklist(){
+  const box=$('mkChecklist');if(!box)return;
+  const image=$('image').value;
+  const imageOk=!image||!AVAILABLE_IMAGES.size||AVAILABLE_IMAGES.has(image);
+  const items=[
+    [!!($('title').value.trim()&&$('body').value.trim()),t('已填写标题与正文','Title and message filled')],
+    [imageOk,image?t('配图可用：','Image available: ')+(imageLibrary.find(x=>x.value===image)?.label||image):t('纯文字发布（无配图）','Text-only post')],
+    [!!channelStatus?.ready,t('实际频道：','Actual channel: ')+(channelStatus?.channel||channelStatus?.title||t('未绑定','not bound'))+(channelStatus?.ready?t(' · 机器人可发帖',' · bot can post'):t(' · 机器人暂无发帖权限',' · bot cannot post yet'))],
+    [null,t('发布权限维持现状：有 marketing 权限即可发布，保存草稿不会发送；发布需再次确认','Publishing permission unchanged: marketing permission may publish; saving a draft sends nothing; publishing needs confirmation')],
+    [null,t('发送超时/结果未知时先查频道与记录，不自动重发','On timeout/unknown result, check channel and records first; never auto-resend')]
+  ];
+  box.innerHTML=items.map(([ok,text])=>'<li'+(ok==null?'':' data-ok="'+ok+'"')+'>'+escapeHtml(text)+'</li>').join('');
+}
 function updatePreview() {
   const image = $('image').value;
   $('previewImg').hidden = !image;
@@ -172,6 +191,7 @@ function updatePreview() {
   $('previewBody').textContent = $('body').value.trim() || 'Where the East Meets the World.';
   const target = targetLabels[$('target').value] || targetLabels.home;
   $('previewTarget').textContent = lang === 'zh' ? target[0] : target[1];
+  drawChecklist();
 }
 
 function formatDate(value) {
@@ -272,7 +292,9 @@ function renderCampaigns() {
 function renderChannelStatus(status) {
   channelStatus = status;
   window.marketingChannel = status.channel || '';
-  $('channelName').textContent = status.title || status.channel || 'HU PAN · Dubai';
+  $('channelName').textContent = (status.title || 'HU PAN · Dubai') + (status.channel ? ' · ' + status.channel : '');
+  $('channelTitle').textContent = status.title || status.channel || 'HU PAN';
+  drawChecklist();
   $('channelSummary').textContent = status.ready
     ? t('频道已连接，可以发布活动内容。', 'The channel is connected and ready for campaign posts.')
     : t('机器人缺少频道发帖权限，请联系负责人检查设置。', 'The bot needs channel posting permission. Ask an owner to check the settings.');
@@ -307,12 +329,15 @@ async function refresh() {
 function resetEditor() {
   $('compose').reset();
   editingId = null;
+  clearLocalDraft();
+  $('cancelEdit').hidden = true;
   $('legacyImageNotice').hidden = true;
   updateLanguage();
 }
 
 function startEditing(campaign) {
   editingId = campaign.id;
+  $('cancelEdit').hidden = false;
   $('title').value = campaign.title || '';
   $('body').value = campaign.body || '';
   $('target').value = campaign.target || 'home';
@@ -371,6 +396,15 @@ async function initialize() {
     $('locked').hidden = true;
     $('studio').hidden = false;
     await refresh(); await loadImages();
+    try{const local=JSON.parse(sessionStorage.getItem('hpMkDraft')||'null');
+      if(local&&(local.title||local.body)){
+        editingId=local.editingId||null;
+        $('title').value=local.title||'';$('body').value=local.body||'';
+        $('image').value=local.image||'';$('target').value=local.target||'home';
+        $('cancelEdit').hidden=!editingId;
+        renderImageGrid();updateLanguage();
+        toast(t('已恢复未保存的编辑草稿','Restored unsaved draft edits'));
+      }}catch{}
   } catch (error) {
     initializationError = error.message;
     $('status').textContent = t('营销工作区暂不可用', 'Marketing workspace unavailable');
@@ -396,18 +430,19 @@ $('template').addEventListener('change', event => {
   $(id).addEventListener('input', () => {
     updateFieldCounts();
     updatePreview();
+    saveLocalDraft();
   });
 });
-$('target').addEventListener('change', updatePreview);
+$('target').addEventListener('change', () => { updatePreview(); saveLocalDraft(); });
 $('imageSearch').addEventListener('input', renderImageGrid);
 $('imageCategory').addEventListener('change', renderImageGrid);
 $('imageGrid').addEventListener('click', event => {
   const b = event.target.closest('[data-image]'); if (!b) return;
   $('image').value = b.dataset.image;
   $('legacyImageNotice').hidden = true;
-  renderImageGrid(); updatePreview();
+  renderImageGrid(); updatePreview(); saveLocalDraft();
 });
-$('imageNone').addEventListener('click', () => { $('image').value = ''; renderImageGrid(); updatePreview(); });
+$('imageNone').addEventListener('click', () => { $('image').value = ''; renderImageGrid(); updatePreview(); saveLocalDraft(); });
 $('imageUpload').addEventListener('change', event => { uploadImage(event.target.files[0]); event.target.value = ''; });
 
 $('compose').addEventListener('submit', async event => {
@@ -442,7 +477,7 @@ $('campaigns').addEventListener('click', async event => {
   }
   const publish = action === 'publish';
   const message = publish
-    ? t(`确认发送到官方频道？\n\n${campaign.title}`, `Publish to the official channel?\n\n${campaign.title}`)
+    ? t(`确认发送到实际频道 ${channelStatus?.channel || channelStatus?.title || ''}？\n配图：${campaign.image ? '有（发布前已核可用性）' : '纯文字'}\n\n${campaign.title}`, `Publish to ${channelStatus?.channel || channelStatus?.title || 'the channel'}?\nImage: ${campaign.image ? 'yes (availability checked)' : 'text only'}\n\n${campaign.title}`)
     : t(`删除这篇草稿？\n\n${campaign.title}`, `Delete this draft?\n\n${campaign.title}`);
   const confirmed = await askConfirm(publish?message:t(`确定删除「${campaign.title}」？${campaign.status==='published'?'将同时删除频道消息；若机器人无删除权限，将标记下线并提示手动删除。':'此操作不可恢复。'}`, `Delete "${campaign.title}"? ${campaign.status==='published'?'The channel post will also be deleted if the bot has permission; otherwise it is marked unpublished for manual deletion.':'This cannot be undone.'}`), publish ? t('发布', 'Publish') : t('确认删除', 'Delete'));
   if (!confirmed) return;
@@ -453,7 +488,8 @@ $('campaigns').addEventListener('click', async event => {
     await refresh();
     toast(publish ? t('已发布到频道', 'Published to channel') : result?.manual_delete_required ? t('已标记下线：机器人无权删除频道消息，请在 Telegram 频道手动删除该帖。','Marked unpublished: the bot cannot delete the channel post. Delete it manually in Telegram.') : result?.channel_deleted ? t('已下线，频道消息已删除','Unpublished and channel post deleted') : t('已删除', 'Deleted'));
   } catch (error) {
-    toast(reason(error.message));
+    /* 超时/结果未知不自动重发：先刷新记录并查频道，状态待核实时无发布按钮。 */
+    toast(publish ? t('发送结果未确认：请先查频道与下方记录，不要重复发布。', 'Result unconfirmed: check the channel and records below; do not publish again.') + ' ' + reason(error.message) : reason(error.message));
     await refresh().catch(() => {});
   } finally {
     button.disabled = false;
@@ -514,3 +550,18 @@ initialize();
  image?.addEventListener('change',()=>localStorage.setItem('hpMkImage',image.value));
 }catch{}})();
 
+
+/* v58 手机编辑/预览切换不丢稿；电脑始终左右对照。 */
+(function(){
+  const ws=$('mkWorkspace');if(!ws)return;
+  const apply=view=>{
+    document.querySelectorAll('[data-mk-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mkView===view)));
+    const mobile=window.matchMedia('(max-width:680px)').matches;
+    ws.querySelector('.compose-panel').hidden=mobile&&view==='preview';
+    ws.querySelector('.preview-panel').hidden=mobile&&view==='edit';
+    if(view==='preview')updatePreview();
+  };
+  document.querySelectorAll('[data-mk-view]').forEach(b=>b.onclick=()=>apply(b.dataset.mkView));
+  window.addEventListener('resize',()=>apply(document.querySelector('[data-mk-view][aria-pressed=true]')?.dataset.mkView||'edit'));
+  apply('edit');
+})();

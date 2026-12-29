@@ -2,7 +2,9 @@
 let kbDocs=[],kbCurrent=null,kbBusy=false,kbDirty=false,kbExtracting=false,kbExtraction=0;
 const kbCats={menu:['菜品与菜单','Menu & dishes'],culture:['东方文化','Oriental culture'],tea:['茶饮与咖啡','Tea & coffee'],brand:['品牌与服务','Brand & service'],member:['会员与营销','Membership & marketing'],service:['客户常见问题','Customer FAQ']};
 const kbCategoryName=x=>kbCats[x]?.[lang==='zh'?0:1]||x;
-const kbState=d=>d.published_revision==null?t('草稿','Draft'):d.revision===d.published_revision?t('已发布','Published'):t('有未发布更改','Unpublished edits');
+const kbState=d=>d.published_revision==null?t('草稿（未发布/已撤下）· V','Draft (unpublished/withdrawn) · V')+d.revision
+ :d.revision===d.published_revision?t('已发布 · V','Published · V')+d.revision
+ :t('已发布 V','Published V')+d.published_revision+t(' · 有未发布更改 V',' · unpublished edits V')+d.revision;
 function kbMessage(x){$('kbStatus').textContent=x}
 function kbError(x){return ({
  private_email:t('标题或正文疑似包含邮箱，请移除后再发布。','Remove possible email addresses from the title or text before publishing.'),
@@ -42,13 +44,18 @@ $('kbFile').onchange=async()=>{
 $('kbForm').onsubmit=async e=>{
  e.preventDefault();if(kbBusy||kbExtracting)return;kbBusy=true;kbButtons();kbMessage(t('正在保存…','Saving…'));
  try{const f=new FormData();if(!kbCurrent)kbCurrent={id:crypto.randomUUID(),revision:0,title:'',category:'menu',body:'',published_revision:null};f.set('id',kbCurrent.id);f.set('revision',String(kbCurrent.revision));f.set('title',$('kbTitle').value);f.set('category',$('kbCategory').value);f.set('body',$('kbBody').value);if($('kbFile').files[0])f.set('file',$('kbFile').files[0]);
- const r=await fetch('/api/operations/knowledge/save',{method:'POST',body:f});const j=await r.json();if(!r.ok)throw Error(j.error);await kbOpen(j.id);await window.kbLoad();kbMessage(t('草稿已保存 ✓ ','Draft saved ✓ ')+new Date().toLocaleTimeString('en-GB',{timeZone:'Asia/Dubai'})+t('，审核发布后青瓷才会使用。',' Dubai time. Publish after review to make it available to Qingci.'))}
+ const r=await fetch('/api/operations/knowledge/save',{method:'POST',body:f});const j=await r.json();if(!r.ok)throw Error(j.error);await kbOpen(j.id);await window.kbLoad();kbMessage(t('草稿已保存（未发布）✓ ','Draft saved ✓ ')+new Date().toLocaleTimeString('en-GB',{timeZone:'Asia/Dubai'})+t('，审核发布后青瓷才会使用。',' Dubai time. Publish after review to make it available to Qingci.'))}
  catch(e){if(e.message==='revision_conflict'&&kbCurrent){try{await kbOpen(kbCurrent.id);await window.kbLoad()}catch{}}kbMessage(kbError(e.message))}finally{kbBusy=false;kbButtons()}
 };
 async function kbPublish(on){
  if(!kbCurrent||kbBusy||on&&kbDirty)return;
- if(!await hpConfirm(on?t('确认内容准确且可向客户公开？发布后青瓷将检索这些文字。','Confirm that this is accurate and safe for customer-facing use?'):t('确定撤下已发布内容？','Remove this content from Qingci retrieval?')))return;
- kbBusy=true;kbButtons();try{await api('knowledge/'+(on?'publish':'unpublish'),{id:kbCurrent.id,revision:kbCurrent.revision});if(!kbDirty)await kbOpen(kbCurrent.id);else{kbCurrent.published_revision=null;kbCurrent.published_at=null}await window.kbLoad();kbMessage(on?t('已发布，青瓷现在可检索相关知识。','Published. Qingci can now retrieve this knowledge.'):t('已撤下，青瓷不再检索。','Unpublished; no longer retrievable.'))}catch(e){kbMessage(kbError(e.message))}finally{kbBusy=false;kbButtons()}
+ const check=on
+  ?t('发布前检查：\n· 顾客可见标题：「','Pre-publish check:\n· Guest-visible title: "')+$('kbTitle').value
+   +t('」\n· 已核对无邮箱/私人号码/订单或客户编号等个人信息\n· 版本 V','"\n· No email/private numbers/order or guest IDs\n· Version V')+kbCurrent.revision
+   +t('（与服务端一致才发布）\n发布后青瓷将检索这些文字。确认发布？',' (must match server)\nQingci will retrieve this text. Publish?')
+  :t('确定撤下已发布内容？撤下后青瓷不再检索，草稿与历史版本保留，可再发布。','Withdraw? Qingci stops retrieving it; draft and history remain for re-publish.');
+ if(!await hpConfirm(check))return;
+ kbBusy=true;kbButtons();try{await api('knowledge/'+(on?'publish':'unpublish'),{id:kbCurrent.id,revision:kbCurrent.revision});if(!kbDirty)await kbOpen(kbCurrent.id);else{kbCurrent.published_revision=null;kbCurrent.published_at=null}await window.kbLoad();kbMessage(on?t('已发布，青瓷现在可检索相关知识。','Published. Qingci can now retrieve this knowledge.'):t('已撤下，青瓷不再检索。','Unpublished; no longer retrievable.'))}catch(e){kbMessage(t('操作失败（状态未改变，请核对后重试）：','Failed (state unchanged; check and retry): ')+kbError(e.message))}finally{kbBusy=false;kbButtons()}
 }
 $('kbPublish').onclick=()=>kbPublish(true);$('kbUnpublish').onclick=()=>kbPublish(false);
 if(window.kbOwner&&location.hash==='#knowledge')window.kbLoad()
@@ -61,3 +68,11 @@ const sync=()=>{b.hidden=window.kbCanPublish===false;b.disabled=kbBusy||!kbCurre
 b.onclick=async()=>{if(!kbCurrent||kbBusy)return;const title=kbCurrent.title;
  if(!await hpConfirm(t('确定删除资料「'+title+'」？已发布内容将同时撤下，原件与历史版本一并删除，不可恢复。','Delete "'+title+'"? Published content, the original file and history will be removed permanently.'),{confirmText:t('确认删除','Delete')}))return;
  kbBusy=true;kbButtons();try{await api('knowledge/delete',{id:kbCurrent.id,confirm:true});kbFill();await window.kbLoad();kbMessage(t('资料「'+title+'」已删除。','Document "'+title+'" deleted.'))}catch(e){kbMessage(kbError(e.message))}finally{kbBusy=false;kbButtons()}};})();
+
+/* v58 知识状态说明：草稿/已发布/撤下/失败分开，营销仅草稿。 */
+(function(){
+ const note=document.createElement('p');note.className='note';note.id='kbStateNote';
+ note.textContent=t('状态区分：草稿（未发布/已撤下）青瓷不用；已发布才检索；有未发布更改时顾客仍看旧版；保存/发布失败会明确提示且状态不变。营销可写草稿，发布/撤下需老板/店长。',
+  'States: drafts (unpublished/withdrawn) are not retrieved; only published text is; unpublished edits keep the old version live; failures are explicit and change nothing. Marketing drafts only; owner/manager publish/withdraw.');
+ $('kbSummary')?.after(note);
+})();

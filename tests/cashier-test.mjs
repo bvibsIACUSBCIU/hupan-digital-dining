@@ -109,6 +109,6 @@ const ops=readFileSync('dist/client/operations-ui.js','utf8');
 for(const k of ['核单并收款','同桌合并结账','paymethods','pos_suggested','回车定位','review-collect'])
   assert.ok(ops.includes(k),'operations-ui missing '+k);
 const settle=readFileSync('dist/client/settlement.js','utf8');
-for(const k of ['同桌合并结账一键全选','定位到单','diff-alert','payMethods'])
+for(const k of ['同桌合并结账一键全选','点差额进原票','diff-alert','payMethods'])
   assert.ok(settle.includes(k),'settlement missing '+k);
 console.log('PASS cashier: auto POS no. + trace + collision bump, review-&-collect one step, merge table checkout, other method, permissions.');

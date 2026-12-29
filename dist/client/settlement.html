@@ -4,8 +4,8 @@
   <meta charset="utf-8"><meta http-equiv="Cache-Control" content="no-store">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>收银与对账 · Settlement | HU PAN</title><link rel="icon" type="image/png" sizes="32x32" href="/assets/logo.png"><link rel="icon" type="image/png" sizes="192x192" href="/assets/logo.png"><link rel="apple-touch-icon" sizes="180x180" href="/assets/logo.png">
-  <link rel="stylesheet" href="/settlement.css?v=57"><link rel="stylesheet" href="/admin.css?v=57">
-  <script src="/confirm-modal.js?v=57"></script><script defer src="/settlement.js?v=57"></script>
+  <link rel="stylesheet" href="/settlement.css?v=58"><link rel="stylesheet" href="/admin.css?v=58">
+  <script src="/confirm-modal.js?v=58"></script><script defer src="/settlement.js?v=58"></script>
 </head>
 <body>
 <header><div class="wrap bar">
@@ -63,7 +63,14 @@
       </section>
     </form>
     <section id="ledger" hidden>
-      <div class="bar"><h2 id="ledgerTitle"></h2><input type="search" id="filter" placeholder="查票号、机台或批次" data-en="Receipt, terminal or batch"></div>
+      <div class="bar"><h2 id="ledgerTitle"></h2><input type="search" id="filter" placeholder="查票号、机台或批次" data-en="Receipt, terminal or batch">
+      <select id="ticketFilter" aria-label="筛选小票 / Filter tickets">
+        <option value="">全部 / All</option><option value="diff">仅差额 / Differences</option>
+        <option value="cash">现金 / Cash</option><option value="card">刷卡 / Card</option>
+        <option value="other">其他 / Other</option><option value="refund">已退款 / Refunded</option>
+        <option value="balanced">已平 / Balanced</option>
+      </select></div>
+      <p class="muted">汇总、明细与差额可互相定位：点差额进原票，点汇总进对应明细。CSV 按当前营业日/账本导出（老板/店长）。</p>
       <div id="entries"></div>
     </section>
     <section id="report" hidden>
@@ -79,9 +86,10 @@
     <p id="refundInfo"></p>
     <label><span data-en="Refund reference and reason">退款凭据和原因</span><input id="reference" maxlength="150" required></label>
     <p data-en="Confirm the entire refund in the POS first. This entry cannot move funds.">请先在收银机确认全票已退。此处只登记，不操作资金。</p>
+    <p id="refundImpact" class="muted"></p>
     <div class="bar"><button type="button" class="quiet" id="back" data-en="Cancel">取消</button>
       <button value="confirm" class="danger" data-en="Record full refund">确认登记全退</button></div>
   </form>
 </dialog>
-<script src="/role-nav.js?v=57"></script></body>
+<script src="/role-nav.js?v=58"></script></body>
 </html>
