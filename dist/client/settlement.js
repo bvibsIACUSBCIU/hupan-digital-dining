@@ -6,6 +6,8 @@ let en=false, book=null, correction=null, tab='register', busy=false, refundId=n
 const hpConfirm=(m,o)=>window.hpConfirm(m,o);
 /* 从运营页「去收银页登记」跳来时预选该批：/settlement?order=<id> */
 const preselectOrder=new URLSearchParams(location.search).get('order');
+/* v59：未登录时登录链接保留小票预选目标，登录后回到本批。 */
+if(preselectOrder)document.getElementById('login').href='/staff-login?next=settlement&order='+encodeURIComponent(preselectOrder);
 let preselectDone=false;
 const posCodeOk=v=>/^[A-Za-z0-9][A-Za-z0-9._/-]{0,47}$/.test(String(v||'').trim());
 const t=(zh,english)=>en?english:zh;

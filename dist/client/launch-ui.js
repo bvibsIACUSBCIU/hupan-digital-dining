@@ -192,7 +192,7 @@ function drawCRM(){
 }
 async function loadCRM(){try{const j=await api('crm');crmCache=j.customers||[];drawCRM()}catch(e){inform(message(e))}}
 $('crmQuery')?.addEventListener('input',drawCRM);
-(async()=>{try{const r=await fetch('/api/staff/me');if(r.status===401){location.replace('/staff-login?next=launch');return}const j=await r.json();role=j.staff?.role;const perms=j.permissions||[];
+(async()=>{try{const r=await fetch('/api/staff/me');if(r.status===401){location.replace('/staff-login?next=launch'+(location.hash?'&hash='+encodeURIComponent(location.hash.slice(1)):''));return}const j=await r.json();role=j.staff?.role;const perms=j.permissions||[];
  const managerRole=['owner','manager'].includes(role),frontline=['cashier','waiter','cashier_waiter'].includes(role);
  if(!managerRole&&!frontline&&role!=='kitchen'&&role!=='marketing'){inform('该员工角色无权查看此页面。');return}
  $('launchContent').hidden=false;

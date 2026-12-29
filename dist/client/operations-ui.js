@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id);let lang='zh',data=null,tab='order',offset=0,loading=false,staffPermissions=[],queue='';
-let selectedId=null,detailResult=null,lastUpdatedAt=null,detailRelease=null;const t=(zh,en)=>lang==='zh'?zh:en;
+let selectedId=null,detailResult=null,lastUpdatedAt=null,detailRelease=null,detailOpen=false;const t=(zh,en)=>lang==='zh'?zh:en;
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 /* 页面内弹窗（confirm-modal.js，须在 operations.html 里排在本文件之前加载）：
    原生 confirm/prompt 在自动化浏览器会被静默取消，一律不用。 */
@@ -28,7 +28,10 @@ function showOwnerView(){
 }
 window.addEventListener('hashchange',showOwnerView);
 async function init(){try{
- const r=await fetch('/api/staff/me'),j=await r.json();if(r.status===401){location.replace('/staff-login?next=operations');return}if(!r.ok)throw Error(j.error);const staff=j.staff;
+ const r=await fetch('/api/staff/me'),j=await r.json();if(r.status===401){const q=new URLSearchParams({next:'operations'});
+   const ord=new URLSearchParams(location.search).get('order');if(ord)q.set('order',ord);
+   if(location.hash)q.set('hash',location.hash.slice(1));
+   location.replace('/staff-login?'+q);return}if(!r.ok)throw Error(j.error);const staff=j.staff;
  staffPermissions=j.permissions||[];
  if(staff.role==='marketing'&&location.hash!=='#knowledge'){location.replace('/marketing');return}
  $('launchNavLink').hidden=false;window.kbManager=['owner','manager'].includes(staff.role);
@@ -243,7 +246,7 @@ function ensureDetailLayout(){
  return layout;
 }
 function selectOrder(id,opts={}){
- selectedId=id;detailResult=opts.keepResult?detailResult:null;
+ selectedId=id;detailOpen=true;detailResult=opts.keepResult?detailResult:null;
  ensureDetailLayout();renderDetail();
  document.querySelectorAll('#list .entry-card').forEach(c=>c.setAttribute('aria-selected',String(c.dataset.orderId===id)));
  if(window.matchMedia('(max-width:860px)').matches&&opts.open!==false){
@@ -253,6 +256,10 @@ function selectOrder(id,opts={}){
  if(opts.focus!==false)$('orderDetail')?.querySelector('[data-detail-back],.detail-actions button')?.focus({preventScroll:true});
 }
 function closeDetail(){
+ /* v59 验收修复：返回队列必须真正隐藏详情层（手机全屏/电脑抽屉），
+    否则详情仍覆盖队列；刷新/切队列不得把已关闭的详情重新打开。 */
+ detailOpen=false;
+ const aside=document.getElementById('orderDetail');if(aside)aside.hidden=true;
  document.body.classList.remove('hp-detail-open');
  const release=detailRelease;detailRelease=null;release?.();
  const card=document.querySelector('#list [data-order-id="'+CSS.escape(selectedId||'')+'"] .entry-select');
@@ -269,6 +276,7 @@ function detailResultHtml(){
 function renderDetail(){
  const aside=ensureDetailLayout().querySelector('#orderDetail');
  const o=(data?.orders||[]).find(x=>x.id===selectedId);
+ if(!detailOpen){aside.hidden=true;return}
  if(!o&&!detailResult){aside.hidden=true;aside.innerHTML='';return}
  aside.hidden=false;
  if(!o){
@@ -466,11 +474,13 @@ function statusError(error){
 async function followQueue(id,action,result){
  await refresh();
  const cur=data?.orders?.find(x=>x.id===id);
- selectedId=id;
+ selectedId=id;detailOpen=true;
  detailResult=result||{title:t('已处理 · ','Done · ')+id,
   message:cur?t('当前状态：','Now: ')+word(cur.status==='ready'?(cur.delivered_at?'deliver':'ready'):cur.status)
    +' · '+t('已更新原行与本页计数，筛选与位置保留。','Row and page counts updated; filter and position kept.')
    :t('该单已离开本页列表；结果如上，点「处理下一笔」继续同队列。','This order left this page; use Next to continue in the same queue.')};
+ if(window.matchMedia('(max-width:860px)').matches){document.body.classList.add('hp-detail-open');
+  if(!detailRelease)detailRelease=window.hpShell?.pushLayer(closeDetail)}
  drawList();
 }
 async function offerClearTable(o){
@@ -874,7 +884,7 @@ async function hpBulk(status,orders,label){
  detailResult={tone:failed.length?'danger':'ok',
   title:t('批量','Bulk ')+label+t('结果：成功 ',' result: ')+ok.length+t(' 单，失败 ',' ok, ')+failed.length+t(' 单',' failed'),
   message:(ok.length?t('成功：','OK: ')+ok.join(', '):'')+(failed.length?'\n'+t('失败（状态可能已变化，请逐单核对）：','Failed (state may have changed; check each): ')+failed.join(', '):'')};
- selectedId=ok[0]||failed[0]||selectedId;drawList();
+ selectedId=ok[0]||failed[0]||selectedId;detailOpen=true;drawList();
  toast(detailResult.title);
 }
 function hpEnhance(){
