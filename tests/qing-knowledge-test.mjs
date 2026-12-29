@@ -9,9 +9,9 @@ const DB={prepare(sql){let args=[];const s={bind(...a){args=a;return s},async fi
 const bucket=new Map(),e={DB,KB_FILES:{put:async(k,d)=>bucket.set(k,d),get:async k=>bucket.has(k)?{body:bucket.get(k)}:null,delete:async k=>bucket.delete(k)},QING_AI_BASE_URL:'https://modelflare.dev/v1',QING_AI_MODEL:'test',QING_AI_KEY:'example'};
 const ctx={SITE:'https://example.test',json:(x,s=200)=>Response.json(x,{status:s}),bad:(error,s=400)=>Response.json({error},{status:s}),staffSession:async r=>r.headers.get('x-role')?{role:r.headers.get('x-role'),id:'owner-1'}:null};
 async function req(path,role='owner',body){const headers={'x-role':role,origin:ctx.SITE};if(body&&!(body instanceof FormData))headers['content-type']='application/json';return knowledgeApi(new Request(ctx.SITE+'/api/operations/knowledge'+path,{method:body?'POST':'GET',headers,...(body?{body:body instanceof FormData?body:JSON.stringify(body)}:{})}),e,ctx)}
-assert.equal((await req('','')).status,401);assert.equal((await req('','cashier')).status,403);assert.equal((await req('','manager')).status,403);
+assert.equal((await req('','')).status,401);assert.equal((await req('','cashier')).status,403);assert.equal((await req('','manager')).status,200,'店长知识全权');assert.equal((await req('','marketing')).status,200,'营销知识草稿');
 const form=new FormData();form.set('title','青花瓷文化');form.set('category','culture');form.set('body','青花瓷使用钴料绘画；湖畔测试知识：蓝白餐具。');form.set('file',new File(['test doc'],'文化.txt',{type:'text/plain'}));
-assert.equal((await req('/save','manager',form)).status,403);
+assert.equal((await req('/save','cashier',form)).status,403);assert.equal((await req('/publish','marketing',{id:'00000000-0000-0000-0000-000000000000',revision:1})).status,403,'营销不可发布知识');
 let s=await (await req('/save','owner',form)).json();assert.equal(s.revision,1);
 assert.equal(bucket.size,1);
 assert.equal((await retrieveKnowledge(e,'青花瓷是什么')).length,0);

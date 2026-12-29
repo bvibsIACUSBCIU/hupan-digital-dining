@@ -113,7 +113,7 @@ export async function submit(e,ctx,user,x,helpers,manual){
 
 export async function changeOrder(e,ctx,user,x,guest=false){
  const {bad,json}=ctx;
- if(!guest&&!permitted(user,'manage_orders'))return bad('staff_permission_denied',403);
+ if(!guest&&!permitted(user,'manage_orders')&&!(permitted(user,'kitchen')&&x?.status==='ready'))return bad('staff_permission_denied',403);
  if(!x||typeof x.id!=='string')return bad('invalid_request');
  const o=await e.DB.prepare('SELECT * FROM guest_orders WHERE id=?'+(guest?' AND user_id=? AND '+openOrder:'')).bind(x.id,...(guest?[user.id]:[])).first();
  if(!o)return bad('not_found',404);

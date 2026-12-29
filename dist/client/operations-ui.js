@@ -21,7 +21,7 @@ function reason(k){return ({staff_login_required:t('请从独立员工登录入�
 async function api(path,body){const r=await fetch('/api/operations/'+path,body===undefined?{}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error||'request_failed');return j}
 function showOwnerView(){
  const owner=window.kbOwner===true,knowledge=owner&&location.hash==='#knowledge';
- $('ownerMenu').hidden=!owner;$('kbPanel').hidden=!knowledge;$('operationsOverview').hidden=knowledge;
+ $('ownerMenu').hidden=!window.kbManager;$('kbPanel').hidden=!knowledge;$('operationsOverview').hidden=knowledge||window.kbDraftOnly===true;
  $('ownerKnowledge').toggleAttribute('aria-current',knowledge);if(knowledge)$('ownerKnowledge').setAttribute('aria-current','page');
  $('ownerOverview').toggleAttribute('aria-current',!knowledge);if(!knowledge)$('ownerOverview').setAttribute('aria-current','page');
  if(knowledge)window.kbLoad?.();
@@ -30,8 +30,13 @@ window.addEventListener('hashchange',showOwnerView);
 async function init(){try{
  const r=await fetch('/api/staff/me'),j=await r.json();if(r.status===401){location.replace('/staff-login?next=operations');return}if(!r.ok)throw Error(j.error);const staff=j.staff;
  staffPermissions=j.permissions||[];
- if(staff.role==='marketing'){location.replace('/marketing');return}
- $('launchNavLink').hidden=!['owner','manager'].includes(staff.role);window.kbOwner=staff.role==='owner';showOwnerView()
+ if(staff.role==='marketing'&&location.hash!=='#knowledge'){location.replace('/marketing');return}
+ $('launchNavLink').hidden=false;window.kbManager=['owner','manager'].includes(staff.role);
+ window.kbOwner=window.kbManager||staff.role==='marketing';window.kbDraftOnly=staff.role==='marketing';
+ window.kbCanPublish=window.kbManager;showOwnerView();
+ if(window.kbDraftOnly){$('workspaceTitle').textContent=t('营销工作台 · 青瓷知识草稿','Marketing · Knowledge drafts');
+  $('locked').hidden=true;$('studio').hidden=false;$('logout').hidden=false;
+  $('status').textContent=t('已授权 · 营销可保存草稿，发布需老板/店长','Authorized · Drafts only; publishing needs owner/manager');return}
  $('marketingNav').hidden=!staffPermissions.includes('marketing');$('staffNav').hidden=!staffPermissions.includes('staff');$('logout').hidden=false;
  await refresh(true);$('locked').hidden=true;$('studio').hidden=false;
  $('status').textContent=t('已授权 · '+(staff.label||staff.name)+' · 迪拜时间','Authorized · '+(staff.label||staff.name)+' · Dubai time');
@@ -51,6 +56,7 @@ const progress={
 };
 const word=k=>progress[k]?.[lang==='zh'?0:1]||k;
 function actions(o){
+ if(data.kitchen)return o.status==='preparing'?'<div class="opactions"><button class="primary" data-act="ready" data-id="'+esc(o.id)+'">'+t('备妥','Mark ready')+'</button></div>':'';
  if(!data.canManageOrders||o.payment_method==='usdt')return '';
  const b=(action,zh,en)=>`<button class="tertiary" data-act="${action}" data-id="${esc(o.id)}">${t(zh,en)}</button>`;
  let html='';
@@ -118,15 +124,16 @@ function drawList(){
 function draw(){
  $('serviceMode').textContent=data.paused?t('暂停接单','Paused'):data.live?t('正式营业','Live service'):t('演练','Trial');
  const manager=['owner','manager'].includes(data.role);$('notify').checked=data.notify;
- const title=({owner:t('经营工作台','Business dashboard'),manager:t('门店营运工作台','Service dashboard'),cashier:t('收银工作台','Cashier workspace'),waiter:t('桌台与核单','Tables & order review'),cashier_waiter:t('服务与收银工作台','Service & cashier workspace'),kitchen:t('厨房 POS 备餐看板','Kitchen POS board')})[data.role];
+ const title=({owner:t('老板驾驶舱','Owner cockpit'),manager:t('店长指挥台','Manager command'),cashier:t('收银台','Cashier desk'),waiter:t('服务员 · 订单与上桌','Waiter · Orders & serving'),cashier_waiter:t('收银兼服务员 · 双模式','Cashier & waiter · Dual mode'),kitchen:t('厨房 KDS 出餐屏','Kitchen KDS')})[data.role];
  if(title)$('workspaceTitle').textContent=title;
  $('queueScope').textContent=data.kitchen?t('仅显示本页已录 POS 的批次','POS batches on this page') :t('当前页分组 · 自己认领的订单优先','This page · My claimed orders first');
  $('opmetrics').hidden=!manager;$('funnelPanel').hidden=!manager;$('notifySection').hidden=!data.canAlert;
  $('resTab').hidden=!data.canManageReservations;$('sandboxPanel').hidden=true;$('qingPanel').hidden=!manager;
  $('paymentFilter').hidden=data.kitchen||data.role==='waiter';
  $('search').placeholder=t('当前页桌号、开单号、订单号、电话','Table, POS, order ID, phone');
- $('serviceNav').innerHTML=(data.canManageOrders?`<a href="/tables">${t('桌台与桌码','Tables & QR')}</a><a href="/?staff=1&view=menu">${t('代录自提或外卖','Manual order')}</a>`:'')+(staffPermissions.includes('manage_reservations')?'<a href="/reservations">'+t('预约与营业时间','Bookings & hours')+'</a>':'')+(staffPermissions.includes('financial_view')?'<a href="/settlement">'+t('收银与日结','Settlement')+'</a>':'')+(data.kitchen?t('仅查看收银机已录入批次 · 以收银机出单为准','Read only · Follow POS tickets only'):'');
+ $('serviceNav').innerHTML=(data.canManageOrders?`<a href="/tables">${t('桌台地图','Table map')}</a><a href="/?staff=1&view=menu">${t('代录订单','Manual order')}</a>`:'')+(staffPermissions.includes('manage_reservations')?'<a href="/reservations">'+t('预约','Bookings')+'</a>':'')+(staffPermissions.includes('financial_view')?'<a href="/settlement">'+t('收银与日结','Settlement')+'</a>':'')+(staffPermissions.includes('menu')?'<a href="/launch#products">'+t('菜单售罄/改价','Menu & sold out')+'</a>':'')+(data.kitchen?'<a href="/launch#products">'+t('售罄标记','Mark sold out')+'</a><span>'+t('备餐以已录 POS 批次为准，备妥后点「备妥」','Cook POS-entered batches; tap Mark ready when done')+'</span>':'');
  drawList();
+ if(data.role==='owner'){const ov=$('operationsOverview'),m=$('opmetrics');if(m&&ov.firstElementChild!==m)ov.prepend(m)}
  if(manager){drawMetrics();drawAttribution();loadQingMetrics();api('settlement').then(j=>{$('actualTotal').textContent=j.mode==='live'?money(j.total.net_fils):'—'}).catch(()=>{})}
 }
 function statusError(error){
