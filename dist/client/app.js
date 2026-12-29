@@ -142,7 +142,12 @@ function add(i,n=1,note=''){
  line.qty=Math.max(0,line.qty+n);
  if(note)line.note=note;
  if(line.qty)S.cart[dish.id]=line;else delete S.cart[dish.id];
- persist();render();
+ persist();
+ // On the menu page, update only this dish's stepper, the basket dock, the
+ // header badge and the summary — rebuilding the dish list would destroy the
+ // photo nodes and make the page flash (Beta 2026-12-30 phone feedback).
+ if(S.page==='menu'&&document.getElementById('plates')){updateDishAction(dish);updateCartChrome()}
+ else render();
  if(n>0)toast(T('Added to your basket','已加入购物车'));
 }
 let availabilitySeq=0,loyalty=null;
@@ -432,7 +437,7 @@ function mountApp(){
  const actions=new Map(Object.entries({
   go,language,loginPage,logout,openMenu,book,channel,menuCategory,toggleMenuBasket,selectDish,add,reduceLine,refreshTable,bindTable,
   applyCoupon,chooseCoupon,removeCoupon,
-  go,language,loginPage,logout,openMenu,book,channel,menuCategory,toggleMenuBasket,selectDish,add,reduceLine,refreshTable,bindTable,openBindSheet,clearMenuSearch,
+  go,language,loginPage,logout,openMenu,book,channel,menuCategory,toggleMenuBasket,selectDish,add,reduceLine,refreshTable,bindTable,openBindSheet,bindBarPrimary,clearMenuSearch,
   retryTelegramSignIn,joinLoyalty,saveProfile,loadMyActivity,locateGuest,demo,updateRequest,reviewForm,showOrder,
   chooseQTime,addQingDishes,askPrompt:i=>askQ(prompts()[i]),restartQ:()=>{Q=freshQ();render();scrollPageTop()},
   addFromDetail:i=>add(i,1,document.getElementById('item-note')?.value||''),
@@ -453,6 +458,7 @@ function mountApp(){
  appRoot.addEventListener('input',({target})=>{
   if(target.id==='menu-search'){S.query=target.value;renderMenuResults()}
   if(target.id==='bind-table-input')bindTableDraft=target.value;
+  if(target.id==='bind-inline-input'){bindTableDraft=target.value;syncBindBarButton()}
   if(target.dataset.lineNote!==undefined)lineNote(Number(target.dataset.lineNote),target.value);
  });
  appRoot.addEventListener('submit',event=>{

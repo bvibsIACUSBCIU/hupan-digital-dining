@@ -1,6 +1,6 @@
 'use strict';
 const catalogDiagnosticsData=document.documentElement.dataset;
-catalogDiagnosticsData.diningVersion='v62';
+catalogDiagnosticsData.diningVersion='v63';
 let tableCode=new URLSearchParams(location.search).get('table');
 // Telegram deep link: t.me/<bot>?startapp=t_<32-hex code> (a bare code also works).
 if(!tableCode){
@@ -70,7 +70,10 @@ function endTable(){
 }
 function tableInfo(){
  if(S.fulfil!=='dinein')return '';
- if(!tableCode)return '<div class="notice table-context" role="status"><span>'+T('Browse first — bind your table before submitting.','可先选菜，提交前绑定桌台。')+'</span>'+btn(T('Scan table QR','扫桌码'),'openBindSheet','outline')+'</div>';
+ if(!tableCode)return '<div class="notice table-context bind-bar" role="status"><span>'+T('Browse first — bind your table before submitting.','可先选菜，提交前绑定桌台。')+'</span>'+
+  '<div class="bind-inline"><input id="bind-inline-input" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="'+T('Enter or paste the table code','输入或粘贴桌码')+'" aria-label="'+T('Table code','桌码')+'" value="'+E(bindTableDraft)+'">'+
+  '<button type="button" class="btn primary bind-bar-btn" data-bind-bar-btn '+actionAttrs('bindBarPrimary')+'>'+E(bindBarLabel())+'</button></div>'+
+  '<button type="button" class="bind-more" '+actionAttrs('openBindSheet')+'>'+T('More ways to bind','更多绑定方式')+'</button></div>';
  const state=tableLoading||!identityReady?T('Checking your table…','正在确认桌台…'):
   tableEnded?T('This visit has ended. Ask staff for the current QR code.','本轮用餐已结束，请向服务员获取当前桌码。'):
   !table?T('Table code unavailable. Ask staff or refresh.','桌码暂不可用，请联系服务员或刷新。'):
@@ -107,9 +110,7 @@ function renderBindSheet(){
   try{const text=await navigator.clipboard.readText();const input=sheet.querySelector('#bind-table-input');input.value=text;bindTableDraft=text;input.focus()}catch{toast(T('Paste is unavailable. Long-press the field to paste.','无法自动读取剪贴板，请长按输入框粘贴。'))}
  });
  sheet.querySelector('[data-bind-scan]').addEventListener('click',()=>{
-  const web=window.Telegram?.WebApp;
-  if(web?.showScanQrPopup){try{web.showScanQrPopup({text:T('Scan the table QR code','扫描桌上二维码')},text=>{const input=sheet.querySelector('#bind-table-input');if(input){input.value=String(text||'');bindTableDraft=input.value}bindTable();return true})}catch{toast(T('Scanning is unavailable. Paste the code instead.','扫码不可用，请粘贴桌码。'))}}
-  else toast(T('Scanning is unavailable here. Paste the table code instead.','当前环境不支持扫码，请粘贴桌码。'));
+  scanTableQr(text=>{const input=sheet.querySelector('#bind-table-input');if(input){input.value=text;bindTableDraft=text}bindTable(text)});
  });
  sheet.querySelector('#bind-table-input').addEventListener('input',event=>{bindTableDraft=event.target.value});
  sheet.querySelector('#bind-table-input').focus();
@@ -123,8 +124,31 @@ function parseTableCodeInput(raw){
   text.match(/^([0-9a-f]{32})$/i);
  return match?match[1].toLowerCase():null;
 }
-async function bindTable(){
- const code=parseTableCodeInput(document.getElementById('bind-table-input')?.value??bindTableDraft);
+// The bind bar's single button: with text in the field it binds; empty it scans.
+function bindBarLabel(){return bindTableDraft.trim()?T('Bind','绑定'):T('Scan table QR','扫桌码')}
+function syncBindBarButton(){
+ const button=document.querySelector('[data-bind-bar-btn]');
+ if(button)button.textContent=bindBarLabel();
+}
+function scanTableQr(onText){
+ const web=window.Telegram?.WebApp;
+ if(web?.showScanQrPopup){
+  try{web.showScanQrPopup({text:T('Scan the table QR code','扫描桌上二维码')},text=>{if(onText)onText(String(text||''));return true});return}
+  catch{/* fall through to the unavailable notice */}
+ }
+ toast(T('Scanning is unavailable here. Enter or paste the table code instead.','当前环境不支持扫码，请直接输入或粘贴桌码。'));
+}
+function bindBarPrimary(){
+ const input=document.getElementById('bind-inline-input');
+ const raw=(input?.value??bindTableDraft).trim();
+ if(!raw){
+  scanTableQr(text=>{bindTableDraft=text;const field=document.getElementById('bind-inline-input');if(field)field.value=text;syncBindBarButton();bindTable(text)});
+  return;
+ }
+ bindTable(raw);
+}
+async function bindTable(raw){
+ const code=parseTableCodeInput(raw??document.getElementById('bind-table-input')?.value??document.getElementById('bind-inline-input')?.value??bindTableDraft);
  if(!code)return toast(T('Table code not recognised. Paste the QR link or the full code — a table number alone cannot bind.','未识别桌码。请粘贴桌码链接或输入完整桌码，仅输入桌号无法绑定。'));
  tableCode=code;table=null;tableEnded=false;S.fulfil='dinein';
  try{
@@ -340,11 +364,30 @@ function foodPage(id){
  <p>${E(tm(d,'desc'))}</p><p>${E(d.allergens||T('Please tell staff about any allergies or spice preferences.','如有过敏或辣度要求，请告知服务员。'))}</p>
  ${!d.available||!d[S.fulfil]||selectionBlocked()?contactLinks():`<textarea id="item-note" maxlength="300" placeholder="${T('Special requests','做法要求')}"></textarea>${btn(T('Add to basket','加入购物车'),['addFromDetail',i])}${basketLink(T('View basket','查看购物车'),'btn outline')}`}</section></div>`;
 }
-function dishRow(d,i){
- const qty=Number(S.cart[d.id]?.qty)||0;
- const stepper=qty?`<div class="plate-stepper"><button type="button" class="step-minus" aria-label="${T('Remove one','减少一份')}" ${actionAttrs(['add',i,-1])}>${icon('minus')}</button><span data-plate-qty="${E(d.id)}">${qty}</span><button type="button" class="step-plus" aria-label="${T('Add one','增加一份')}" ${actionAttrs(['add',i])}>${icon('plus')}</button></div>`
+function dishActionHtml(d){
+ const i=menu.findIndex(x=>x.id===d.id),qty=Number(S.cart[d.id]?.qty)||0;
+ return qty?`<div class="plate-stepper"><button type="button" class="step-minus" aria-label="${T('Remove one','减少一份')}" ${actionAttrs(['add',i,-1])}>${icon('minus')}</button><span data-plate-qty="${E(d.id)}">${qty}</span><button type="button" class="step-plus" aria-label="${T('Add one','增加一份')}" ${actionAttrs(['add',i])}>${icon('plus')}</button></div>`
   :`<button type="button" class="plus-dish" aria-label="${T('Add ','加入')}${E(tm(d,'name'))}" ${actionAttrs(['add',i])}>${icon('plus')}</button>`;
- return `<article class="plate-row">
+}
+// Incremental cart updates: swap only the dish's own stepper slot so its photo
+// node (and every other row) survives — no list rebuild, no image flash.
+function updateDishAction(d){
+ for(const slot of document.querySelectorAll('[data-plate-action="'+d.id+'"]'))slot.innerHTML=dishActionHtml(d);
+}
+function updateCartChrome(){
+ const entry=document.querySelector('[data-basket-entry]');
+ if(entry){
+  let badge=entry.querySelector('em'),count=qtyTotal();
+  if(count&&!badge){badge=document.createElement('em');entry.append(badge)}
+  if(count)badge.textContent=count;else badge?.remove();
+ }
+ renderMenuBasket();
+ const summary=document.getElementById('menu-summary');
+ if(summary)setMarkup(summary,menuSummary());
+}
+function dishRow(d,i){
+ const stepper=`<span class="plate-action" data-plate-action="${E(d.id)}">${dishActionHtml(d)}</span>`;
+ return `<article class="plate-row" data-dish-id="${E(d.id)}">
  <button type="button" class="plate-photo" ${actionAttrs(['selectDish',i])} aria-label="${E(tm(d,'name'))}">${picture(d)}</button>
  <div class="plate-main"><button type="button" class="plate-name" ${actionAttrs(['selectDish',i])}>${E(tm(d,'name'))}</button>
  <small>${E(tm(d,'desc')||tags(d))}</small>
@@ -353,17 +396,17 @@ function dishRow(d,i){
 function menuResults(){
  const query=S.query.trim().toLowerCase();
  const rows=menu.map((d,i)=>({d,i})).filter(({d})=>(d[S.fulfil]||d.inquiry)&&d.active&&
- (S.filter==='all'||d.group===S.filter)&&(d.name+d.nameZh).toLowerCase().includes(query));
+ (d.name+d.nameZh).toLowerCase().includes(query));
  if(!rows.length)return '<p class="menu-empty">'+T('No matching dishes. ','没有匹配的菜品。')+(query?btn(T('Clear search','清空搜索'),'clearMenuSearch','outline'):'')+'</p>';
- if(S.filter!=='all'||query)return rows.map(({d,i})=>dishRow(d,i)).join('');
+ if(query)return rows.map(({d,i})=>dishRow(d,i)).join('');
  const categories=[...launchCfg.categories];
  const rank=c=>menuCategoryOrder.get(c.id)??menuCategoryOrder.size;
  categories.sort((a,b)=>rank(a)-rank(b));
  const byGroup=new Map();
  for(const row of rows){const list=byGroup.get(row.d.group)||[];list.push(row);byGroup.set(row.d.group,list)}
  return categories.filter(c=>byGroup.has(c.id)).map(c=>
-  '<section class="menu-group"><h2>'+E(T(c.nameEn||c.name,c.nameZh)||c.id)+'</h2>'+byGroup.get(c.id).map(({d,i})=>dishRow(d,i)).join('')+'</section>'
- ).join('')+[...byGroup.keys()].filter(id=>!categories.some(c=>c.id===id)).map(id=>'<section class="menu-group">'+byGroup.get(id).map(({d,i})=>dishRow(d,i)).join('')+'</section>').join('');
+  '<section class="menu-group" id="menu-group-'+E(c.id)+'" data-menu-group="'+E(c.id)+'"><h2>'+E(T(c.nameEn||c.name,c.nameZh)||c.id)+'</h2>'+byGroup.get(c.id).map(({d,i})=>dishRow(d,i)).join('')+'</section>'
+ ).join('')+[...byGroup.keys()].filter(id=>!categories.some(c=>c.id===id)).map(id=>'<section class="menu-group" id="menu-group-'+E(id)+'" data-menu-group="'+E(id)+'">'+byGroup.get(id).map(({d,i})=>dishRow(d,i)).join('')+'</section>').join('');
 }
 function clearMenuSearch(){S.query='';const input=document.getElementById('menu-search');if(input)input.value='';renderMenuResults()}
 const menuCategoryOrder=new Map([
@@ -376,14 +419,43 @@ function syncMenuCategory(){
  for(const button of document.querySelectorAll('#menu-categories button')){
   const selected=button.dataset.category===S.filter;
   button.setAttribute('aria-pressed',String(selected));
-  if(selected)button.scrollIntoView({block:'nearest',inline:'nearest'});
+  if(selected){
+   const bar=button.parentElement;
+   if(!bar)continue;
+   // Bring the active chip/rail item into view inside its own bar only —
+   // never scroll the page itself from here (the scroll-spy calls this).
+   if(bar.scrollWidth>bar.clientWidth)bar.scrollTo({left:button.offsetLeft-bar.clientWidth/2+button.clientWidth/2,behavior:'smooth'});
+   else if(bar.scrollHeight>bar.clientHeight)bar.scrollTo({top:button.offsetTop-bar.clientHeight/2+button.clientHeight/2,behavior:'smooth'});
+  }
  }
 }
 function menuCategory(id){
  S.filter=id;
  syncMenuCategory();
- renderMenuResults();
+ if(id==='all'){scrollPageTop();return}
+ const el=document.getElementById('menu-group-'+id);
+ if(el)el.scrollIntoView({block:'start',behavior:'smooth'});
 }
+// Scroll-spy: as the dish list scrolls, highlight the chip of the group in view.
+let menuSpyQueued=false;
+function menuSpy(){
+ if(S.page!=='menu'||S.query)return;
+ const groups=document.querySelectorAll('#plates .menu-group[data-menu-group]');
+ if(!groups.length)return;
+ let current='all';
+ for(const group of groups){
+  if(group.getBoundingClientRect().top<=150)current=group.dataset.menuGroup;
+  else break;
+ }
+ if(current!==S.filter){S.filter=current;syncMenuCategory()}
+}
+function queueMenuSpy(){
+ if(menuSpyQueued)return;
+ menuSpyQueued=true;
+ requestAnimationFrame(()=>{menuSpyQueued=false;menuSpy()});
+}
+addEventListener('scroll',queueMenuSpy,{passive:true});
+document.getElementById('app')?.addEventListener('scroll',queueMenuSpy,{passive:true});
 function categoryButton(id,label){
  return `<button type="button" class="menu-category" data-category="${E(id)}" ${actionAttrs(['menuCategory',id])}>${E(label)}</button>`;
 }
@@ -458,7 +530,9 @@ function lineNote(n,v){const k=cartLines()[n]?.id;if(k)S.cart[k].note=v}
 function reduceLine(n){
  const k=cartLines()[n]?.id;if(working||!k)return;
  if(--S.cart[k].qty===0)delete S.cart[k];
- persist();render();
+ persist();
+ if(S.page==='menu'&&document.getElementById('plates')){const dish=menu.find(d=>d.id===k);if(dish)updateDishAction(dish);updateCartChrome()}
+ else render();
 }
 function validCart(){return catalogReady&&qtyTotal()>0&&cartLines().every(l=>menu.some(d=>d.id===l.id&&d.available&&d[S.fulfil]&&(d.stock==null||l.qty<=d.stock)))}
 const signIn=p=>btn(T('Sign in with Telegram','使用 Telegram 登录'),['loginPage',p],'primary',true)+contactLinks();
@@ -582,13 +656,23 @@ function book(occasion='casual',suggestion=null){
  if(suggestion)Object.assign(S.bookingDraft,suggestion);
  S.occasion=occasion;S.qNote='';go('reserve');
 }
+function tgIdentity(){
+ const u=window.Telegram?.WebApp?.initDataUnsafe?.user||{};
+ return {username:typeof u.username==='string'?u.username:(S.user?.username||''),
+  name:[u.first_name,u.last_name].filter(Boolean).join(' ')||(S.user?.name||''),
+  id:u.id??S.user?.id??null};
+}
 function reservePage(){
  const d=S.bookingDraft;
+ const tg=tgIdentity();
+ const tgAuto=tg.username?'@'+tg.username.replace(/^@+/,''):'';
+ const tgField=field('telegram_username',T('Telegram account (@username)','Telegram 账户（@用户名）'),'text','autocomplete="off" autocapitalize="none" spellcheck="false"',d.telegram_username??tgAuto)+
+  (!tg.username&&tg.name?'<p class="small">'+T('No Telegram username on your account ('+E(tg.name)+'). You can type your @username here.','你的 Telegram 账户（'+E(tg.name)+'）未设置用户名，可在此手动填写 @用户名。')+'</p>':'');
  return pageHeading(T('Reservations','预订餐桌'),T('Request 1–7 days ahead. Staff confirmation required.','可提前 1–7 天申请，须经员工确认。'))+warning()+catalogNotice()+
  (!catalogReady?'':referenceCatalog()||launchCfg.paused?contactLinks():!identityReady?telegramSignInNotice():!S.user?telegramSignInNotice()+signIn('reserve'):`<form class="order-form" id="booking">
  ${whenField(1,d.date)}${field('guests',T('Guests','人数'),'number','min="1" max="30"',d.guests??S.guests)}
  <label>${T('Dubai time','迪拜时间')}<select name="time" required><option value="">…</option></select></label>
- ${contactFields(d)}${notesField(d)}${qtyTotal()?'<label><input style="width:auto" type="checkbox" name="preorder" '+(d.preorder?'checked':'')+'>'+T('Share basket as preferences only','将购物车作为偏好，不预留库存')+'</label>':''}
+ ${contactFields(d)}${tgField}${notesField(d)}${qtyTotal()?'<label><input style="width:auto" type="checkbox" name="preorder" '+(d.preorder?'checked':'')+'>'+T('Share basket as preferences only','将购物车作为偏好，不预留库存')+'</label>':''}
  ${submitButton(T('Request a table','提交预约申请'),d)}</form>${contactLinks()}`);
 }
 async function checkAvailability(){

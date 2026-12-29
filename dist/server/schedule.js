@@ -148,6 +148,14 @@ export async function publicHours(e,date){
   return {closed:false,opening:h.opening,cutoff:h.cutoff,closing:h.closing};
 }
 
+const tgEnsured=new WeakSet();
+async function ensureReservationTg(e){
+ if(!e?.DB||tgEnsured.has(e.DB))return;
+ const cols=await e.DB.prepare("SELECT name FROM pragma_table_info('guest_reservations')").all();
+ if(!(cols.results||[]).some(c=>c.name==='tg_user_id'))
+  await e.DB.prepare("ALTER TABLE guest_reservations ADD COLUMN tg_user_id TEXT").run();
+ tgEnsured.add(e.DB);
+}
 function customer(row){
   const {id,date,time,guests,occasion,status,created_at,updated_at,staff_note,mode,table_id}=row;
   return {id,date,time,guests,occasion,status,created_at,updated_at,staff_note,mode,table_id,
@@ -195,13 +203,20 @@ async function submit(e,ctx,user,x,manual){
   const source=manual?x.source:['telegram_direct','telegram_bot','whatsapp','web'].includes(x.source)?x.source:'web';
   const sid=!manual&&uuid(x.sid)?x.sid:null, campaign=!manual&&uuid(x.campaign)?x.campaign:null;
   const id='RS-'+crypto.randomUUID().toUpperCase(),ts=Date.now(), check=unchanged(days);
-  const values=[id,uid,x.key,manual?'':clean(user.name,120),manual?'':clean(user.username,64),name,phone,
+  await ensureReservationTg(e);
+  // The form's Telegram field wins when it holds a valid @username; otherwise
+  // fall back to the signed-in Telegram account. The TG user id always comes
+  // from the verified session, never from the request body.
+  const tgRaw=typeof x.telegram_username==='string'?x.telegram_username.trim().replace(/^@+/,''):'';
+  const tgUsername=manual?'':(/^[A-Za-z0-9_]{5,32}$/.test(tgRaw)?tgRaw:clean(user.username,64));
+  const tgUserId=manual?null:(user.id!=null?String(user.id):null);
+  const values=[id,uid,x.key,manual?'':clean(user.name,120),tgUsername,name,phone,
     date,time,guests,occasion,budget,clean(x.note,800),source,campaign,sid,ts,ts,mode,JSON.stringify(preorder),
-    manual?user.id:null,manual?x.minimum_fils??null:null,manual?x.deposit_fils??null:null,service];
+    manual?user.id:null,manual?x.minimum_fils??null:null,manual?x.deposit_fils??null:null,service,tgUserId];
   const result=await e.DB.prepare(`INSERT INTO guest_reservations(
       id,user_id,client_key,telegram_name,telegram_username,contact_name,phone,date,time,guests,
       occasion,budget_fils,notes,source,campaign,session_id,created_at,updated_at,mode,preorder_json,
-      entered_by,minimum_fils,deposit_fils,service_day)
+      entered_by,minimum_fils,deposit_fils,service_day,tg_user_id)
     SELECT ${values.map(()=>'?').join(',')} WHERE ${check.sql}
       AND EXISTS(SELECT 1 FROM dining_tables WHERE enabled=1 AND capacity>=?)
       AND COALESCE((SELECT json_extract(body,'$.paused') FROM restaurant_settings WHERE id=1),0)=0

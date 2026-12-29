@@ -63,6 +63,18 @@ function card(r){
   if(r.table_id) el.append(node('p','桌位 · Table  '+r.table_id+'  '+(table?.area||'')));
   el.append(node('p',r.phone+'  ·  '+option(manual.elements.occasion,r.occasion)+'  ·  '+option(manual.elements.source,r.source)
     +(r.entered_by?'  ·  经办 / Staff '+r.entered_by:'')));
+  const tgUser=String(r.telegram_username||'').replace(/^@+/,'');
+  if(tgUser||r.telegram_name){
+    const tgLine=node('p','Telegram · ');
+    if(tgUser){
+      const link=node('a','@'+tgUser);
+      link.href='https://t.me/'+encodeURIComponent(tgUser);
+      link.target='_blank';link.rel='noopener';
+      tgLine.append(link);
+    }else tgLine.append(document.createTextNode(r.telegram_name));
+    if(r.tg_user_id)tgLine.append(document.createTextNode('  ·  ID '+r.tg_user_id));
+    el.append(tgLine);
+  }
   if(r.guest_notice==='failed'||r.guest_notice==='pending')
     el.append(node('p','通知未确认，请电话联系 · Please follow up by phone','warn'));
   if(r.notes) el.append(node('p',r.notes,'note'));
