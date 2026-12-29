@@ -38,7 +38,7 @@
     const d=await r.json();total=d.total;
     $('auditStatus').textContent='全角色编辑行为记录 · 只增不删 · 迪拜时间';
     $('auditPanel').hidden=false;
-    $('auditRows').insertAdjacentHTML('beforeend',d.events.map(row).join('')||'<tr><td colspan="9">无符合条件的记录</td></tr>');
+    $('auditRows').insertAdjacentHTML('beforeend',d.events.map(row).join('')||'<tr><td colspan="9">无符合条件的记录，可放宽筛选（清空关键词/日期）后重试</td></tr>');
     offset+=d.events.length;
     $('auditCount').textContent='共 '+total+' 条，已显示 '+Math.min(offset,total)+' 条';
     $('auditMore').hidden=offset>=total;

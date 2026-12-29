@@ -119,7 +119,7 @@ function renderBatches(selected){
     label.dataset.orderId=order.id;label.append(check,meta,el('b',money(order.total_fils)));
     $('batches').append(label);
   }
-  if(!$('batches').children.length) $('batches').append(el('p',t('没有待结批次','No open batches'),'muted'));
+  if(!$('batches').children.length) $('batches').append(el('p',t('没有待结批次。顾客订单核单后会出现在这里，也可去运营页看待核队列。','No open batches. Reviewed orders appear here; check the review queue in Operations.'),'muted'));
   preview();
 }
 function addItem(item={}){
@@ -232,7 +232,7 @@ function renderTickets(){
     article.append(bar,detail);
     $('entries').append(article);
   }
-  if(!$('entries').children.length) $('entries').append(el('p',t('没有符合条件的小票','No matching receipts'),'muted'));
+  if(!$('entries').children.length) $('entries').append(el('p',t('没有符合条件的小票，换个日期或支付方式试试。','No matching receipts. Try another date or method.'),'muted'));
 }
 function render(){
   paintMethodAvailability();

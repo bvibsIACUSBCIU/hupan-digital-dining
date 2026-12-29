@@ -31,6 +31,10 @@ Guest orders start in dine-in mode. Guests can choose dishes before scanning a t
 - `LAUNCH.md` — readiness and V22 features.
 - `TELEGRAM.md` — Telegram setup and version history.
 
+
+## Role-based admin pages (v52–v56) and legacy compatibility
+Staff land on role homepages (owner cockpit / manager command / cashier desk / waiter table map / kitchen KDS / marketing) with a role-scoped navigation bar (bottom bar on narrow screens). Legacy URLs are intentionally kept for one more cycle because bot buttons and bookmarks deep-link to them: `/operations` (orders + Qingci knowledge `#knowledge`), `/launch` (menu/settings/finance/CRM/loyalty panels), `/tables`, `/settlement`, `/reservations`, `/marketing`, `/staff`, `/audit`. No page is orphaned; each is now a role module reached from the role nav, and server-side permissions still gate every API. Revisit redirecting `/launch` panels into role pages only after bot deep links are migrated.
+
 ## Development/deployment
 Run tests: `for f in tests/*.mjs; do node "$f" || exit 1; done`.
 Local development: `tools/migrate.sh` applies migrations to the local database only, then `tools/dev.sh` serves the Worker at `http://127.0.0.1:8788`.

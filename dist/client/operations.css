@@ -19,3 +19,26 @@
 .paymethods small{display:block;font-size:11px;font-weight:400}
 .entry-card.hp-located{outline:3px solid #c98a2d;outline-offset:2px;background:#fff8ec}
 .opactions button{min-height:44px}
+
+/* v56 驾驶舱图表 / 空状态 / 移动端 */
+.dash-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:12px 0}
+.dash-kpis article{border:1px solid var(--line,#ddd);border-radius:12px;padding:14px;background:#fbfaf6}
+.dash-kpis small{color:var(--muted,#666);display:block;font-size:12px}
+.dash-kpis strong{font-size:24px;overflow-wrap:anywhere}
+.dash-day{display:grid;grid-template-columns:92px 1fr 130px 170px;gap:10px;align-items:center;margin:8px 0;font-size:14px}
+.dash-bar{height:16px;background:#eae5dc;border-radius:4px;overflow:hidden}
+.dash-bar span{display:block;height:100%;background:#3b5247}
+.dash-bar.ch span{background:#c98a2d}
+.dash-day small{color:var(--muted,#666)}
+.dash-top{margin:8px 0;padding-left:22px;display:grid;gap:6px}
+.dash-top li{display:flex;gap:12px;align-items:baseline}
+.dash-top span{flex:1;overflow-wrap:anywhere}
+.dash-top small{color:var(--muted,#666)}
+.empty-guide{border:1px dashed #c8d0d1;border-radius:12px;padding:20px;margin:14px 0;background:#fbfaf6;display:grid;gap:10px}
+.empty-guide .tertiary{display:inline-flex;align-items:center;min-height:44px}
+#dashboardPanel h3{margin:18px 0 6px}
+@media(max-width:720px){.dash-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .dash-day{grid-template-columns:64px 1fr 96px;font-size:13px}.dash-day small{grid-column:2/-1}
+ .tabs button,.filterbar select,.filterbar input{min-height:44px}
+ .opactions button{min-height:44px;flex:1 1 auto}
+ header .tertiary,header button{min-height:44px}}
