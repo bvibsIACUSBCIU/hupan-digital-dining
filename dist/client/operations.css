@@ -8,3 +8,6 @@
 #orderAction{width:min(92vw,540px);max-height:88dvh;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:clamp(16px,4vw,25px);background:white;color:var(--ink)}
 #orderAction::backdrop{background:#152b2499}#orderAction .action-ref{overflow-wrap:anywhere}
 #orderAction .opactions{justify-content:flex-end;flex-wrap:wrap}#orderAction .primary{width:auto;margin:0}#orderAction .action-error{color:#8e2c22}
+.hp-todo{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0;padding:10px 12px;border:1px solid #d8e0da;border-radius:12px;background:#f4f7f4}
+.hp-todo .hp-hot{border-color:#b3541e;color:#8a3c12;font-weight:700}
+.hp-todo .alert{color:#b3261e;font-weight:700}

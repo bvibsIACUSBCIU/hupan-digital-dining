@@ -25,7 +25,9 @@ async function lookup(r,e,ctx,url){
 async function list(e,ctx,canConfigure){
  const {results}=await e.DB.prepare(`SELECT t.id,t.area,t.capacity,t.enabled,t.dining_id AS diningId,
   ${version('t')} AS version,
-  (SELECT count(*) FROM guest_orders WHERE dining_id=t.dining_id AND ${pending}) AS pending
+  (SELECT count(*) FROM guest_orders WHERE dining_id=t.dining_id AND ${pending}) AS pending,
+  (SELECT min(created_at) FROM guest_orders WHERE dining_id=t.dining_id) AS since,
+  (SELECT coalesce(sum(total_fils),0) FROM guest_orders WHERE dining_id=t.dining_id AND status NOT IN ('cancelled','rejected')) AS amount
   ${canConfigure?',t.code':''}
   FROM dining_tables t ORDER BY t.area,t.id COLLATE NOCASE`).all();
  const bot=typeof e.TELEGRAM_BOT_USERNAME==='string'?e.TELEGRAM_BOT_USERNAME.trim().replace(/^@/,''):'';

@@ -55,7 +55,8 @@ function draw(){
   const card=node('article'),top=node('div',null,'row'),actions=node('div',null,'row actions');
   top.append(node('h3',r.id),node('span',r.diningId?t('用餐中','Occupied'):t('空桌','Empty'),'badge'+(r.diningId?' open':'')));
   if(!r.enabled)top.append(node('span',t('桌码停用','Code disabled'),'badge disabled'));
-  const detail=r.area+' · '+r.capacity+t(' 座',' seats')+(r.diningId?' · '+r.pending+t(' 单未完成',' pending'):'');
+  const mins=r.since?Math.max(0,Math.round((Date.now()-r.since)/60000)):null;
+  const detail=r.area+' · '+r.capacity+t(' 座',' seats')+(r.diningId?' · '+r.pending+t(' 单未完成',' pending')+(mins!=null?' · '+t('已用餐 ','seated ')+(mins>=60?Math.floor(mins/60)+t('小时','h '):'')+(mins%60)+t('分钟','m'):'')+(r.amount?' · AED '+(r.amount/100).toFixed(2):''):'');
   card.append(top,node('p',detail));
   if(r.diningId){
    const clear=button('clear',()=>change('clear',r),'primary');
@@ -161,7 +162,7 @@ function change(action,r){
   dest=input(t('目标桌','Destination'),node('select'));
   dest.add(new Option(t('选择桌号','Choose a table'),''));
   targets.forEach(other=>dest.add(new Option(other.id+' · '+other.area+' · '+other.capacity+t(' 座',' seats'),other.id)));
-  fields.append(node('p',t('本轮所有订单将转到目标桌，原桌腾空。请提醒顾客重新扫码。','All batches from this sitting will move. The source table will be free. Ask guests to scan the destination code.')))
+  fields.append(node('p',action==='merge'?t('并桌：本桌本轮所有订单将合并到目标桌统一结账，金额汇总到目标桌；原桌随即腾空。合并后请提醒顾客扫目标桌桌码继续点餐。','Merge: all orders from this sitting will be combined onto the destination table for one bill, with amounts totalled there; this table becomes free. Ask guests to scan the destination code to keep ordering.'):t('换桌：本轮所有订单将转到目标桌，原桌腾空。请提醒顾客重新扫码。','Move: all batches from this sitting will move to the destination table. The source table will be free. Ask guests to scan the destination code.')))
  }else{
   const hints={
    open:['确认客人已落座？开台后可扫码下单。','Are guests seated? Opening allows ordering.'],

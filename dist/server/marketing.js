@@ -97,8 +97,18 @@ export async function marketing(r,e,ctx){
  }
  if(p==='/api/marketing/delete'&&r.method==='POST'){
   let x;try{x=await r.json()}catch{return bad('invalid_request')}
-  const result=await e.DB.prepare("DELETE FROM campaigns WHERE id=? AND status='draft'").bind(String(x.id||'')).run();
-  return result.meta?.changes===1?json({ok:true}):bad('not_draft',409);
+  if(x.confirm!==true)return bad('confirmation_required');
+  const d=await e.DB.prepare('SELECT * FROM campaigns WHERE id=?').bind(String(x.id||'')).first();
+  if(!d)return bad('not_found',404);
+  if(d.status==='draft'){await e.DB.prepare("DELETE FROM campaigns WHERE id=? AND status='draft'").bind(d.id).run();return json({ok:true,deleted:true})}
+  if(d.status==='published'&&d.message_id){
+   const removed=await tg(e,'deleteMessage',{chat_id:channel(e),message_id:d.message_id});
+   if(removed){await e.DB.prepare('DELETE FROM campaigns WHERE id=?').bind(d.id).run();return json({ok:true,deleted:true,channel_deleted:true})}
+   await e.DB.prepare("UPDATE campaigns SET status='unpublished' WHERE id=?").bind(d.id).run();
+   return json({ok:true,deleted:false,channel_deleted:false,manual_delete_required:true,message_id:d.message_id});
+  }
+  if(d.status==='unpublished'){await e.DB.prepare('DELETE FROM campaigns WHERE id=?').bind(d.id).run();return json({ok:true,deleted:true,channel_deleted:false,manual_delete_required:!!d.message_id,message_id:d.message_id})}
+  return bad('not_deletable',409);
  }
  return bad('not_found',404);
 }

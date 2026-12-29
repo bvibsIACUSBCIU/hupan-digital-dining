@@ -54,4 +54,10 @@ for(const [title,body,issue] of [
  assert.deepEqual(await rejected.json(),{error:issue});
  assert.equal((await retrieveKnowledge(e,'Sample contact')).length,0);
 }
+// v47: idempotent re-save with stale revision but identical content succeeds; delete removes doc+file.
+const again=new FormData();again.set('id',s.id);again.set('revision','1');again.set('title','青花瓷文化');again.set('category','culture');again.set('body','新草稿：未发布内容。');
+const againRes=await req('/save','owner',again);assert.equal(againRes.status,200);assert.equal((await againRes.json()).idempotent,true);
+assert.equal((await req('/delete','owner',{id:s.id})).status,400);
+assert.equal((await req('/delete','owner',{id:s.id,confirm:true})).status,200);
+assert.equal((await req('/detail?id='+s.id)).status,404);assert.equal(bucket.size,0);
 console.log('PASS owner-only original upload/download, draft/publish isolation, stale revision rejection, published retrieval injected into model, unpublish');

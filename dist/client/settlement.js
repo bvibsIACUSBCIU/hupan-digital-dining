@@ -289,3 +289,16 @@ $('refund').onclose=()=>{
   if($('refund').returnValue==='confirm') sync({action:'refund',mode:book.mode,ticket_id:refundId,reference:$('reference').value.trim()});
 };
 sync();
+
+/* v47：记住上次机台与支付方式，登记时少填两项；差异行加粗高亮。 */
+(function(){
+ try{
+  const term=localStorage.getItem('hpTerminal'),meth=localStorage.getItem('hpMethod');
+  if(term&&!$('terminal').value)$('terminal').value=term;
+  if(meth)$('method').value=meth;
+  $('terminal').addEventListener('change',()=>localStorage.setItem('hpTerminal',$('terminal').value.trim()));
+  $('method').addEventListener('change',()=>localStorage.setItem('hpMethod',$('method').value));
+ }catch{}
+ const style=document.createElement('style');style.textContent='.alert{font-weight:700}';document.head.append(style);
+})();
+
