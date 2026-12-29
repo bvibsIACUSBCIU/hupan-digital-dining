@@ -82,7 +82,7 @@ function drawDashboard(){
  const hasData=days.some(x=>x.orders||x.net_fils);
  if(!hasData){$('dashboard').innerHTML='<div class="empty-guide"><p>'+t('近7日还没有订单数据。顾客下单并登记收款后，这里会显示净收趋势、渠道占比和热销菜。','No orders in the last 7 days yet. Trends, channel mix and top dishes appear after orders and payments.')+'</p><p><a class="tertiary" href="/?staff=1&view=menu">'+t('代录一单试试','Create a manual order')+'</a> <a class="tertiary" href="/tables">'+t('查看桌台','View tables')+'</a></p></div>';return}
  const maxNet=Math.max(1,...days.map(x=>Math.abs(x.net_fils)));
- const bars=days.map(x=>'<div class="dash-day"><span>'+esc(x.day.slice(5))+(x===today?t(' 今日',' today'):'')+'</span><div class="dash-bar"><span style="width:'+Math.round(100*Math.abs(x.net_fils)/maxNet)+'%;'+(x.net_fils<0?'background:#9f3522':'')+'"></span></div><b>'+money(x.net_fils)+'</b><small>'+t('订单数 ','Orders ')+x.orders+' · '+t('平均订单金额 ','Avg order ')+money(x.avg_fils)+'</small></div>').join('');
+ const bars=days.map(x=>'<div class="dash-day"><span>'+esc(x.day.slice(5))+(x===today?t(' 今日',' today'):'')+'</span><div class="dash-bar"><span style="width:'+Math.round(100*Math.abs(x.net_fils)/maxNet)+'%;'+(x.net_fils<0?'background:#9f3522':'')+'"></span></div><b>'+money(x.net_fils)+'</b><small>'+t('订单数 ','Orders ')+x.orders+' · '+t('平均每单 ','Avg per order ')+money(x.avg_fils)+'</small></div>').join('');
  const totalCh=(d.channels||[]).reduce((n,c)=>n+c.orders,0);
  const chName={dinein:t('堂食','Dine-in'),pickup:t('自提','Pickup'),delivery:t('外卖','Delivery')};
  const channels=totalCh?(d.channels||[]).map(c=>'<div class="dash-day"><span>'+esc(chName[c.fulfil]||c.fulfil)+'</span><div class="dash-bar ch"><span style="width:'+Math.round(100*c.orders/totalCh)+'%"></span></div><b>'+c.orders+t(' 单','')+' · '+Math.round(100*c.orders/totalCh)+'%</b><small>'+money(c.total_fils)+'</small></div>').join('')
@@ -92,7 +92,7 @@ function drawDashboard(){
  $('dashboard').innerHTML='<div class="dash-kpis">'
   +'<article><small>'+t('今日净收','Net today')+'</small><strong>'+money(today.net_fils)+'</strong></article>'
   +'<article><small>'+t('今日订单数（非已结单）','Orders today (not settled count)')+'</small><strong>'+today.orders+'</strong></article>'
-  +'<article><small>'+t('今日平均订单金额','Avg order amount today')+'</small><strong>'+money(today.avg_fils)+'</strong></article>'
+  +'<article><small>'+t('今日平均每单','Avg per order today')+'</small><strong>'+money(today.avg_fils)+'</strong></article>'
   +'<article><small>'+t('近7日净收','Net 7 days')+'</small><strong>'+money(days.reduce((n,x)=>n+x.net_fils,0))+'</strong></article></div>'
   +'<p class="hp-scope">'+t('口径：每日净收 = 当日有效无差额小票 − 当日登记退款；订单数不含已取消/已拒绝，不是已结单数；平均订单金额 = 订单金额 ÷ 订单数。范围 '+range+'（迪拜日），单位 AED。','Basis: daily net = valid balanced receipts − refunds recorded that day; order count excludes cancelled/declined and is not a settled count; avg order = order amount ÷ orders. Range '+range+' (Dubai), AED.')+'</p>'
   +'<h3>'+t('每日净收（近7日）','Daily net receipts (7 days)')+'</h3>'+bars
@@ -412,10 +412,10 @@ function drawCockpit(){
  const resPending=(data.stats||[]).filter(x=>x.kind==='reservations'&&x.status==='submitted').reduce((n,x)=>n+Number(x.count||0),0);
  const todo=(q,zh,en,n,when,tone)=>'<button type="button" class="hp-todo-row" data-cockpit-queue="'+q+'"'+(tone?' data-tone="'+tone+'"':'')+'><span>'+t(zh,en)+'</span><b>'+n+'</b>'+(when?'<span class="hp-todo-when">'+when+'</span>':'')+'</button>';
  box.innerHTML='<div class="hp-kpis">'
-  +'<article class="hp-kpi" data-hero="true"><small>'+t('当日净收 · ','Net today · ')+esc(today.day)+' · AED</small><strong>'+money(today.net_fils)+'</strong><p>'+t('有效无差额小票 − 当日登记退款','Balanced receipts − refunds recorded today')+'</p></article>'
-  +'<article class="hp-kpi"><small>'+t('当日订单数','Orders today')+'</small><strong>'+today.orders+'</strong><p>'+t('不含已取消/已拒绝，不是已结单数','Excludes cancelled/declined; not a settled count')+'</p></article>'
-  +'<article class="hp-kpi"><small>'+t('平均订单金额','Avg order amount')+'</small><strong>'+money(today.avg_fils)+'</strong><p>'+t('按订单金额 ÷ 订单数','Order amount ÷ orders')+'</p></article>'
-  +'<a class="hp-kpi" href="/tables" style="text-decoration:none"><small>'+t('桌态','Tables')+'</small><strong data-cockpit-tables>—</strong><p data-cockpit-tables-note>'+t('读取桌台中…','Loading tables…')+'</p></a>'
+  +'<article class="hp-kpi" data-hero="true"><small>'+t('今日净收','Net today')+' · AED</small><strong>'+money(today.net_fils)+'</strong><p>'+esc(today.day)+' · '+t('有效无差额小票 − 当日登记退款','Balanced receipts − refunds recorded today')+'</p></article>'
+  +'<article class="hp-kpi"><small>'+t('今日订单','Orders today')+'</small><strong>'+today.orders+'</strong><p>'+t('不含已取消/已拒绝，不是已结单数','Excludes cancelled/declined; not a settled count')+'</p></article>'
+  +'<article class="hp-kpi"><small>'+t('平均每单','Avg per order')+'</small><strong>'+money(today.avg_fils)+'</strong><p>'+t('按订单金额 ÷ 订单数','Order amount ÷ orders')+'</p></article>'
+  +'<a class="hp-kpi" href="/tables" style="text-decoration:none"><small>'+t('在用桌台','Tables in use')+'</small><strong data-cockpit-tables>—</strong><p data-cockpit-tables-note>'+t('读取桌台中…','Loading tables…')+'</p></a>'
   +'</div>'
   +'<div class="hp-todo-list"><h3>'+t('异常与待办（本页计数，每页 50 单）','Exceptions & to-dos (this page, 50 orders)')+'</h3>'
   +todo('cancel','待取消审批','Cancel approvals',counts.cancel||0,cancelWait!=null?t('最久已等 ','longest ')+cancelWait+t(' 分钟',' min')+(cancelWait>=10?t(' · 超时',' · overdue'):''):'',(counts.cancel||0)?'danger':'')
@@ -437,7 +437,7 @@ function drawCockpit(){
   if(!el)return;
   if(!rows){el.textContent='—';note.textContent=t('桌态暂不可用，点开桌台页核对','Tables unavailable; open tables page');return}
   const open=rows.filter(r=>r.diningId).length,empty=rows.filter(r=>r.enabled&&!r.diningId).length;
-  const serve=rows.filter(r=>r.ready>0).length,clear=rows.filter(r=>r.diningId&&!r.pending).length;
+  const serve=rows.filter(r=>r.ready>0).length,clear=rows.filter(r=>r.diningId&&(r.orders||0)>0&&!r.pending).length;
   el.textContent=open+' / '+rows.length;
   note.textContent=t('在用 '+open+' · 空桌 '+empty+' · 待上桌 '+serve+' 桌 · 待清台 '+clear,'Occupied '+open+' · empty '+empty+' · to serve '+serve+' · to clear '+clear);
  });

@@ -97,3 +97,5 @@ dl{background:#faf7ec;border:1px solid #e7e1cd;border-radius:12px}
 .item:has(:checked){background:#eef4ee;box-shadow:inset 0 0 0 1px #bcd6c2}
 #banner,#notice:not(:empty){border-radius:12px}
 .paymethods button{background:#fff;color:#173448;border:1.5px solid #d8d2c0;box-shadow:none}
+/* v64：0 批次空态从一行小字改虚线空态块，避免整卡大面积空白无引导 */
+#batches>p.muted{border:1px dashed #c3cbc2;border-radius:14px;background:#fffdf6;padding:22px 16px;text-align:center;font-size:14px}

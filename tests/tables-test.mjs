@@ -124,7 +124,7 @@ db.exec("CREATE TRIGGER fail_transfer BEFORE UPDATE OF dining_id ON guest_orders
 await assert.rejects(transfer('move',current,c),/test_failure/);
 db.exec('DROP TRIGGER fail_transfer');
 assert.equal(logs(),count);
-assert.deepEqual(await table('A'),{...current,pending:1,since:1,amount:6250});
+assert.deepEqual(await table('A'),{...current,pending:1,orders:5,since:1,amount:6250});
 assert.deepEqual(await table('C'),c);
 check('active',current,'g2');
 await transfer('move',current,c);

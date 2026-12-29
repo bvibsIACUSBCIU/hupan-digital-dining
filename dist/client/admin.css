@@ -264,3 +264,22 @@ dialog::backdrop{background:rgb(18 35 30/.5);backdrop-filter:blur(2px)}
  body.hp-shell main{padding:24px 16px 64px}
  #toast{border-radius:12px;box-shadow:var(--hp-shadow-md)}
 }
+
+/* ===== v64 结构对齐层：统一顶栏 / 手机深绿 App 顶栏 / 底栏选中浅绿统一 / KPI 窄屏 2×2 ===== */
+.hp-topbar{position:sticky;top:0;z-index:65;display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+ padding:10px 28px;background:rgb(245 244 236/.92);backdrop-filter:blur(6px);border-bottom:1px solid var(--hp-line)}
+.hp-topbar-store{font-size:14px;color:var(--hp-ink)}
+.hp-topbar-store strong{font-family:var(--hp-serif);letter-spacing:.06em;color:var(--hp-pine)}
+.hp-topbar-badge{background:var(--hp-warn-bg);color:var(--hp-warn);border:1px solid #e3cf8f;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700}
+.hp-topbar-clock{margin-left:auto;color:var(--hp-muted);font-size:13px;font-variant-numeric:tabular-nums}
+@media(max-width:860px){
+ /* 手机深绿 App 顶栏（参考图）：深松绿底 + 白字 + 金徽标 */
+ .hp-topbar{background:var(--hp-pine);color:#e7efe9;border-bottom:3px solid var(--hp-gold);padding:10px 16px}
+ .hp-topbar-store{color:#e7efe9}.hp-topbar-store strong{color:#fff}
+ .hp-topbar-clock{color:#b9cdc0}
+ /* 「更多」面板选中态与底栏统一为浅绿胶囊（原金渐变与底栏不一致） */
+ .hp-shell-sheet a.hp-shell-link[aria-current=page]{background:#e7f0e4;color:var(--hp-pine);box-shadow:none}
+ /* KPI 窄屏保持 2×2（原 ≤380px 单列与参考图不符） */
+ .hp-kpis{grid-template-columns:1fr 1fr!important}
+ .hp-kpi strong{font-size:22px}
+}

@@ -98,3 +98,18 @@ input:focus,select:focus{border-color:#a77b43;box-shadow:0 0 0 3px rgb(232 179 7
 dialog{box-shadow:0 24px 60px rgb(18 35 30/.3)}
 dialog::backdrop{background:rgb(18 35 30/.5)}
 .empty-guide{box-shadow:0 1px 2px rgb(23 50 71/.05)}
+
+/* v64 桌台筛选与容器卡（对齐参考图 04）：区域下划线 tabs + 状态计数 chips + 白色容器卡；
+   原生 select 降为无障碍后备（视觉隐藏，仍是状态载体）。 */
+.table-board{background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:0 1px 2px rgb(23 50 71/.05),0 4px 14px rgb(23 50 71/.05);padding:20px;margin-top:6px}
+.hp-filter-fallback{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.hp-tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:2px solid var(--line);flex-basis:100%}
+.hp-tabs .hp-chip{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;padding:10px 14px;font-weight:650;color:var(--muted)}
+.hp-tabs .hp-chip[aria-pressed=true]{color:#24382F;border-bottom-color:#E8B34B}
+.hp-chips{display:flex;gap:8px;flex-wrap:wrap;flex-basis:100%}
+.hp-chips .hp-chip{background:#f5f4ec;border:1px solid var(--line);border-radius:999px;padding:7px 13px;font-size:14px;font-weight:600;color:#193449}
+.hp-chips .hp-chip[aria-pressed=true]{background:#24382F;color:#fff;border-color:#24382F}
+#grid article.state-empty{border-style:dashed}
+#grid article[aria-selected=true]{border-color:#E8B34B;background:#fffdf4;box-shadow:0 0 0 2px rgb(232 179 75/.35)}
+#grid article h3{font-family:system-ui,-apple-system,sans-serif;font-weight:700}
+@media(max-width:700px){#grid{grid-template-columns:repeat(2,minmax(0,1fr))}article{padding:13px}.actions button{flex:1 1 42%}}

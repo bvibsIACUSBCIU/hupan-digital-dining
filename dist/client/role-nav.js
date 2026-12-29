@@ -134,6 +134,16 @@
     document.body.prepend(sheet);
     document.body.prepend(nav);
     document.body.classList.add('hp-shell');
+    /* v64 统一顶栏（参考图结构）：门店名 + 测试环境徽标 + 迪拜时间；营业状态不在此断言，以营业设置为准。 */
+    const topbar=document.createElement('div');
+    topbar.className='hp-topbar';
+    topbar.innerHTML='<span class="hp-topbar-store"><strong>HU PAN</strong> 湖畔 · Dubai Creek Harbour</span>'
+      +'<span class="hp-topbar-badge">测试环境</span>'
+      +'<span class="hp-topbar-clock" data-hp-clock></span>';
+    nav.after(topbar);
+    const clockEl=topbar.querySelector('[data-hp-clock]');
+    const tick=()=>{clockEl.textContent=new Date().toLocaleString('zh-CN',{timeZone:'Asia/Dubai',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+' 迪拜'};
+    tick();setInterval(tick,30000);
     const remark=()=>{
       /* 全局唯一当前项：手机上当前入口在「更多」里时高亮更多面板那份，桌面高亮左导航。 */
       const mobile=window.matchMedia('(max-width:860px)').matches;

@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <title>湖畔 HU PAN · 桌台管理 / Tables</title><link rel="icon" type="image/png" sizes="32x32" href="/assets/logo.png"><link rel="icon" type="image/png" sizes="192x192" href="/assets/logo.png"><link rel="apple-touch-icon" sizes="180x180" href="/assets/logo.png">
-<link rel="stylesheet" href="/tables.css?v=63"><link rel="stylesheet" href="/admin.css?v=63">
-<script src="/confirm-modal.js?v=63"></script><script type="module" src="/tables.js?v=63"></script>
+<link rel="stylesheet" href="/tables.css?v=64"><link rel="stylesheet" href="/admin.css?v=64">
+<script src="/confirm-modal.js?v=64"></script><script type="module" src="/tables.js?v=64"></script>
 </head>
 <body>
 <header>
@@ -23,10 +23,12 @@
  </div>
  <p id="status" role="status" aria-live="polite">正在读取桌台…</p>
  <a hidden id="login" target="_blank" rel="noopener" href="/staff-login?next=tables" data-en="Sign in as staff, then return and refresh">员工登录后，返回此页刷新</a>
- <section id="board" hidden>
+ <section id="board" class="table-board" hidden>
   <div class="row filters">
-   <label><span data-en="Area">区域</span><select id="area"></select></label>
-   <label><span data-en="Status">状态</span>
+   <div id="areaTabs" class="hp-tabs" role="group" aria-label="区域"></div>
+   <div id="stateChips" class="hp-chips" role="group" aria-label="状态"></div>
+   <label class="hp-filter-fallback"><span data-en="Area">区域</span><select id="area"></select></label>
+   <label class="hp-filter-fallback"><span data-en="Status">状态</span>
     <select id="state">
      <option value="" data-en="All tables">全部桌台</option>
      <option value="empty" data-en="Available">空桌</option>
@@ -51,5 +53,5 @@
  </form>
 </dialog>
 <div id="paper"></div>
-<script src="/role-nav.js?v=63"></script></body>
+<script src="/role-nav.js?v=64"></script></body>
 </html>

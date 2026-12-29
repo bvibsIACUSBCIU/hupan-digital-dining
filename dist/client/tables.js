@@ -45,20 +45,24 @@ async function api(path='',body){
  if(!res.ok)throw Error(data.error);
  return data
 }
+/* v64 状态口径：待清台 = 本餐次已有订单且全部完结（pending=0 且 orders>0）；
+   刚开台 0 单仍是用餐中，不再误标待清台（与空桌角标冲突的根因）。 */
+const clearState=r=>!!r.diningId&&(r.orders||0)>0&&!r.pending;
 function draw(){
  const area=$('area').value,state=$('state').value,q=$('query').value.trim().toLowerCase();
  visible=tables.filter(r=>(!area||r.area===area)&&r.id.toLowerCase().includes(q)&&
-  (!state||(state==='disabled'?!r.enabled:state==='open'?!!r.diningId:state==='ready'?r.ready>0:state==='clear'?!!r.diningId&&!r.pending:r.enabled&&!r.diningId)));
+  (!state||(state==='disabled'?!r.enabled:state==='open'?!!r.diningId&&!clearState(r):state==='ready'?r.ready>0:state==='clear'?clearState(r):r.enabled&&!r.diningId)));
  /* v56 待上桌置顶，其次待清台，再用餐时长久的，空桌最后。 */
- const rank=r=>!r.enabled?4:r.ready>0?0:r.diningId&&!r.pending?1:r.diningId?2:3;
+ const rank=r=>!r.enabled?4:r.ready>0?0:clearState(r)?1:r.diningId?2:3;
  visible.sort((a,b)=>rank(a)-rank(b)||(b.ready||0)-(a.ready||0)||(a.since||Infinity)-(b.since||Infinity));
  const open=visible.filter(r=>r.diningId).length;
  const readyTables=visible.filter(r=>r.ready>0).length;
  $('counts').textContent=t(`共 ${visible.length} 桌 · 用餐中 ${open}`+(readyTables?` · 待上桌 ${readyTables} 桌`:''),`${visible.length} tables · ${open} occupied`+(readyTables?` · ${readyTables} to serve`:''));
  $('print').disabled=!visible.some(r=>r.url);
+ drawFilterChips();
  const cards=visible.map(r=>{
-  const card=node('article',null,'state-'+(!r.enabled?'disabled':r.ready>0?'ready':r.diningId&&!r.pending?'clear':r.diningId?'open':'empty')),top=node('div',null,'row'),actions=node('div',null,'row actions');
-  const stateLabel=!r.enabled?t('桌码停用','Code disabled'):r.ready>0?t('待上桌 ','Serve ')+r.ready:r.diningId&&!r.pending?t('待清台','Clear table'):r.diningId?t('用餐中','Occupied'):t('空桌','Empty');
+  const card=node('article',null,'state-'+(!r.enabled?'disabled':r.ready>0?'ready':clearState(r)?'clear':r.diningId?'open':'empty')),top=node('div',null,'row'),actions=node('div',null,'row actions');
+  const stateLabel=!r.enabled?t('桌码停用','Code disabled'):r.ready>0?t('待上桌 ','Serve ')+r.ready:clearState(r)?t('待清台','Clear table'):r.diningId?t('用餐中','Occupied'):t('空桌','Empty');
   top.append(node('h3',r.id),node('span',stateLabel,'badge'+(r.ready>0?' ready':r.diningId?' open':'')));
   const mins=r.since?Math.max(0,Math.round((Date.now()-r.since)/60000)):null;
   const detail=r.area+' · '+t('座位 ','Seats ')+r.capacity+(r.diningId?' · '+t('本餐次 ','Sitting: ')+r.pending+t(' 单未完成',' pending')+(mins!=null?' · '+t('首单至今 ','Since first order ')+(mins>=60?Math.floor(mins/60)+t('小时','h '):'')+(mins%60)+t('分钟','m'):' · '+t('首单至今未知（暂无订单）','since first order unknown (no orders yet)'))+(r.amount?' · '+t('本餐次金额 ','Sitting total ')+'AED '+(r.amount/100).toFixed(2):''):'');
@@ -87,6 +91,30 @@ function draw(){
   if(tables.length){const clear=node('button',t('清空筛选','Clear filters'));clear.type='button';
    clear.onclick=()=>{$('area').value=$('state').value=$('query').value='';draw()};guide.append(clear)}
   $('grid').append(guide)}
+}
+/* v64 筛选改区域 tabs + 状态 chips（参考图结构）；原生 select 保留为状态载体，chips 与其双向同步。 */
+function drawFilterChips(){
+ const tabs=$('areaTabs'),chips=$('stateChips');
+ if(tabs){
+  const areas=['',...new Set(tables.map(r=>r.area))],cur=$('area').value;
+  tabs.replaceChildren(...areas.map(a=>{
+   const b=node('button',a||t('全部区域','All areas'),'hp-chip');
+   b.type='button';b.setAttribute('aria-pressed',String(cur===a));
+   b.onclick=()=>{$('area').value=a;draw()};
+   return b
+  }));
+ }
+ if(chips){
+  const defs=[['',t('全部','All')],['empty',t('空桌','Empty')],['open',t('用餐中','Occupied')],['ready',t('待上桌','To serve')],['clear',t('待清台','To clear')],['disabled',t('桌码停用','Disabled')]];
+  const count=v=>tables.filter(r=>v===''?true:v==='disabled'?!r.enabled:v==='open'?!!r.diningId&&!clearState(r):v==='ready'?r.ready>0:v==='clear'?clearState(r):r.enabled&&!r.diningId).length;
+  const cur=$('state').value;
+  chips.replaceChildren(...defs.map(([v,label])=>{
+   const b=node('button',label+' '+count(v),'hp-chip');
+   b.type='button';b.setAttribute('aria-pressed',String(cur===v));
+   b.onclick=()=>{$('state').value=v;draw()};
+   return b
+  }));
+ }
 }
 async function refresh(note=''){
  if(busy||panel.open)return;
