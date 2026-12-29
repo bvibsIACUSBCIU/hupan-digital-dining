@@ -183,7 +183,7 @@ $('couponForm').onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries
  productForm.append(b);
  const sync=()=>{b.hidden=!editing;b.textContent=editing?.stock===0?'恢复供应（库存不限）':'一键售罄（库存设为 0）'};
  setInterval(sync,700);sync();
- b.onclick=()=>{if(!editing)return;field('stock').value=editing.stock===0?'':'0';productForm.requestSubmit(b)};
+ b.onclick=()=>{if(!editing)return;field('stock').value=editing.stock===0?'':'0';productForm.requestSubmit()};
  try{
   const saved=JSON.parse(localStorage.getItem('hpMenuFilter')||'{}');
   if(saved.q)$('menuQuery').value=saved.q;if(saved.f)$('menuFilter').value=saved.f;if(saved.g)$('menuGroup').value=saved.g;
