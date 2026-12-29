@@ -52,7 +52,7 @@ assert.equal(permitted(m.data.staff,'refund'),true);
 const FULL=['operations','manage_orders','manage_reservations','financial_view','refund','alerts','marketing','staff','menu','settings','crm','loyalty','knowledge','knowledge_publish','cancel_approve','reports'];
 const FRONT=['operations','manage_orders','manage_reservations','financial_view','alerts','menu','crm','loyalty'];
 const expect={owner:FULL,manager:FULL,cashier_waiter:FRONT,waiter:FRONT,cashier:FRONT,
- kitchen:['kitchen','menu_soldout'],marketing:['marketing','knowledge_draft','loyalty','menu_view']};
+ kitchen:['kitchen','menu_soldout','alerts'],marketing:['marketing','knowledge_draft','loyalty','menu_view','alerts']};
 for(const [role,list] of Object.entries(expect)){
   assert.equal((await call('members',{id:'900',role,label:'TEST '+role},s.cookie)).status,200,role);
   const t=await login(900,'TEST');assert.equal(t.status,200);assert.equal(t.data.role,role);

@@ -27,8 +27,8 @@ export const rolePermissions={
  cashier_waiter:FRONTLINE,
  waiter:FRONTLINE,
  cashier:FRONTLINE,
- kitchen:['kitchen','menu_soldout'],
- marketing:['marketing','knowledge_draft','loyalty','menu_view']
+ kitchen:['kitchen','menu_soldout','alerts'],
+ marketing:['marketing','knowledge_draft','loyalty','menu_view','alerts']
 };
 export const isManagerRole=role=>role==='owner'||role==='manager';
 export const permitted=(staff,permission)=>!!staff&&rolePermissions[staff.role]?.includes(permission)===true;

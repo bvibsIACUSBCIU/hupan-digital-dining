@@ -3,6 +3,7 @@ import {products,allProducts,visibleProducts,saveProduct,importMenu,menuHistory}
 export {products,safeProduct} from './menu.js';
 import {permitted} from './staff.js';
 import {logAudit,logDiff} from './audit.js';
+import {queueAlert} from './notifications.js';
 const defaults={live:false,paused:false,deliveryApproved:false,origin:null,opening:'12:00',closing:'23:00',slotMinutes:90,tables:[],deliveryFeeFils:5000,minDeliveryFils:0,deliveryArea:'',policyZh:'',policyEn:'',approved:false};
 const text=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
 const time=v=>typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
@@ -43,6 +44,7 @@ await logDiff(e,{staff,module:'settings',entityType:'settings',entityId:'restaur
  .concat([{field:'tables',oldValue:JSON.stringify(old.tables),newValue:JSON.stringify(cfg.tables)},
   {field:'policyZh',oldValue:(old.policyZh||'').length+' chars',newValue:(cfg.policyZh||'').length+' chars'},
   {field:'policyEn',oldValue:(old.policyEn||'').length+' chars',newValue:(cfg.policyEn||'').length+' chars'}]));
+if(old.paused!==cfg.paused)await queueAlert(e,ctx,'settings','paused-'+Date.now(),'paused_changed',{paused:cfg.paused});
 return json({ok:true})}
  if(p==='/api/operations/launch/product'&&r.method==='POST'){if(!permitted(staff,'menu')&&!permitted(staff,'menu_soldout'))return bad('staff_permission_denied',403);return saveProduct(e,ctx,staff,await input(r))}
  if(p==='/api/operations/launch/menu-import'&&r.method==='POST'){if(!permitted(staff,'settings'))return bad('staff_permission_denied',403);return importMenu(e,ctx,staff,await input(r,1000000))}

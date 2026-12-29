@@ -1,5 +1,6 @@
 import {permitted} from './staff.js';
 import {logAudit} from './audit.js';
+import {queueAlert} from './notifications.js';
 import manifest from '../client/assets/manifest.json' with {type:'json'};
 const SYSTEM_IMAGES=[
  ...Object.values(manifest.menu||{}).map(x=>({value:x.src.replace('/assets/',''),label:x.nameZh||x.src,category:'menu'})),
@@ -137,10 +138,12 @@ export async function marketing(r,e,ctx){
    // An uncertain delivery must not be retried automatically; review the channel first.
    await e.DB.prepare("UPDATE campaigns SET status='review' WHERE id=? AND status='sending'").bind(d.id).run();
    await logAudit(e,{staff:user,module:'marketing',entityType:'campaign',entityId:d.id,objectLabel:d.title,action:'publish',field:'status',oldValue:'draft',newValue:'review',result:'failed',note:'delivery uncertain'});
+   await queueAlert(e,ctx,'campaign',d.id+':'+Date.now(),'publish_failed',{title:d.title});
    return bad('delivery_uncertain_check_channel',502);
   }
   await e.DB.prepare("UPDATE campaigns SET status='published',message_id=?,published_at=? WHERE id=?").bind(sent.message_id,Date.now(),d.id).run();
   await logAudit(e,{staff:user,module:'marketing',entityType:'campaign',entityId:d.id,objectLabel:d.title,action:'publish',field:'status',oldValue:'draft',newValue:'published',note:'message_id '+sent.message_id});
+  await queueAlert(e,ctx,'campaign',d.id+':'+Date.now(),'published',{title:d.title});
   return json({ok:true,message_id:sent.message_id});
  }
  if(p==='/api/marketing/delete'&&r.method==='POST'){

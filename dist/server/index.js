@@ -1,5 +1,7 @@
 import {sendLoginCode,redeemCode} from './telegram-codes.js';
-import {overdueAlerts} from './notifications.js';
+import {overdueAlerts,handlePrefCallback,staffPrefs,prefsKeyboard,prefsText} from './notifications.js';
+import {changeOrder} from './service.js';
+import {changeReservation} from './schedule.js';
 import {deliveryApi} from './delivery.js';
 import {tablesApi} from './tables.js';
 import {scheduleApi} from './schedule.js';
@@ -69,14 +71,14 @@ async function handler(r,e,execution){
  if(['/api/commerce/demo-invoice','/api/commerce/demo-confirm','/api/commerce/delivery-quote'].includes(p))return deliveryApi(r,e,service);
  if(p==='/api/operations/launch/finance'&&r.method==='POST')return bad('use_settlement',410);
  if(p.startsWith('/api/commerce/sandbox-'))return bad('use_demo_invoice',410);
- if(p.startsWith('/api/operations/loyalty')||['/api/commerce/loyalty','/api/commerce/coupon','/api/commerce/review'].includes(p))return loyaltyApi(r,e,{json,bad,session,staffSession,SITE});
- if(p.startsWith('/api/operations/launch/')||['/api/commerce/catalog','/api/commerce/availability','/api/commerce/product-image','/api/commerce/profile'].includes(p))return launchApi(r,e,{json,bad,session,staffSession,SITE});
+ if(p.startsWith('/api/operations/loyalty')||['/api/commerce/loyalty','/api/commerce/coupon','/api/commerce/review'].includes(p))return loyaltyApi(r,e,service);
+ if(p.startsWith('/api/operations/launch/')||['/api/commerce/catalog','/api/commerce/availability','/api/commerce/product-image','/api/commerce/profile'].includes(p))return launchApi(r,e,service);
  if(p.startsWith('/api/qingci/')||p==='/api/operations/qing-usage')return qingApi(r,e,{json,bad,session,staffSession,SITE});
  if(p==='/api/operations/knowledge'||p.startsWith('/api/operations/knowledge/'))return knowledgeApi(r,e,{json,bad,staffSession,SITE});
  if(p.startsWith('/api/staff/'))return staffApi(r,e,{json,bad,tg,SITE});
  if(p==='/api/operations/sandbox-payments')return sandboxPayments(r,e,{json,bad,tg,session,staffSession,SITE,waitUntil:execution?.waitUntil?.bind(execution)});
  if(p.startsWith('/api/commerce/')||p.startsWith('/api/operations/'))return operations(r,e,{json,bad,tg,session,staffSession,SITE,waitUntil:execution?.waitUntil?.bind(execution)});
- if(p.startsWith('/api/marketing/'))return marketing(r,e,{json,bad,tg,staffSession,SITE});
+ if(p.startsWith('/api/marketing/'))return marketing(r,e,service);
  if(p==='/api/telegram/config'&&r.method==='GET')return json({configured:configured(e),username:configured(e)?e.TELEGRAM_BOT_USERNAME.replace(/^@/,''):null,botId:configured(e)&&/^[1-9][0-9]{0,15}:/.test(e.TELEGRAM_BOT_TOKEN)?e.TELEGRAM_BOT_TOKEN.split(':')[0]:null,channel:channel(e)});
  if(p==='/api/telegram/session'&&r.method==='GET')return json({user:await session(r,e)});
  if(p==='/api/telegram/logout'&&r.method==='POST'){if(r.headers.get('origin')!==SITE)return bad('origin',403);try{await revokeGuestSession(r,e)}catch{return bad('logout_failed',503)}return json({ok:true},200,{'set-cookie':cookie('',0)})}
@@ -111,7 +113,32 @@ async function handler(r,e,execution){
   if(!configured(e))return bad('not_configured',503);
   if(!same(r.headers.get('X-Telegram-Bot-Api-Secret-Token'),e.TELEGRAM_WEBHOOK_SECRET))return bad('unauthorized',401);
   let payload;try{payload=await r.json()}catch{return bad('invalid_request')}
-  if(payload.callback_query)return json({ok:true});
+  if(payload.callback_query){
+   const cb=payload.callback_query;
+   /* v55 通知按钮回调：偏好切换；取消同意/拒绝（仅老板/店长，复核待审批状态）。 */
+   if(String(cb.data||'').startsWith('hp_pref:')){await handlePrefCallback(e,service,cb);return json({ok:true})}
+   const cx=String(cb.data||'').match(/^hp_cx:([ar]):(order|reservation):([A-Za-z0-9-]{4,60})$/);
+   if(cx&&cb.from?.id&&cb.message?.chat?.type==='private'&&cb.message.chat.id===cb.from.id){
+    const member=e.DB?await e.DB.prepare('SELECT user_id AS id,role,label FROM staff_members WHERE user_id=? AND enabled=1').bind(String(cb.from.id)).first():null;
+    if(!member||!['owner','manager'].includes(member.role)){
+     await tg(e,'answerCallbackQuery',{callback_query_id:cb.id,text:'仅老板/店长可审批 / Owner or manager only',show_alert:true});
+     return json({ok:true});
+    }
+    const action=cx[1]==='a'?'cancel_approve':'cancel_reject';
+    const res=cx[2]==='order'
+     ?await changeOrder(e,service,member,{type:'order',id:cx[3],status:action})
+     :await changeReservation(e,service,member,{id:cx[3],status:action});
+    if(res.ok){
+     await tg(e,'answerCallbackQuery',{callback_query_id:cb.id,
+      text:action==='cancel_approve'?'✅ 已同意取消 / Approved':'↩️ 已拒绝取消 / Declined'});
+    }else{
+     await tg(e,'answerCallbackQuery',{callback_query_id:cb.id,
+      text:'已处理或状态已变更，请打开后台核对 / Already handled; check Operations',show_alert:true});
+     await tg(e,'editMessageReplyMarkup',{chat_id:cb.message.chat.id,message_id:cb.message.message_id,reply_markup:{inline_keyboard:[]}});
+    }
+   }
+   return json({ok:true});
+  }
   const m=payload.message;if(m?.chat?.type!=='private'||typeof m.text!=='string')return json({ok:true});
   const cmd=m.text.trim().split(/\s/)[0].split('@')[0].toLowerCase();
   const arg=m.text.trim().split(/\s+/)[1]||'';
@@ -132,6 +159,13 @@ async function handler(r,e,execution){
   if(/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{12}$/i.test(m.text.trim())){
    await tg(e,'sendMessage',{chat_id:m.chat.id,text:'登录码请仅在湖畔网页输入。 / Enter the login code on the Hu Pan website only.'});
    return json({ok:true});
+  }
+  if(cmd==='/alerts'){
+   const member=e.DB&&m.from?.id?await e.DB.prepare('SELECT role FROM staff_members WHERE user_id=? AND enabled=1').bind(String(m.from.id)).first():null;
+   if(!member){await tg(e,'sendMessage',{chat_id:m.chat.id,text:'此账号未获员工授权。 / This account has no staff access.'});return json({ok:true})}
+   const prefs=await staffPrefs(e,m.from.id);
+   const sent=await tg(e,'sendMessage',{chat_id:m.chat.id,text:prefsText(member.role,prefs.lang),reply_markup:prefsKeyboard(prefs,prefs.lang)});
+   return sent?json({ok:true}):bad('delivery_failed',502);
   }
   if(cmd==='/whoami'){const sent=await tg(e,'sendMessage',{chat_id:m.chat.id,text:'Your Telegram user ID / 你的 Telegram 用户 ID: '+String(m.from.id)+'\n仅在餐厅负责人需要授权员工账号时提供。'});return sent?json({ok:true}):bad('delivery_failed',502)}
   if(cmd==='/admin'){

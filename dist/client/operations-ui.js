@@ -7,7 +7,7 @@ const hpConfirm=(m,o)=>window.hpConfirm(m,o),hpPrompt=(m,o)=>window.hpPrompt(m,o
 /* 与服务端 settlement.js 的 posCode 一致：字母数字开头，可含 - _ . /，最长 48。 */
 const POS_CODE='[A-Za-z0-9][A-Za-z0-9._/-]{0,47}',posCodeOk=v=>new RegExp('^'+POS_CODE+'$').test(String(v||'').trim());
 const dubaiToday=()=>new Date(Date.now()+4*3600000).toISOString().slice(0,10);
-const labels={sandbox_confirmed:['USDT 模拟到账','USDT sandbox confirmed'],submitted:['待审核','Pending review'],reviewed:['已审核','Reviewed'],preparing:['备餐中','Preparing'],ready:['已备妥','Ready'],completed:['已完成','Completed'],rejected:['已拒绝','Declined'],cancelled:['已撤销','Cancelled'],cancel_requested:['顾客申请取消','Cancel requested'],cancel_approved:['取消已同意','Cancel approved'],cancel_rejected:['取消已拒绝','Cancel declined']};
+const labels={sandbox_confirmed:['USDT 模拟到账','USDT sandbox confirmed'],submitted:['待审核','Pending review'],reviewed:['已审核','Reviewed'],preparing:['备餐中','Preparing'],ready:['已备妥','Ready'],completed:['已完成','Completed'],rejected:['已拒绝','Declined'],cancelled:['已撤销','Cancelled'],cancel_requested:['顾客申请取消','Cancel requested'],cancel_approved:['取消已同意','Cancel approved'],cancel_rejected:['取消已拒绝','Cancel declined'],overdue:['待核超时','Overdue'],deliver:['已上桌','Served'],dispatch:['配送中','On the way'],collected:['已收款','Paid'],accept_fee:['运费已确认','Fee confirmed'],decline_fee:['拒绝运费撤单','Fee declined'],difference:['收款差额','Difference'],refunded:['已退款','Refunded'],corrected:['差额更正','Corrected'],paused_changed:['暂停变更','Pause changed'],clear_needed:['待清台','Clear table'],cleared:['已清台','Cleared'],published:['营销已发布','Published'],publish_failed:['发布待核查','Publish review'],summary:['日汇总','Daily summary']};
 const label=k=>labels[k]?.[lang==='zh'?0:1]||k;
 const method=k=>({card:t('银行卡偏好','Card preference'),cash:t('到店支付偏好','At restaurant preference'),usdt:t('USDT 偏好（不收款）','USDT preference (no collection)')})[k]||k;
 const fulfil=k=>({pickup:t('自提','Pickup'),delivery:t('配送','Delivery'),dinein:t('到店用餐','Dine in')})[k]||k;
@@ -38,6 +38,7 @@ async function init(){try{
   $('locked').hidden=true;$('studio').hidden=false;$('logout').hidden=false;
   $('status').textContent=t('已授权 · 营销可保存草稿，发布需老板/店长','Authorized · Drafts only; publishing needs owner/manager');return}
  $('marketingNav').hidden=!staffPermissions.includes('marketing');$('staffNav').hidden=!staffPermissions.includes('staff');$('logout').hidden=false;
+ const deepOrder=new URLSearchParams(location.search).get('order');if(deepOrder)$('search').value=deepOrder;
  await refresh(true);$('locked').hidden=true;$('studio').hidden=false;
  $('status').textContent=t('已授权 · '+(staff.label||staff.name)+' · 迪拜时间','Authorized · '+(staff.label||staff.name)+' · Dubai time');
  setInterval(()=>{if(!document.hidden&&!document.querySelector('details[open],dialog[open]')&&!loading&&!document.activeElement?.matches('input,select,textarea'))refresh().catch(()=>{})},15000)
@@ -165,7 +166,7 @@ function draw(){
  const title=({owner:t('老板驾驶舱','Owner cockpit'),manager:t('店长指挥台','Manager command'),cashier:t('收银台','Cashier desk'),waiter:t('服务员 · 订单与上桌','Waiter · Orders & serving'),cashier_waiter:t('收银兼服务员 · 双模式','Cashier & waiter · Dual mode'),kitchen:t('厨房 KDS 出餐屏','Kitchen KDS')})[data.role];
  if(title)$('workspaceTitle').textContent=title;
  $('queueScope').textContent=data.kitchen?t('仅显示本页已录 POS 的批次','POS batches on this page') :t('当前页分组 · 自己认领的订单优先','This page · My claimed orders first');
- $('opmetrics').hidden=!manager;$('funnelPanel').hidden=!manager;$('notifySection').hidden=!data.canAlert;
+ $('opmetrics').hidden=!manager;$('funnelPanel').hidden=!manager;$('notifySection').hidden=!data.canAlert;if(data.canAlert)loadNotifyPrefs();
  $('resTab').hidden=!data.canManageReservations;$('sandboxPanel').hidden=true;$('qingPanel').hidden=!manager;
  $('paymentFilter').hidden=data.kitchen||data.role==='waiter';
  $('search').placeholder=t('扫码/输入桌号、POS 号、订单号后回车定位','Scan or type table / POS / order ID, Enter to locate');
@@ -491,13 +492,32 @@ async function loadSandboxLedger(){
  }catch(e){$('sandboxLedger').textContent=reason(e.message)}finally{sandboxLoading=false}
 }
 $('sandboxRefresh').onclick=loadSandboxLedger;$('sandboxPrev').onclick=()=>{sandboxOffset=Math.max(0,sandboxOffset-50);loadSandboxLedger()};$('sandboxNext').onclick=()=>{sandboxOffset+=50;loadSandboxLedger()};
-function notificationStatus(s){return ({pending:t('待发送','Pending'),sending:t('发送中','Sending'),sent:t('Telegram 已接收','Accepted by Telegram'),unconfirmed:t('未确认送达','Delivery unconfirmed'),skipped:t('已跳过','Skipped')})[s]||s}
+function notificationStatus(s){return ({pending:t('待发送','Pending'),sending:t('发送中','Sending'),sent:t('Telegram 已接收','Accepted by Telegram'),edited:t('已合并更新原消息','Merged into earlier message'),unconfirmed:t('未确认送达','Delivery unconfirmed'),skipped:t('已跳过','Skipped')})[s]||s}
 async function loadNotifications(){
- const list=$('notificationLog');try{const res=await api('notifications');list.innerHTML=res.notifications.length?res.notifications.map(x=>'<div class="attribution-row"><span>'+esc(x.entity_type==='order'?t('订单','Order'):t('预约','Reservation'))+' · '+esc(label(x.event_state))+'<br><small>'+esc(x.entity_id)+'</small></span><span>'+esc(notificationStatus(x.delivery_state))+' · '+esc(date(x.created_at))+'</span></div>').join(''):'<p class="note">'+t('暂无通知记录。','No notification records yet.')+'</p>'}catch(e){list.textContent=reason(e.message)}
+ const list=$('notificationLog');try{const res=await api('notifications');list.innerHTML=res.notifications.length?res.notifications.map(x=>'<div class="attribution-row"><span>'+esc(({order:t('订单','Order'),reservation:t('预约','Reservation'),ticket:t('小票','Ticket'),settings:t('营业','Settings'),table:t('桌台','Table'),campaign:t('营销','Campaign'),coupon_day:t('优惠券','Coupons'),settlement_day:t('日结','Daily')})[x.entity_type]||x.entity_type)+' · '+esc(label(x.event_state))+'<br><small>'+esc(x.entity_id)+'</small></span><span>'+esc(notificationStatus(x.delivery_state))+' · '+esc(date(x.created_at))+'</span></div>').join(''):'<p class="note">'+t('暂无通知记录。','No notification records yet.')+'</p>'}catch(e){list.textContent=reason(e.message)}
 }
 $('notifyTest').onclick=async()=>{const b=$('notifyTest');b.disabled=true;try{await api('notify',{test:true});toast(t('Telegram API 已确认测试提醒已发送，请查看机器人私聊。','Telegram accepted the test alert. Check your private bot chat.'))}catch(e){toast(reason(e.message))}finally{b.disabled=false}};
 $('notificationDetails').addEventListener('toggle',()=>{if($('notificationDetails').open)loadNotifications()});
 $('notify').onchange=async e=>{const el=e.target;el.disabled=true;try{await api('notify',{enabled:el.checked});toast(t('通知偏好已保存','Alert preference saved'))}catch(e){el.checked=!el.checked;toast(reason(e.message))}finally{el.disabled=false}};
+/* v55 通知偏好：分类开关 + 语言（与 Bot /alerts 同一份 prefs）。 */
+let notifyPrefs=null,notifyCats=[];
+async function loadNotifyPrefs(){
+ const box=$('notifyPrefs');if(!box||notifyPrefs)return;
+ try{const res=await api('notifications');notifyPrefs=res.prefs;notifyCats=res.categories||[];drawNotifyPrefs()}catch{}
+}
+function drawNotifyPrefs(){
+ const box=$('notifyPrefs');if(!box||!notifyPrefs)return;
+ box.innerHTML='<label>'+t('通知语言','Alert language')+' <select id="notifyLang"><option value="zh"'+(notifyPrefs.lang==='zh'?' selected':'')+'>中文</option><option value="en"'+(notifyPrefs.lang==='en'?' selected':'')+'>English</option></select></label>'
+  +notifyCats.map(c=>'<label><input type="checkbox" data-notify-cat="'+esc(c.id)+'"'+(notifyPrefs.off.includes(c.id)?'':' checked')+'> '+esc(lang==='zh'?c.zh:c.en)+'</label>').join('');
+ $('notifyLang').onchange=async e=>{notifyPrefs.lang=e.target.value;await saveNotifyPrefs()};
+ box.querySelectorAll('[data-notify-cat]').forEach(el=>el.onchange=async()=>{
+  notifyPrefs.off=notifyCats.filter(c=>!box.querySelector('[data-notify-cat="'+c.id+'"]').checked).map(c=>c.id);
+  await saveNotifyPrefs()});
+}
+async function saveNotifyPrefs(){
+ try{const r=await api('notify',{prefs:{lang:notifyPrefs.lang,off:notifyPrefs.off}});notifyPrefs=r.prefs;toast(t('通知偏好已保存','Alert preference saved'))}
+ catch(e){toast(reason(e.message));notifyPrefs=null;loadNotifyPrefs()}
+}
 $('list').addEventListener('toggle',async e=>{const d=e.target;if(d.tagName!=='DETAILS'||!d.open)return;const out=d.querySelector('[data-history]');try{const j=await api('history?id='+encodeURIComponent(d.dataset.id)+'&type='+tab);out.innerHTML=(j.events||[]).map(x=>'<div>'+esc(date(x.created_at))+' · '+esc(word(x.state))+' · '+esc(String(x.actor||'').startsWith('staff')?t('餐厅','Staff'):t('顾客','Guest'))+' '+esc(x.note||'')+'</div>').join('')||t('暂无记录','No history')}catch{out.textContent=t('处理记录暂不可用','History unavailable')}},true);
 $('lang').onclick=()=>{lang=lang==='zh'?'en':'zh';document.documentElement.lang=lang;$('lang').textContent=lang==='zh'?'EN':'中文';document.querySelectorAll('[data-zh]').forEach(el=>el.textContent=el.dataset[lang]);$('search').placeholder=t('搜索当前页单号、姓名、手机号','Search current page');if(window.kbOwner)window.kbRender?.();if(data)draw();else $('reason').textContent=t('请从 Telegram 发送 /admin','Send /admin in Telegram')};
 $('logout').onclick=async()=>{await fetch('/api/staff/logout',{method:'POST'});location.replace('/staff-login')};

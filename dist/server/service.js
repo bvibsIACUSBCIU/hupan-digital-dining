@@ -2,7 +2,7 @@ import {menuCatalog} from './launch.js';
 import {dubaiNow,serviceDate} from './schedule.js';
 import {deliveryQuote} from './delivery.js';
 import {checkCoupon} from './loyalty.js';
-import {queueAlert} from './notifications.js';
+import {queueAlert,guestNotice} from './notifications.js';
 import {permitted} from './staff.js';
 import {logAudit} from './audit.js';
 
@@ -58,12 +58,14 @@ async function tracePosChange(e,o,auto,final,user){
   oldValue:auto,newValue:final,note:'POS auto '+auto+' -> '+final+' by staff:'+user.id});
 }
 async function notify(e,ctx,o,event){
- const label={reviewed:'已核单 / Reviewed',preparing:'已录入收银机 / Entered in POS',ready:'已备妥 / Ready',completed:'已完成 / Completed',cancelled:'已撤销 / Cancelled',cancel_approved:'取消申请已同意，订单已取消 / Cancellation approved',cancel_rejected:'取消申请未通过，订单继续处理 / Cancellation declined, order continues',rejected:'未接受 / Declined',dispatch:'配送中 / On the way',deliver:'已交付 / Handed over'};
- if(o.mode!=='live'||o.entered_by||!label[event])return;
+ const map={cancel_approve:'cancel_approved',cancel_reject:'cancel_rejected'};
+ event=map[event]||event;
+ if(o.mode!=='live'||o.entered_by||!['reviewed','preparing','ready','completed','cancelled','cancel_approved','cancel_rejected','rejected','dispatch','deliver'].includes(event))return;
  const task=async()=>{
   let ok=false;
   try{
-   const sent=await ctx.tg(e,'sendMessage',{chat_id:Number(o.user_id),text:'HU PAN 湖畔 · '+label[event]+'\n'+o.id+'\n'+o.preferred_time+(dispatch(o).confirmFee?' · 请确认运费 / Confirm delivery fee':''),reply_markup:{inline_keyboard:[[{text:'我的订单 / My orders',url:ctx.SITE+'/?view=orders'}]]}});
+   const notice=guestNotice('order',event,{...o,items:JSON.parse(o.items_json||'[]'),confirmFee:!!dispatch(o).confirmFee},ctx.SITE);
+   const sent=await ctx.tg(e,'sendMessage',{chat_id:Number(o.user_id),text:notice.text,reply_markup:notice.reply_markup});
    ok=!!sent?.message_id;
   }catch{}
   await e.DB.prepare('UPDATE guest_orders SET guest_notice=? WHERE id=? AND updated_at=?').bind(ok?'sent':'failed',o.id,o.updated_at).run();
@@ -245,6 +247,7 @@ export async function changeOrder(e,ctx,user,x,guest=false){
  if(!guest){
   if(action==='preparing')await tracePosChange(e,o,text(x.pos_auto,80),set.pos_ref,user);
   if(o.mode==='live'||action==='completed')await queueAlert(e,ctx,'order',o.id,action);
+  if(action==='completed'&&o.fulfil==='dinein'&&o.table_id)await queueAlert(e,ctx,'table',o.table_id+':'+(o.dining_id||o.id),'clear_needed',{id:o.table_id});
   await notify(e,ctx,{...o,...set},action);
  }
  return json(action==='preparing'?{ok:true,pos_ref:set.pos_ref}:{ok:true});
