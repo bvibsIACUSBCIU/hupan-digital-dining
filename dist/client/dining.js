@@ -1,8 +1,12 @@
 'use strict';
+const catalogDiagnosticsData=document.documentElement.dataset;
+catalogDiagnosticsData.diningVersion='v41';
 let tableCode=new URLSearchParams(location.search).get('table');
 let manual=false,manualId=null,table=null,tableLoading=false,tableEnded=false;
-let catalogReady=false,catalogLoading=false,catalogError=false,catalogRequest=null,catalogErrorDetail='',working=false,invoice=null;
+let catalogReady=false,catalogLoading=false,catalogError=false,catalogRequest=null,working=false,invoice=null;
 let catalogFetchedAt=0,catalogSlow=false;
+let catalogSource='none';
+const referenceCatalog=()=>catalogSource.startsWith('printed-');
 const catalogUrl='/api/commerce/catalog';
 let orderDraft={},orderError='',focusedOrder=null;
 const basketOwner=()=>manual?'staff-'+manualId:String(S.user?.id??'');
@@ -24,7 +28,7 @@ const dateDubai=(n=0)=>new Date(Date.now()+4*3600000+n*86400000).toISOString().s
 const amount=f=>fmt(f/100);
 const cartLines=()=>Object.entries(S.cart).map(([id,line])=>({id,qty:line.qty,note:line.note||''}));
 const cartTotal=()=>cartLines().reduce((s,l)=>s+(menu.find(d=>d.id===l.id)?.priceFils||0)*l.qty,0);
-const warning=()=>!catalogReady?'':launchCfg.paused?'<p class="notice">'+T('Requests are paused. Please contact the restaurant.','新申请已暂停，请联系餐厅。')+'</p>':liveMode()?'':'<p class="notice">'+T('Trial only. No food will be prepared and no payment taken.','试运营演练，不实际出餐或收款。')+'</p>';
+const warning=()=>!catalogReady||referenceCatalog()?'':launchCfg.paused?'<p class="notice">'+T('Requests are paused. Please contact the restaurant.','新申请已暂停，请联系餐厅。')+'</p>':liveMode()?'':'<p class="notice">'+T('Trial only. No food will be prepared and no payment taken.','试运营演练，不实际出餐或收款。')+'</p>';
 async function readTable(){
  if(new URLSearchParams(location.search).get('staff')==='1'&&!tableCode){
   const staff=await fetchTimeout('/api/staff/me',{},8000,r=>r.ok?r.json():null);
@@ -76,7 +80,7 @@ function selectionBlocked(){
   (S.fulfil==='delivery'&&liveMode()&&!launchCfg.deliveryLive);
 }
 function orderingBlocked(){
- return selectionBlocked()||S.fulfil==='dinein'&&(!table?.open||tableEnded||tableLoading);
+ return referenceCatalog()||selectionBlocked()||S.fulfil==='dinein'&&(!table?.open||tableEnded||tableLoading);
 }
 function deliveryClosed(){
  return catalogReady&&liveMode()&&!launchCfg.deliveryLive;
@@ -84,21 +88,26 @@ function deliveryClosed(){
 function serviceNotice(){
  return warning()+(S.fulfil==='delivery'&&deliveryClosed()?'<p class="notice" role="status">'+T('Delivery is not open. You can choose pickup instead.','外卖暂未开放，可选择到店自提。')+'</p>':'');
 }
+function catalogDiagnostics(){
+ const {release,appVersion,diningVersion,bootstrap,catalogResult}=catalogDiagnosticsData;
+ return '<p class="small catalog-request-result">'+E(`HTML v${release||'?'} · app ${appVersion||'?'} · dining ${diningVersion} · bootstrap ${bootstrap||'missing'} · GET ${catalogUrl} · ${catalogResult||'Not requested'}`)+'</p>';
+}
 function catalogNotice(){
  const retry=()=>S.page==='menu'?'<button type="button" class="btn outline" data-menu-retry>'+T('Try again','重新加载')+'</button>':btn(T('Try again','重新加载'),'refreshCatalog','outline');
- const result=catalogErrorDetail?'<p class="small catalog-request-result">GET '+catalogUrl+' · '+E(catalogErrorDetail)+'</p>':'';
  if(!catalogReady){
-  if(catalogError)return '<div class="panel error-state" role="alert"><p>'+T('Menu could not be loaded.','菜单暂时无法加载。')+'</p>'+result+retry()+contactLinks()+'</div>';
+  if(catalogError)return '<div class="panel error-state" role="alert"><p>'+T('Menu could not be loaded.','菜单暂时无法加载。')+'</p>'+catalogDiagnostics()+retry()+contactLinks()+'</div>';
   const loading=catalogSlow?T('Connection is slow. Still trying to load the menu…','网络较慢，正在重试加载菜单…'):T('Checking today’s menu…','正在确认今日菜单…');
   return '<div class="panel blank loading-state" role="status"><span class="loading-dot"></span><p>'+loading+'</p></div>';
  }
- if(catalogSlow||catalogError)return '<div class="notice" role="status">'+
-  T('Showing the saved menu. Prices and availability are checked when you submit.','当前显示已缓存的菜单，提交时会核对价格和库存。')+(catalogError?result+retry():'')+'</div>';
+ if(referenceCatalog())return '<div class="notice" role="status">'+
+  T('Showing the printed menu. Prices and availability are for reference. You can save dishes to your basket while we check today’s menu.','当前显示纸质菜单，价格和供应仅供参考。确认今日菜单期间可先把菜品加入购物车。')+
+  (catalogError?'<p>'+T('Today’s menu could not be confirmed. Retry to submit a request.','暂未确认今日菜单，请重试后再提交。')+'</p>'+catalogDiagnostics()+retry():catalogSlow?catalogDiagnostics():'')+'</div>';
+ if(catalogSource==='saved'||catalogSlow||catalogError)return '<div class="notice" role="status">'+
+  T('Showing the saved menu. Prices and availability are checked when you submit.','当前显示已缓存的菜单，提交时会核对价格和库存。')+(catalogError?catalogDiagnostics()+retry():'')+'</div>';
  return '';
 }
-function applyCatalog(c){
- if(!Array.isArray(c.items))throw Error();
- if(c.live!==launchCfg.live||c.policyEn!==launchCfg.policyEn||c.policyZh!==launchCfg.policyZh){delete orderDraft.terms;delete S.bookingDraft.terms}
+function applyCatalog(c,source){
+ if(!Array.isArray(c?.items))throw Error('catalog_shape_invalid');
  const categories=Array.isArray(c.categories)?c.categories.filter(category=>category&&typeof category==='object'&&typeof category.id==='string').map(category=>({...category,
   name:typeof category.name==='string'?category.name:'',
   nameEn:typeof category.nameEn==='string'?category.nameEn:'',
@@ -128,7 +137,9 @@ function applyCatalog(c){
    available:dish.active===true&&!dish.inquiry&&dish.stock!==0
   });
  }
- if(!items.length)throw Error('catalog_items_invalid');
+ if(c.items.length&&!items.length)throw Error('catalog_items_invalid');
+ if(c.live!==launchCfg.live||c.policyEn!==launchCfg.policyEn||c.policyZh!==launchCfg.policyZh){delete orderDraft.terms;delete S.bookingDraft.terms}
+ catalogSource=source;
  launchCfg={...c,categories,items};
  menu.splice(0,menu.length,...items);
  catalogReady=true;catalogError=false;
@@ -167,14 +178,13 @@ function warmMenuImages(){
 }
 async function loadCatalog(){
  const update=()=>{if(['menu','cart','checkout','home','reserve','detail'].includes(S.page))render()};
- // Only the public catalog is saved for offline browsing. The server revalidates orders.
- if(!catalogReady)try{const saved=catalogSnapshot();if(saved)applyCatalog(saved.data)}catch{}
- catalogLoading=!catalogReady;catalogError=false;catalogSlow=false;catalogErrorDetail='';
+ catalogLoading=!catalogReady;catalogError=false;catalogSlow=false;
+ catalogDiagnosticsData.catalogResult='In progress';
  let updated=false;
  const slowTimer=setTimeout(()=>{catalogSlow=true;update()},3500);
  try{
   update();
-  if(navigator.onLine===false){catalogErrorDetail='OFFLINE · Request was not sent';return}
+  if(navigator.onLine===false){catalogDiagnosticsData.catalogResult='OFFLINE · Request was not sent';return}
   for(let attempt=0;attempt<3;attempt++){
    let responseResult='No HTTP response received';
    try{
@@ -184,17 +194,17 @@ async function loadCatalog(){
      if(!r.ok)throw Error('Catalog request rejected');
      return r.json();
     });
-    applyCatalog(c);
-    updated=true;catalogErrorDetail='';catalogFetchedAt=Date.now();saveCatalog(c);warmMenuImages();
+    applyCatalog(c,'api');
+    updated=true;catalogDiagnosticsData.catalogResult=responseResult;catalogFetchedAt=Date.now();saveCatalog(c);warmMenuImages();
     return;
    }catch(error){
-    const reason=error?.name==='AbortError'?'Timed out after 5 s':String(error?.name||'Error');
-    catalogErrorDetail='Attempt '+(attempt+1)+'/3 · '+responseResult+' · '+reason;
+    const reason=error?.name==='AbortError'?'Timed out after 5 s':/^catalog_(shape|items)_invalid$/.test(error?.message)?error.message:String(error?.name||'Error');
+    catalogDiagnosticsData.catalogResult='Attempt '+(attempt+1)+'/3 · '+responseResult+' · '+reason;
     if(attempt<2)await new Promise(resolve=>setTimeout(resolve,600*(attempt+1)));
    }
   }
  }finally{
-  if(!updated&&!catalogErrorDetail)catalogErrorDetail='Catalog refresh ended unexpectedly';
+  if(!updated&&catalogDiagnosticsData.catalogResult==='In progress')catalogDiagnosticsData.catalogResult='Catalog refresh ended unexpectedly';
   clearTimeout(slowTimer);catalogLoading=false;catalogSlow=false;catalogError=!updated;update();
  }
 }
@@ -236,10 +246,11 @@ function tags(d){
  const w=d.waitMinutes;
  return [...(d.tags||[]).map(k=>k==='signature'?T('Signature','招牌'):T("Chef’s choice","厨师推荐")),w?w.min+'–'+w.max+T(' min',' 分钟'):''].filter(Boolean).join(' · ');
 }
-function selectDish(i){S.item=i;go('detail')}
-function foodPage(i){
- const d=menu[i];if(!d)return menuPage();
- return back('menu')+serviceNotice()+tableInfo()+`<div class="food-view"><div>${picture(d)}</div><section>
+function selectDish(i){if(menu[i]){S.item=menu[i].id;go('detail')}}
+function foodPage(id){
+ const i=menu.findIndex(d=>d.id===id),d=menu[i];
+ if(!d)return back('menu')+head(T('Dish unavailable','菜品暂不可用'))+catalogNotice();
+ return back('menu')+serviceNotice()+catalogNotice()+tableInfo()+`<div class="food-view"><div>${picture(d)}</div><section>
  <small>${E(tags(d))}</small><h1>${E(tm(d,'name'))}</h1><h2>${amount(d.priceFils)}</h2>
  <p>${E(tm(d,'desc'))}</p><p>${E(d.allergens||T('Please tell staff about any allergies or spice preferences.','如有过敏或辣度要求，请告知服务员。'))}</p>
  ${!d.available||!d[S.fulfil]||selectionBlocked()?contactLinks():`<textarea id="item-note" maxlength="300" placeholder="${T('Special requests','做法要求')}"></textarea>${btn(T('Add to basket','加入购物车'),['addFromDetail',i])}${basketLink(T('View basket','查看购物车'),'btn outline')}`}</section></div>`;
@@ -348,7 +359,7 @@ function checkout(){
  btn(T('Continue choosing dishes','继续选菜'),['go','menu'],'outline')+
  (qtyTotal()&&catalogReady?'<section class="panel">'+cartRows()+'</section>':catalogReady&&!qtyTotal()?'<p>'+T('Your basket is empty.','购物车为空。')+'</p>':'')+
  '<p class="notice order-error" role="alert" tabindex="-1" '+(orderError?'':'hidden')+'>'+E(orderError)+'</p>';
- if(!qtyTotal())return intro;
+ if(!qtyTotal()||referenceCatalog())return intro;
  if(!identityReady&&!manual)return intro+telegramSignInNotice();
  const login=!S.user&&!manual?telegramSignInNotice()+'<p>'+T('Sign in to submit. Your basket will be here when you return.','登录后即可提交，已选菜品会保留。')+'</p>'+signIn('cart'):'';
  if(!catalogReady||catalogLoading)return intro+login;
@@ -388,7 +399,7 @@ function bindRequestDraft(){
 }
 function demoPage(){
  return back('home')+head(T('USDT simulation','USDT 模拟'),T('No order or actual payment','不生成订单，不发生真实付款'))+
-  (!S.user?signIn('sandbox'):S.fulfil==='delivery'&&validCart()?
+  (!S.user?signIn('sandbox'):S.fulfil==='delivery'&&!referenceCatalog()&&validCart()?
    btn(T('Create a demo invoice','生成模拟账单'),"demo")+'<div id="demo"></div>':
    btn(T('Choose delivery items','选择配送菜品'),['channel','delivery'],'outline'));
 }
@@ -402,7 +413,7 @@ function locateGuest(button){
  },()=>{button.disabled=false;toast(T('Staff will check distance','由员工核实距离'))},{timeout:8000});
 }
 async function demo(confirm=false){
- if(working)return;
+ if(working||referenceCatalog())return;
  working=true;
  try{
   const x=await commerce(confirm?'demo-confirm':'demo-invoice',confirm?{invoice_id:invoice.id}:{items:cartLines()});
@@ -421,7 +432,7 @@ function book(occasion='casual',suggestion=null){
 function reservePage(){
  const d=S.bookingDraft;
  return head(T('Reservations','预订餐桌'),T('Request 1–7 days ahead. Staff confirmation required.','可提前 1–7 天申请，须经员工确认。'))+warning()+catalogNotice()+
- (!catalogReady?'':launchCfg.paused?contactLinks():!identityReady?telegramSignInNotice():!S.user?telegramSignInNotice()+signIn('reserve'):`<form class="order-form" id="booking">
+ (!catalogReady?'':referenceCatalog()||launchCfg.paused?contactLinks():!identityReady?telegramSignInNotice():!S.user?telegramSignInNotice()+signIn('reserve'):`<form class="order-form" id="booking">
  ${whenField(1,d.date)}${field('guests',T('Guests','人数'),'number','min="1" max="30"',d.guests??S.guests)}
  <label>${T('Dubai time','迪拜时间')}<select name="time" required><option value="">…</option></select></label>
  ${contactFields(d)}${notesField(d)}${qtyTotal()?'<label><input style="width:auto" type="checkbox" name="preorder" '+(d.preorder?'checked':'')+'>'+T('Share basket as preferences only','将购物车作为偏好，不预留库存')+'</label>':''}
@@ -456,7 +467,7 @@ async function sendRequest(event,booking){
  if(working||(!S.user&&!manual))return;
  const form=event.currentTarget,x=Object.fromEntries(new FormData(form));
  const {terms,...fields}=x;
- if(!terms||!catalogReady||catalogLoading||launchCfg.paused)return;
+ if(!terms||!catalogReady||referenceCatalog()||catalogLoading||launchCfg.paused)return;
  if(!booking&&(orderingBlocked()||!validCart()))return;
  if(x.phone&&(!/^[+0-9 ().-]{5,40}$/.test(x.phone.trim())||x.phone.replace(/\D/g,'').length<6)){
   requestError(form,T('Enter a phone number with at least six digits.','联系电话至少需要 6 位数字。'),booking);
@@ -596,13 +607,27 @@ setTelegramLayout(telegramLaunch().platform);
 if(tableCode)S.fulfil='dinein';
 try{history.replaceState(pageState(),'')}catch{}
 mountApp();
-const catalogBootstrap=document.getElementById('catalog-bootstrap');
-if(catalogBootstrap)try{
- const catalog=JSON.parse(catalogBootstrap.textContent);
- applyCatalog(catalog);
- catalogFetchedAt=Date.now();
- saveCatalog(catalog);
- warmMenuImages();
-}catch{}
-refreshCatalog();
+function loadInitialCatalog(){
+ const node=document.getElementById('catalog-bootstrap');
+ const source=node?.dataset.source;
+ let catalog;
+ catalogDiagnosticsData.bootstrap=node?'invalid-source':'missing';
+ if(['database','printed-timeout','printed-unavailable'].includes(source)){
+  try{catalog=JSON.parse(node.textContent)}catch{catalogDiagnosticsData.bootstrap=source+'/invalid-json'}
+  if(catalog!==undefined)try{
+   applyCatalog(catalog,source);
+   catalogDiagnosticsData.bootstrap=source;
+  }catch{catalogDiagnosticsData.bootstrap=source+'/invalid-catalog'}
+ }
+ if(catalogSource==='database'){
+  catalogFetchedAt=Date.now();
+  saveCatalog(catalog);
+ }else try{
+  const saved=catalogSnapshot();
+  if(saved)applyCatalog(saved.data,'saved');
+ }catch{console.warn('Saved catalog could not be restored')}
+ if(catalogReady)warmMenuImages();
+}
+loadInitialCatalog();
 initTelegram();
+refreshCatalog();

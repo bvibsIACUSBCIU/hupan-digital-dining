@@ -1,4 +1,4 @@
-import {categories} from './catalog.js';
+import {categories,menu2026} from './catalog.js';
 import {products,allProducts,visibleProducts,saveProduct,importMenu,menuHistory} from './menu.js';
 export {products,safeProduct} from './menu.js';
 import {permitted} from './staff.js';
@@ -15,6 +15,7 @@ export async function publicCatalog(e){
  const {cfg,items}=await menuCatalog(e);
  return {live:cfg.live,paused:cfg.paused,locationEnabled:!!cfg.origin,deliveryLive:cfg.live&&cfg.deliveryApproved,slotMinutes:90,minDeliveryFils:cfg.minDeliveryFils,deliveryArea:cfg.deliveryArea,policyZh:cfg.policyZh,policyEn:cfg.policyEn,categories,items:items.map(({updatedAt,printed,...item})=>item)};
 }
+export const printedCatalog={categories,items:menu2026.filter(item=>item.active&&item.priceFils!=null)};
 async function input(r,max=40000){try{const t=await r.text();return t.length<=max?JSON.parse(t):null}catch{return null}}
 function parseSettings(x){if(!x||!time(x.opening)||!time(x.closing)||x.opening>=x.closing||![30,60,90,120].includes(x.slotMinutes)||!Array.isArray(x.tables)||x.tables.length>100||!int(x.deliveryFeeFils,0,100000)||!int(x.minDeliveryFils,0,1000000))return null;const origin=x.origin;
  if(origin!=null&&(!Number.isFinite(origin.lat)||!Number.isFinite(origin.lng)||Math.abs(origin.lat)>90||Math.abs(origin.lng)>180))return null;

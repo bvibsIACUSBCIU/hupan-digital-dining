@@ -1,4 +1,5 @@
 'use strict';
+document.documentElement.dataset.appVersion='v41';
 const get=(k,d)=>{try{return JSON.parse(localStorage.getItem('hp3-'+k))??d}catch{return d}};
 const set=(k,v)=>{try{localStorage.setItem('hp3-'+k,JSON.stringify(v))}catch{}};
 const telegramParams=new URLSearchParams(location.hash.slice(1));
@@ -15,7 +16,7 @@ function preferredLanguage(){
 }
 const savedLanguage=preferredLanguage();
 const initialLanguage=['zh','en'].includes(savedLanguage)?savedLanguage:/^zh(?:[-_]|$)/i.test(telegramLaunch().user?.language_code||'')?'zh':'en';
-const S={lang:initialLanguage,page:'home',filter:'all',query:'',cart:{},orders:[],reservations:[],user:null,member:false,consent:false,item:0,qty:1,itemNote:'',fulfil:'dinein',time:'19:00',guests:2,occasion:'casual',bookingDate:'',bookingDraft:{},context:null,story:'porcelain',pay:'cash',messages:[],chatType:'menu',planGuests:2,planBudget:500,lastPlan:[],profileReturn:'member'};
+const S={lang:initialLanguage,page:'home',filter:'all',query:'',cart:{},orders:[],reservations:[],user:null,member:false,consent:false,item:null,qty:1,itemNote:'',fulfil:'dinein',time:'19:00',guests:2,occasion:'casual',bookingDate:'',bookingDraft:{},context:null,story:'porcelain',pay:'cash',messages:[],chatType:'menu',planGuests:2,planBudget:500,lastPlan:[],profileReturn:'member'};
 const T=(en,zh)=>S.lang==='zh'?zh:en;
 const tm=(obj,k)=>T(obj[k],obj[k+'Zh']);
 const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -80,7 +81,7 @@ window.addEventListener('popstate',event=>{
  }
  navigationDepth=event.state.depth||0;
  if(event.state.page==='order')focusedOrder=event.state.order;
- Object.assign(S,{page:event.state.page||'home',item:event.state.item||0,story:event.state.story||'porcelain',profileReturn:event.state.profileReturn||'member'});
+ Object.assign(S,{page:event.state.page||'home',item:event.state.item??null,story:event.state.story||'porcelain',profileReturn:event.state.profileReturn||'member'});
  render();scrollPageTop();syncTelegramBackButton();if(S.page==='orders'||S.page==='order')loadMyActivity();
 });
 const openMenu=(filter='all')=>{S.filter=filter;S.query='';go('menu');refreshCatalog()};
@@ -387,7 +388,7 @@ function renderMenuFailure(error){
  const detail=String(error?.message||error||'Unknown render error').slice(0,240);
  const message=T('The menu could not be displayed.','菜单暂时无法显示。');
  const retry='<button type="button" class="btn outline" data-menu-retry>'+T('Try again','重新加载')+'</button>';
- if(intro)setMarkup(intro,head(T('Menu','湖畔菜单'))+'<div class="panel error-state" role="alert"><p>'+message+'</p><p class="small">'+E(error?.name||'Error')+': '+E(detail)+'</p>'+retry+'</div>');
+ if(intro)setMarkup(intro,head(T('Menu','湖畔菜单'))+'<div class="panel error-state" role="alert"><p>'+message+'</p><p class="small">'+E(error?.name||'Error')+': '+E(detail)+'</p>'+catalogDiagnostics()+retry+'</div>');
  if(browser)browser.hidden=true;
 }
 let mountedPage,mountedLanguage,videoObserver;
@@ -486,7 +487,7 @@ function render(){
   }
  }
  renderMenuBasket();
- appRoot.querySelector('.status-note').textContent=!catalogReady?'':liveMode()?T('HU PAN · Pay at the restaurant or on delivery','湖畔 · 到店或货到付款'):T('Trial only · No actual orders or payments','试运营演练 · 不实际出餐或收款');
+ appRoot.querySelector('.status-note').textContent=!catalogReady||referenceCatalog()?'':liveMode()?T('HU PAN · Pay at the restaurant or on delivery','湖畔 · 到店或货到付款'):T('Trial only · No actual orders or payments','试运营演练 · 不实际出餐或收款');
  drawNav(page);
  bindPrimaryNavigation();
  if(page==='login'&&identityReady){

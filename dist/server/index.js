@@ -5,7 +5,7 @@ import {tablesApi} from './tables.js';
 import {scheduleApi} from './schedule.js';
 import {settlementApi} from './settlement.js';
 import {loyaltyApi} from './loyalty.js';
-import {launchApi,publicCatalog} from './launch.js';
+import {launchApi,printedCatalog,publicCatalog} from './launch.js';
 import {knowledgeApi} from './qing-knowledge.js';
 import {qingApi,consult,telegramReply} from './qing-ai.js';
 import {sandboxPayments} from './sandbox-payments.js';
@@ -20,17 +20,17 @@ const bad=(code,status=400)=>json({ok:false,error:code},status);
 async function guestApp(r,e){
  // Static HTML validators cannot validate the live catalog inserted into the page.
  const asset=await e.ASSETS.fetch(new Request(r.url));
- if(asset.status!==200||!asset.headers.get('content-type')?.startsWith('text/html')||!e.DB)return asset;
+ if(asset.status!==200||!asset.headers.get('content-type')?.startsWith('text/html'))return asset;
  let timer;
- const catalog=await Promise.race([
-  publicCatalog(e).catch(()=>null),
-  new Promise(resolve=>{timer=setTimeout(()=>resolve(null),1500)})
+ const {source,catalog}=await Promise.race([
+  publicCatalog(e).then(catalog=>({source:'database',catalog}),()=>({source:'printed-unavailable',catalog:printedCatalog})),
+  new Promise(resolve=>{timer=setTimeout(()=>resolve({source:'printed-timeout',catalog:printedCatalog}),1500)})
  ]).finally(()=>clearTimeout(timer));
- if(!catalog)return asset;
  const data=JSON.stringify(catalog).replace(/</g,'\\u003c');
- const html=(await asset.text()).replace('<!-- public-catalog -->',()=>'<script id="catalog-bootstrap" type="application/json">'+data+'</script>');
+ const html=(await asset.text()).replace('<!-- public-catalog -->',()=>'<script id="catalog-bootstrap" type="application/json" data-source="'+source+'">'+data+'</script>');
  const headers=new Headers(asset.headers);
  for(const name of ['content-length','content-encoding','etag','last-modified','cf-cache-status'])headers.delete(name);
+ headers.set('x-hupan-catalog-source',source);
  return new Response(html,{headers});
 }
 const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
@@ -152,6 +152,8 @@ async function handler(r,e,execution){
  if(p.startsWith('/api/telegram/'))return bad('not_found',404);
  if(!e.ASSETS)return new Response('Site assets unavailable',{status:503});
  if(r.method==='GET'&&(p==='/'||p==='/index.html'))return guestApp(r,e);
+ const versionedScript=p.match(/^\/v\d+\/(app\.js|dining\.js)$/);
+ if(versionedScript&&(r.method==='GET'||r.method==='HEAD'))return e.ASSETS.fetch(new Request(new URL('/'+versionedScript[1],u),r));
  return e.ASSETS.fetch(r);
 }
 export default {
