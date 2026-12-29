@@ -72,3 +72,29 @@ article.state-disabled{opacity:.65;background:#f4f4f4}
 .empty-guide{grid-column:1/-1;border:1px dashed #c8d0d1;border-radius:14px;padding:22px;background:#fff;display:grid;gap:12px;justify-items:start}
 @media(max-width:600px){#grid{grid-template-columns:1fr 1fr;gap:10px}article{padding:12px;gap:10px}h3{font-size:21px}.actions button,.actions .quick{flex:1 1 44%;padding:8px 6px;font-size:14px}}
 @media(max-width:380px){#grid{grid-template-columns:1fr}}
+
+/* v61 质感：品牌令牌对齐、桌卡柔影+状态浅底、白面顶栏 */
+:root{--ink:#173448;--line:#ddd8c9;--jade:#305343;--rust:#9f3522;--muted:#5d6b66}
+body{background:#f5f4ec}
+header{background:#fffdf8;box-shadow:0 1px 0 #ddd8c9,0 8px 24px rgb(23 50 71/.05)}
+header strong{font-family:Georgia,"Noto Serif SC",serif}
+h1,h2{font-family:Georgia,"Noto Serif SC",serif;font-weight:600;color:#173448}
+article{border-radius:18px;box-shadow:0 1px 2px rgb(23 50 71/.05),0 6px 18px rgb(23 50 71/.06);padding:20px;transition:box-shadow .15s,transform .15s}
+article:hover{box-shadow:0 4px 10px rgb(23 50 71/.07),0 14px 30px rgb(23 50 71/.1)}
+article h3{font-family:Georgia,"Noto Serif SC",serif;font-size:27px}
+article.state-open{border-color:#bcd6c2;background:linear-gradient(180deg,#f4faf5,#fff)}
+article.state-ready{border:1.5px solid #d08a76;background:linear-gradient(180deg,#fdf3ef,#fff)}
+article.state-clear{border-color:#e0cd8d;background:linear-gradient(180deg,#fdf8ea,#fff)}
+article.state-disabled{opacity:.6;background:#f4f2ea}
+.badge{border-radius:999px;padding:5px 12px;background:#eceadf;color:#5d6b66;font-weight:700}
+.badge.open{color:#256b45;background:#e3f0e6}
+.badge.ready{color:#fff;background:#b3402a}
+.badge.disabled{color:#9f3522;background:#f9e6e1}
+button{border-radius:10px;border-color:#d8d2c0;transition:all .13s}
+button:hover:enabled{border-color:#305343;box-shadow:0 0 0 3px rgb(48 83 67/.15)}
+.primary{background:linear-gradient(180deg,#356550,#305343);border-color:#305343;box-shadow:0 6px 14px rgb(36 56 47/.22)}
+input,select{border-radius:10px;border-color:#d8d2c0}
+input:focus,select:focus{border-color:#a77b43;box-shadow:0 0 0 3px rgb(232 179 75/.25);outline:none}
+dialog{box-shadow:0 24px 60px rgb(18 35 30/.3)}
+dialog::backdrop{background:rgb(18 35 30/.5)}
+.empty-guide{box-shadow:0 1px 2px rgb(23 50 71/.05)}

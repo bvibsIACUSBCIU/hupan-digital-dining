@@ -74,3 +74,26 @@ article.diff-alert .alert{color:#c0392b;font-weight:800}
 
 /* v56 移动端触控 */
 @media(max-width:720px){button,input,select,.button{min-height:44px}}
+
+/* v61 质感：顶栏松绿渐变+金字品牌、卡面柔影、胶囊标签、汇总块品牌化 */
+:root{--green:#24382f;--gold:#a77b43;--ink:#173448;--muted:#5d6b66;--rule:#ddd8c9}
+body{background:#f5f4ec}
+header{background:linear-gradient(180deg,#28453a,#24382f);box-shadow:0 10px 26px rgb(18 35 30/.22)}
+.brand{color:#e8c87e;font-family:Georgia,"Noto Serif SC",serif}
+h1{font-family:Georgia,"Noto Serif SC",serif;color:#173448}
+section,dialog{border-radius:18px;box-shadow:0 1px 2px rgb(23 50 71/.05),0 8px 22px rgb(23 50 71/.06)}
+button,.button{background:linear-gradient(180deg,#356550,#305343);border-radius:10px;box-shadow:0 5px 12px rgb(36 56 47/.18)}
+button:hover,.button:hover{background:#24382f}
+button.quiet{background:#fff;color:#173448;border:1px solid #d8d2c0;box-shadow:none}
+button.link,nav button{background:transparent;color:#305343;box-shadow:none}
+button.danger{background:linear-gradient(180deg,#b3402a,#9f3522)}
+input,select{border-radius:10px;border-color:#d8d2c0}
+input:focus,select:focus{border-color:#a77b43;box-shadow:0 0 0 3px rgb(232 179 75/.25);outline:none}
+nav{gap:8px;border-bottom:0;background:#eceadf;border:1px solid var(--rule);border-radius:999px;padding:5px;width:max-content;max-width:100%;flex-wrap:wrap}
+nav button{border-radius:999px;padding:9px 18px;font-weight:650;color:#5d6b66}
+nav button[aria-pressed=true]{background:#305343;color:#fff;border-bottom:0;box-shadow:0 4px 10px rgb(36 56 47/.22)}
+dl{background:#faf7ec;border:1px solid #e7e1cd;border-radius:12px}
+.item{border-radius:12px;padding:14px 10px}
+.item:has(:checked){background:#eef4ee;box-shadow:inset 0 0 0 1px #bcd6c2}
+#banner,#notice:not(:empty){border-radius:12px}
+.paymethods button{background:#fff;color:#173448;border:1.5px solid #d8d2c0;box-shadow:none}

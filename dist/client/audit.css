@@ -26,3 +26,15 @@
  .audit-table td{display:block;border:0;padding:4px 8px}
  .audit-table td:nth-child(7){background:#f5f4ec;border-radius:8px;margin:6px 8px}
 }
+/* v61 质感：日志表格卡面化、品牌表头、行悬停、筛选胶囊 */
+.audit-table-wrap{border-color:#ddd8c9;border-radius:16px;box-shadow:0 1px 2px rgb(23 50 71/.05),0 6px 18px rgb(23 50 71/.06)}
+.audit-table th{background:#f2efe4;color:#5d6b66;font-size:12.5px;letter-spacing:.05em;padding:12px 12px}
+.audit-table td{padding:12px}
+.audit-table tbody tr{transition:background .12s}
+.audit-table tbody tr:hover td{background:#faf7ec}
+.audit-table tr.sensitive td{background:#fdf3f0}
+.audit-filters input,.audit-filters select{border-color:#d8d2c0;border-radius:10px}
+.audit-filters input:focus,.audit-filters select:focus{border-color:#a77b43;box-shadow:0 0 0 3px rgb(232 179 75/.25);outline:none}
+.audit-filters button{border-color:#305343;color:#305343;font-weight:650}
+.audit-filters button.primary{background:linear-gradient(180deg,#356550,#305343);box-shadow:0 5px 12px rgb(36 56 47/.18)}
+#auditMore{border-color:#305343;color:#305343;font-weight:650}

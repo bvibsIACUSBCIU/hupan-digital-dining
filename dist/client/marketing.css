@@ -1008,3 +1008,21 @@ textarea:focus-visible {
 .image-cell{position:relative;display:block}
 .image-cell>button[data-image]{width:100%}
 .image-grid .image-del{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:50%;border:1px solid #b3261e;background:#fff;color:#b3261e;font-size:14px;line-height:1;cursor:pointer;padding:0}
+
+/* v61 质感：阴影去蓝入品牌、主按钮松绿、卡片/徽标/素材库层次 */
+:root{--shadow:0 1px 2px rgb(23 50 71/.05),0 10px 30px rgb(23 50 71/.08);--gold:#a77b43}
+.panel,.channel-panel{border-radius:18px}
+.primary{background:linear-gradient(180deg,#356550,#305343);box-shadow:0 6px 16px rgb(36 56 47/.22)}
+.primary:hover:not(:disabled){background:linear-gradient(180deg,#2b5545,#24382f)}
+.secondary{border-color:#ddd2b8;background:#faf3e3;color:#5c4a26}
+.secondary:hover:not(:disabled){background:#f3ead2}
+input:focus,textarea:focus,select:focus{border-color:#a77b43;box-shadow:0 0 0 3px rgb(232 179 75/.25)}
+.campaign-row,.metric-card{border:1px solid var(--line);border-radius:16px;background:#fff;box-shadow:0 1px 2px rgb(23 50 71/.05),0 4px 14px rgb(23 50 71/.05)}
+.status-badge,.badge-draft,.badge-published,.badge-review,.badge-sending{border-radius:999px;font-weight:700;border:1px solid rgb(23 52 72/.07)}
+.image-grid{gap:12px}
+.image-cell{border-radius:14px;overflow:hidden;border:1px solid var(--line);box-shadow:0 1px 2px rgb(23 50 71/.05)}
+.image-cell:hover{box-shadow:0 8px 20px rgb(23 50 71/.12)}
+.post-preview{border-radius:16px;box-shadow:0 1px 2px rgb(23 50 71/.05),0 8px 22px rgb(23 50 71/.07)}
+.empty-state{border-radius:16px;background:linear-gradient(180deg,#fffdf6,#fbf8ee)}
+.confirm-dialog{border-radius:18px;box-shadow:0 24px 60px rgb(18 35 30/.28)}
+.topbar{background:#fffdf8;box-shadow:0 8px 24px rgb(23 50 71/.05)}

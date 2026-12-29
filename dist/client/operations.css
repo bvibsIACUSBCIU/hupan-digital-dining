@@ -42,3 +42,38 @@
  .tabs button,.filterbar select,.filterbar input{min-height:44px}
  .opactions button{min-height:44px;flex:1 1 auto}
  header .tertiary,header button{min-height:44px}}
+
+/* v61 质感：分段胶囊页签、队列金额层级、驾驶舱图表圆角、知识库品牌化 */
+.tabs{gap:6px;background:#eceadf;border:1px solid var(--line);border-radius:999px;padding:5px;width:max-content;max-width:100%;flex-wrap:wrap}
+.tabs button{border:0;background:transparent;border-radius:999px;padding:9px 20px;font-weight:650;color:#5d6b66;min-height:44px}
+.tabs button:hover{background:#f7f4e9}
+.tabs .selected{background:#305343;color:#fff;box-shadow:0 4px 10px rgb(36 56 47/.25)}
+.queue-filters button{border-radius:999px;border:1px solid var(--line);background:#fff;padding:9px 16px;font-weight:600;color:#43534c}
+.queue-filters [aria-pressed=true]{background:#305343;border-color:#305343;color:#fff;box-shadow:0 4px 10px rgb(36 56 47/.22)}
+.entry-top strong{font-size:15px;color:#173448}
+.entry-card .sum,.sum{font-size:22px;color:#173448;font-variant-numeric:tabular-nums}
+.tagop{padding:5px 11px;border-radius:999px}
+.tagop.pending{background:#f8edce;color:#825915}
+.detailgrid{background:#faf7ec;border:1px solid #e7e1cd;border-radius:12px;padding:16px}
+.lineitem b{color:#173448}
+.dash-kpis article{background:#fff;box-shadow:0 1px 2px rgb(23 50 71/.05),0 4px 14px rgb(23 50 71/.05);border-radius:16px;padding:18px 20px}
+.dash-kpis strong{color:#173448}
+.dash-bar{height:18px;border-radius:6px;background:#eceadf}
+.dash-bar span{background:linear-gradient(180deg,#3f7261,#305343);border-radius:6px}
+.dash-bar.ch span{background:linear-gradient(180deg,#eec27a,#d9a83f)}
+.funnelbar{height:15px;border-radius:6px;background:#eceadf}
+.funnelbar span{background:#305343;border-radius:6px}
+.kb-doc{border-radius:12px;box-shadow:0 1px 2px rgb(23 50 71/.05);transition:box-shadow .13s,border-color .13s}
+.kb-doc:hover{box-shadow:0 6px 18px rgb(23 50 71/.1)}
+.kb-doc.selected{border-color:#305343;background:#eef4ee;box-shadow:0 0 0 3px rgb(48 83 67/.18)}
+.kb-form{border-radius:16px;box-shadow:0 1px 2px rgb(23 50 71/.05),0 4px 14px rgb(23 50 71/.05)}
+.kb-form input,.kb-form select,.kb-form textarea{border-color:#d8d2c0;border-radius:10px;background:#fff}
+.owner-menu-item{border-radius:16px;box-shadow:0 1px 2px rgb(23 50 71/.05),0 4px 14px rgb(23 50 71/.05)}
+.owner-menu-item[aria-current=page]{background:#305343;border-color:#305343}
+.owner-menu-item[aria-current=page] .owner-menu-symbol{background:rgb(232 179 75/.25);color:#f0d9a0}
+.owner-menu-symbol{background:#eef3ee;color:#305343}
+.paymethods button{border-radius:14px;border-color:#d8d2c0;transition:all .13s}
+.paymethods button[aria-pressed="true"]{background:#305343;border-color:#305343;box-shadow:0 6px 14px rgb(36 56 47/.25)}
+.hp-todo{border-radius:14px;background:#fbf8ee;border-color:#e2dbc4;box-shadow:0 1px 2px rgb(23 50 71/.04)}
+#orderAction{border-radius:18px;box-shadow:0 24px 60px rgb(18 35 30/.28)}
+.trialBanner{border-radius:14px;background:#fdf6e0;border-color:#e5cf8f}
