@@ -146,7 +146,7 @@ function add(i,n=1,note=''){
  // On the menu page, update only this dish's stepper, the basket dock, the
  // header badge and the summary — rebuilding the dish list would destroy the
  // photo nodes and make the page flash (Beta 2026-12-30 phone feedback).
- if(S.page==='menu'&&document.getElementById('plates')){updateDishAction(dish);updateCartChrome()}
+ if((S.page==='menu'&&document.getElementById('plates'))||document.querySelector('[data-plate-action="'+dish.id+'"]')){updateDishAction(dish);updateCartChrome()}
  else render();
  if(n>0)toast(T('Added to your basket','已加入购物车'));
 }
@@ -377,7 +377,7 @@ function memberOngoing(){
   (pendingBookings?'<p>'+T('Bookings awaiting confirmation: ','待确认预约：')+pendingBookings+'</p>':'')+'</div>';
 }
 function memberPage(){return pageHeading(T('My Hu Pan','我的湖畔'))+memberOngoing()+(identityReady?(S.user?'<div class="panel row"><div><h3>'+E(S.user.name||S.user.username||T('Guest','宾客'))+'</h3><p class="small">'+T('Verified Telegram account','已验证 Telegram 账号')+'</p></div><button type="button" class="textbtn" '+actionAttrs('logout')+'>'+T('Sign out','退出登录')+'</button></div>':btn(T('Sign in with Telegram','Telegram 登录'),['loginPage','member'],'primary',true)):telegramSignInNotice())+'<div class="member-card"><img class="member-logo" src="/assets/logo-white.png" alt="HU PAN 湖畔"><p>HU PAN 湖畔</p><h2>'+T('Your personal dining experience','专属用餐体验')+'</h2><p>'+(loyalty?.enabled?T('Your membership','您的会员权益'):T('Membership tiers and benefits will be announced by Hu Pan.','会员等级与权益待餐厅正式公布。'))+'</p></div>'+(S.user&&loyalty?.enabled?'<div class="panel"><h2>'+T('Loyalty points','会员积分')+'</h2><p>'+E(loyaltyLevel(loyalty.level))+' · '+Number(loyalty.points||0)+' '+T('points','积分')+'</p><p>'+E(T(loyalty.benefitsEn,loyalty.benefitsZh))+'</p><label>'+T('Birthday month (optional)','生日月份（选填）')+'<input id="birthday-month" type="number" min="1" max="12" value="'+E(loyalty.birthday_month??'')+'"></label>'+btn(loyalty.member?T('Leave membership','退出会员'):T('Join membership','加入会员'),"joinLoyalty",'primary',true)+'</div>':'')+(S.user?'<div class="panel"><h2>'+T('Dining preferences','用餐偏好')+'</h2><textarea id="guest-preference" maxlength="500" placeholder="'+T('Favourite dishes or tastes','喜爱的菜品或口味')+'">'+E(S.preference||'')+'</textarea><label class="row"><span>'+T('I consent to restaurant marketing. Optional; withdraw anytime.','我自愿订阅营销消息，可随时撤回。')+'</span><input id="guest-optin" type="checkbox" '+(S.consent?'checked':'')+' style="width:auto"></label>'+btn(T('Save preferences','保存偏好'),"saveProfile",'primary',true)+'</div>':'')+btn(T('My orders and reservations','我的订单与预约'),['go','orders'],'outline',true)+'<a class="btn outline wide" href="https://wa.me/?text='+encodeURIComponent('HU PAN 湖畔 '+location.origin+'/?from=whatsapp')+'" target="_blank" rel="noopener">'+T('Share on WhatsApp','分享到 WhatsApp')+'</a>'}
-const nav=[['home','home','Discover','首页'],['menu','menu','Menu','菜单'],['reserve','book','Reserve','订位'],['ai','spark','Qingci','青瓷'],['member','user','Me','我的']];
+const nav=[['home','home','Discover','首页'],['menu','menu','Order','点餐'],['reserve','book','Reserve','订位'],['ai','spark','Qingci','青瓷'],['member','user','Me','我的']];
 // The navigation stays mounted across menu fetches, sign-in and content updates.
 // Links also have real destinations for WebViews which handle taps as native navigation.
 const bar=document.getElementById('main-nav');
@@ -437,7 +437,7 @@ function mountApp(){
  const actions=new Map(Object.entries({
   go,language,loginPage,logout,openMenu,book,channel,menuCategory,toggleMenuBasket,selectDish,add,reduceLine,refreshTable,bindTable,
   applyCoupon,chooseCoupon,removeCoupon,
-  go,language,loginPage,logout,openMenu,book,channel,menuCategory,toggleMenuBasket,selectDish,add,reduceLine,refreshTable,bindTable,openBindSheet,bindBarPrimary,clearMenuSearch,
+  go,language,loginPage,logout,openMenu,book,channel,menuCategory,toggleMenuBasket,selectDish,add,reduceLine,refreshTable,bindTable,openBindSheet,bindBarPrimary,resDate,resGuests,resTime,clearMenuSearch,
   retryTelegramSignIn,joinLoyalty,saveProfile,loadMyActivity,locateGuest,demo,updateRequest,reviewForm,showOrder,
   chooseQTime,addQingDishes,askPrompt:i=>askQ(prompts()[i]),restartQ:()=>{Q=freshQ();render();scrollPageTop()},
   addFromDetail:i=>add(i,1,document.getElementById('item-note')?.value||''),
@@ -531,6 +531,8 @@ function render(){
   if(mountedPage!=='menu')try{videoObserver?.disconnect()}catch(error){console.warn('Video observer cleanup failed',error)}
  }else if(page==='home'&&mountedPage===page&&mountedLanguage===lang){
   setMarkup(main.querySelector('.service-links'),homeServiceLinks());
+  setMarkup(main.querySelector('#home-status'),typeof homeStatus==='function'?homeStatus():'');
+  setMarkup(main.querySelector('#home-signature'),typeof homeSignature==='function'?homeSignature():'');
   setMarkup(main.querySelector('#home-menu-status'),warning());
   setMarkup(main.querySelector('#home-channel'),homeChannel());
  }else{

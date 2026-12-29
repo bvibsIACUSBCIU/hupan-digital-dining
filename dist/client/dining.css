@@ -170,5 +170,57 @@ html,body{overflow-x:clip}
 .order-form>*{min-width:0}
 .order-form input,.order-form select,.order-form textarea{max-width:100%;min-width:0}
 .catalog-request-result{overflow-wrap:anywhere}
+/* v63 design alignment: price stays on one line */
+.plate-bottom b{white-space:nowrap;flex:none}
+.plate-stepper{gap:6px}
+/* checkout rows with thumbnails (design 03) */
+.basket-thumb{width:46px;height:46px;flex:none;border-radius:9px;overflow:hidden;background:var(--paper)}
+.basket-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.basket-thumb .dish-fallback{width:100%;height:100%;display:grid;place-items:center;font-size:12px}
+/* home: status line, signature cards, Qingci entry (design 01) */
+.home-status{display:flex;align-items:center;gap:8px;padding:12px 2px 2px;font-size:14px;flex-wrap:wrap}
+.home-status-dot{width:9px;height:9px;border-radius:50%;background:#3d7a4d;flex:none}
+.home-status-dot.paused{background:#b3543f}
+.home-guide-link{margin-left:auto;color:var(--brand);font-weight:700;text-decoration:none}
+.home-signature{margin-top:18px}
+.home-signature:empty{display:none}
+.home-signature-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.home-signature-head h2{font-family:var(--serif);font-size:24px;margin:0}
+.home-signature-head a{color:var(--brand);font-weight:700;text-decoration:none;font-size:14px}
+.home-signature-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px}
+.sig-card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.sig-card>img,.sig-card>.dish-fallback{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}
+.sig-card-body{padding:10px 12px 12px}
+.sig-card-body h3{margin:0 0 8px;font-size:16px}
+.sig-card-foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sig-card-foot b{font-size:17px;white-space:nowrap}
+.ai-entry{display:flex;align-items:center;gap:12px;margin-top:18px;padding:16px;border-radius:14px;background:#e9efe7;color:var(--ink);text-decoration:none}
+.ai-entry-icon{color:var(--gold);display:grid;place-items:center}
+.ai-entry-icon .icon{width:26px;height:26px}
+.ai-entry-text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.ai-entry-text b{font-size:17px}
+.ai-entry-text small{color:var(--muted);font-size:13px}
+.ai-entry-arrow{font-size:18px;color:var(--brand)}
+/* reserve: date chips, guest stepper, time chips (design 07) */
+.res-when{display:flex;flex-direction:column;gap:10px}
+.res-label{font-weight:700;font-size:15px}
+.res-dates{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.res-dates::-webkit-scrollbar{display:none}
+.res-chip{flex:1 0 64px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 4px;border:1.5px solid var(--line);border-radius:11px;background:var(--card);color:var(--ink);cursor:pointer;font:inherit}
+.res-chip span{font-size:12px;color:var(--muted)}
+.res-chip b{font-size:16px}
+.res-chip.active{background:var(--brand);border-color:var(--brand);color:#fff}
+.res-chip.active span{color:#dce8dd}
+.res-guests{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.res-stepper{display:inline-flex;align-items:center;gap:14px}
+.res-stepper button{width:42px;height:42px;border-radius:11px;border:1.5px solid var(--line);background:var(--card);font-size:20px;cursor:pointer;color:var(--ink)}
+.res-stepper button:last-child{background:var(--brand);border-color:var(--brand);color:#fff}
+.res-stepper b{min-width:52px;text-align:center;font-size:16px}
+.res-times{display:flex;flex-wrap:wrap;gap:8px}
+.res-time{min-width:76px;padding:11px 8px;border:1.5px solid var(--line);border-radius:11px;background:var(--card);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+.res-time.active{background:var(--brand);border-color:var(--brand);color:#fff}
+.res-time.full{opacity:.45;text-decoration:line-through;cursor:not-allowed}
+.res-time-select{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.order-form .res-when{position:relative}
 .term-check{min-width:0}
 .term-check input{flex:none}

@@ -32,8 +32,8 @@ assert(!dining.includes("(S.filter==='all'||d.group===S.filter)"),
  'category chips no longer filter the dish list away');
 
 // 2) Incremental add-to-cart.
-assert(app.includes("if(S.page==='menu'&&document.getElementById('plates')){updateDishAction(dish);updateCartChrome()}"),
- 'add() uses the incremental menu update instead of render()');
+assert(app.includes("document.querySelector('[data-plate-action=\"'+dish.id+'\"]')")&&app.includes('updateDishAction(dish);updateCartChrome()'),
+ 'add() uses the incremental plate-slot update instead of render()');
 assert(dining.includes('function updateDishAction(d)')&&dining.includes('data-plate-action="'),
  'stepper slot is swapped in place, photo nodes survive');
 assert(dining.includes('function updateCartChrome()'),
@@ -107,4 +107,14 @@ try{
  assert.equal(stored(c.id).telegram_username,'session_name','missing field falls back to the account username');
  assert.equal(stored(c.id).tg_user_id,'424242');
 }finally{Date.now=realNow}
+
+// 6) Design-pack alignment (2026-12-30 audit vs HU PAN design index).
+const gallery=read('dist/client/gallery.js');
+assert(app.includes("'Order','点餐'"),'bottom nav second tab follows the design label 点餐');
+assert(dining.includes('function reserveWhen(d)')&&dining.includes('data-res-date')&&dining.includes('renderTimeChips'),
+ 'reserve uses same-screen date chips, guest stepper and time chips (design 07)');
+assert(dining.includes('basket-thumb'),'checkout rows carry dish thumbnails (design 03)');
+assert(css.includes('.plate-bottom b{white-space:nowrap'),'dish price never wraps onto two lines (design 02)');
+assert(gallery.includes('function homeSignature()')&&gallery.includes('home-status')&&gallery.includes('ai-entry'),
+ 'home has status line, signature dishes and the Qingci entry card (design 01)');
 console.log('v63 guest fixes test PASS');
