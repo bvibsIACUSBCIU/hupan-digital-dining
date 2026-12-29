@@ -1,4 +1,5 @@
 import {permitted} from './staff.js';
+import {logAudit,logDiff} from './audit.js';
 const categories=new Set(['menu','culture','tea','brand','member','service']);
 const fileTypes=/\.(pdf|docx|xlsx|txt|md|csv|json|png|jpg|jpeg|webp)$/i;
 const idValid=x=>typeof x==='string'&&/^[0-9a-f-]{36}$/.test(x);
@@ -93,6 +94,10 @@ export async function knowledgeApi(r,e,ctx){
    if(!(result.meta?.changes>=1)){if(newKey)/* D1 changes may include trigger rows */await e.KB_FILES.delete(newKey);return ctx.bad('revision_conflict',409)}
   }catch(err){if(newKey)await e.KB_FILES.delete(newKey);throw err}
   if(newKey&&doc?.file_key)try{await e.KB_FILES.delete(doc.file_key)}catch{}
+  await logDiff(e,{staff:owner,module:'knowledge',entityType:'knowledge',entityId:id,objectLabel:title,action:doc?'knowledge_update':'knowledge_create'},
+   [{field:'title',oldValue:doc?.title??null,newValue:title},
+    {field:'category',oldValue:doc?.category??null,newValue:category},
+    {field:'revision',oldValue:doc?rev:null,newValue:doc?rev+1:1}]);
   return ctx.json({id,revision:doc?rev+1:1})
  }
  if((p==='/api/operations/knowledge/publish'||p==='/api/operations/knowledge/unpublish')&&method==='POST'){if(!permitted(owner,'knowledge_publish'))return ctx.bad('staff_permission_denied',403);
@@ -111,15 +116,20 @@ export async function knowledgeApi(r,e,ctx){
   if(on)chunks(d.body).forEach((b,i)=>ss.push(db.prepare('INSERT INTO qing_knowledge_chunks(doc_id,seq,title,category,body) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM qing_knowledge WHERE id=? AND revision=?)').bind(d.id,i,d.title,d.category,b,d.id,d.revision)));
   ss.push(db.prepare('UPDATE qing_knowledge SET published_revision=?,published_at=? WHERE id=? AND revision=?').bind(on?d.revision:null,on?Date.now():null,d.id,d.revision));
   const rs=await db.batch(ss);if(rs.at(-1).meta?.changes!==1)return ctx.bad('revision_conflict',409);
+  await logAudit(e,{staff:owner,module:'knowledge',entityType:'knowledge',entityId:d.id,objectLabel:d.title,
+   action:on?'knowledge_publish':'knowledge_unpublish',field:'published_revision',
+   oldValue:d.published_revision??null,newValue:on?d.revision:null});
   return ctx.json({ok:true,published:on})
  }
  if(p==='/api/operations/knowledge/delete'&&method==='POST'){if(!permitted(owner,'knowledge_publish'))return ctx.bad('staff_permission_denied',403);
   let x;try{x=await r.json()}catch{return ctx.bad('invalid_request',400)}
   if(!idValid(x?.id)||x.confirm!==true)return ctx.bad('confirmation_required',400);
-  const d=await e.DB.prepare('SELECT id,file_key FROM qing_knowledge WHERE id=?').bind(x.id).first();
+  const d=await e.DB.prepare('SELECT id,file_key,title,published_revision FROM qing_knowledge WHERE id=?').bind(x.id).first();
   if(!d)return ctx.bad('not_found',404);
   await e.DB.batch([e.DB.prepare('DELETE FROM qing_knowledge_chunks WHERE doc_id=?').bind(d.id),e.DB.prepare('DELETE FROM qing_knowledge_revisions WHERE doc_id=?').bind(d.id),e.DB.prepare('DELETE FROM qing_knowledge WHERE id=?').bind(d.id)]);
   if(d.file_key&&e.KB_FILES)try{await e.KB_FILES.delete(d.file_key)}catch{}
+  await logAudit(e,{staff:owner,module:'knowledge',entityType:'knowledge',entityId:d.id,objectLabel:d.title,
+   action:'knowledge_delete',field:'status',oldValue:d.published_revision?'published':'draft',newValue:'deleted'});
   return ctx.json({ok:true,deleted:true})
  }
  return ctx.bad('not_found',404)

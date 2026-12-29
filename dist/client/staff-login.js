@@ -12,6 +12,7 @@ async function route(x){
   marketing:['owner','manager','marketing'].includes(role),tables:['owner','manager','cashier','waiter','cashier_waiter'].includes(role),
   settlement:['owner','manager','cashier','waiter','cashier_waiter'].includes(role),
   reservations:['owner','manager','cashier','waiter','cashier_waiter'].includes(role),
+  audit:['owner','manager'].includes(role),
   launch:true};
  if(next&&allowed[next]){location.replace('/'+next);return}
  if(role==='cashier_waiter'){

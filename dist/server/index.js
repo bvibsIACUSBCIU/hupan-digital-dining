@@ -11,6 +11,7 @@ import {qingApi,consult,telegramReply} from './qing-ai.js';
 import {sandboxPayments} from './sandbox-payments.js';
 import {staffApi,staffSession,mayOpenStaff,permitted} from './staff.js';
 import {operations} from './operations.js';
+import {auditApi} from './audit.js';
 import {channel,channelAccess,channelStatus,marketing,publishNavigation} from './marketing.js';
 import {allow,clientIp,logLine,newRequestId,pruneRateLimits,secure} from './platform.js';
 import {verifyInit,verifyWidget,issueGuestSession,guestSession,revokeGuestSession,pruneGuestSessions,sessionCookie,GUEST_SESSION_MS} from './guest-access.js';
@@ -61,6 +62,7 @@ async function handler(r,e,execution){
   if(Math.random()<0.01){await pruneRateLimits(e);await pruneGuestSessions(e)}
  }
  const service={json,bad,session,staffSession,SITE,tg,waitUntil:execution?.waitUntil?.bind(execution)};
+ if(p.startsWith('/api/operations/audit'))return auditApi(r,e,service);
  if(p.startsWith('/api/operations/settlement'))return settlementApi(r,e,service);
  if(p.startsWith('/api/operations/tables')||p==='/api/commerce/table')return tablesApi(r,e,service);
  if(p.startsWith('/api/operations/schedule')||['/api/commerce/availability','/api/commerce/reservations'].includes(p))return scheduleApi(r,e,service);
