@@ -6,15 +6,15 @@ for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>
   const src=read('dist/client/'+f).replace(/\/\*[\s\S]*?\*\//g,'');
   assert(!/(^|[^.\w])(confirm|alert|prompt)\s*\(/.test(src),f+' still uses a native dialog');
 }
-// v48 everywhere, modal loaded before business scripts.
+// v49 everywhere, modal loaded before business scripts.
 for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>x.endsWith('.html'))){
   const src=read('dist/client/'+f);
   assert(!src.includes('v46'),f+' still references v45');
-  for(const m of src.matchAll(/\?v=(\d+)/g))assert.equal(m[1],'48',f+' has ?v='+m[1]);
+  for(const m of src.matchAll(/\?v=(\d+)/g))assert.equal(m[1],'49',f+' has ?v='+m[1]);
 }
 const index=read('dist/client/index.html');
-assert(index.includes('data-release="48"')&&index.includes('/v48/app.js?v=48')&&index.includes('/v48/dining.js?v=48'));
-assert(index.indexOf('confirm-modal.js')<index.indexOf('/v48/app.js'));
+assert(index.includes('data-release="49"')&&index.includes('/v49/app.js?v=49')&&index.includes('/v49/dining.js?v=49'));
+assert(index.indexOf('confirm-modal.js')<index.indexOf('/v49/app.js'));
 // Key behaviours wired.
 const ops=read('dist/client/operations-ui.js');
 assert(ops.includes('登记收款并完结')&&ops.includes('尚未登记收款')&&ops.includes('/settlement?order='));
@@ -29,4 +29,6 @@ assert(read('dist/server/marketing.js').includes('deleteMessage')&&read('dist/cl
 assert(read('dist/server/qing-knowledge.js').includes('knowledge/delete')&&read('dist/client/knowledge-ui.js').includes('kbDelete'));
 assert(ops.includes('hpTodo')&&ops.includes('hpBulk')&&ops.includes('hpSound'));
 assert(read('dist/client/launch-ui.js').includes('一键售罄'));
-console.log('PASS optimization: no native dialogs, v48, settle-and-complete, queue follow, clear-table prompt, startapp table code, bind entry, text cards, history retention.');
+import {execFileSync} from 'node:child_process';
+for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>x.endsWith('.js')))execFileSync(process.execPath,['--check',new URL('../dist/client/'+f,import.meta.url).pathname]);
+console.log('PASS optimization: no native dialogs, v49, settle-and-complete, queue follow, clear-table prompt, startapp table code, bind entry, text cards, history retention.');
