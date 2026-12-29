@@ -31,7 +31,7 @@ function home(){
  <div id="home-channel">${homeChannel()}</div>`;
 }
 function journalPage(){
- return back('home')+head(T('Inside Hu Pan','湖畔光影'))+journalContent();
+ return back('home')+pageHeading(T('Inside Hu Pan','湖畔光影'))+journalContent();
 }
 function journalContent(){
  return `<div class="venue-grid">

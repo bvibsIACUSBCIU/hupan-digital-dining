@@ -1,6 +1,6 @@
 'use strict';
 const catalogDiagnosticsData=document.documentElement.dataset;
-catalogDiagnosticsData.diningVersion='v43';
+catalogDiagnosticsData.diningVersion='v44';
 let tableCode=new URLSearchParams(location.search).get('table');
 let manual=false,manualId=null,table=null,tableLoading=false,tableEnded=false;
 let catalogReady=false,catalogLoading=false,catalogError=false,catalogRequest=null,working=false,invoice=null;
@@ -249,7 +249,7 @@ function tags(d){
 function selectDish(i){if(menu[i]){S.item=menu[i].id;go('detail')}}
 function foodPage(id){
  const i=menu.findIndex(d=>d.id===id),d=menu[i];
- if(!d)return back('menu')+head(T('Dish unavailable','菜品暂不可用'))+catalogNotice();
+ if(!d)return back('menu')+pageHeading(T('Dish unavailable','菜品暂不可用'))+catalogNotice();
  return back('menu')+serviceNotice()+catalogNotice()+tableInfo()+`<div class="food-view"><div>${picture(d)}</div><section>
  <small>${E(tags(d))}</small><h1>${E(tm(d,'name'))}</h1><h2>${amount(d.priceFils)}</h2>
  <p>${E(tm(d,'desc'))}</p><p>${E(d.allergens||T('Please tell staff about any allergies or spice preferences.','如有过敏或辣度要求，请告知服务员。'))}</p>
@@ -285,7 +285,7 @@ function categoryButton(id,label){
 }
 function menuIntro(){
  return (manual?'<a href="/operations">← 员工代录 · 返回核单</a>':'')+
-  head(T('Menu','湖畔菜单'),T('Please tell staff about allergies and spice preferences.','过敏原及辣度要求请告知服务员。'))+channels()+serviceNotice()+catalogNotice()+
+  pageHeading(T('Menu','湖畔菜单'),T('Please tell staff about allergies and spice preferences.','过敏原及辣度要求请告知服务员。'))+channels()+serviceNotice()+catalogNotice()+
   (!S.user&&!manual&&table?.open&&identityReady?signIn('menu'):'');
 }
 function menuCategories(){
@@ -359,7 +359,7 @@ function submitButton(label,draft){
 }
 function checkout(){
  const delivery=S.fulfil==='delivery',dine=S.fulfil==='dinein',d=orderDraft;
- const intro=head(T('Review & submit','核对并提交'),fulfilLabel(S.fulfil))+tableInfo()+serviceNotice()+catalogNotice()+
+ const intro=pageHeading(T('Review & submit','核对并提交'),fulfilLabel(S.fulfil))+tableInfo()+serviceNotice()+catalogNotice()+
  btn(T('Continue choosing dishes','继续选菜'),['go','menu'],'outline')+
  (qtyTotal()&&catalogReady?'<section class="panel">'+cartRows()+'</section>':catalogReady&&!qtyTotal()?'<p>'+T('Your basket is empty.','购物车为空。')+'</p>':'')+
  '<p class="notice order-error" role="alert" tabindex="-1" '+(orderError?'':'hidden')+'>'+E(orderError)+'</p>';
@@ -402,7 +402,7 @@ function bindRequestDraft(){
  }
 }
 function demoPage(){
- return back('home')+head(T('USDT simulation','USDT 模拟'),T('No order or actual payment','不生成订单，不发生真实付款'))+
+ return back('home')+pageHeading(T('USDT simulation','USDT 模拟'),T('No order or actual payment','不生成订单，不发生真实付款'))+
   (!S.user?signIn('sandbox'):S.fulfil==='delivery'&&!referenceCatalog()&&validCart()?
    btn(T('Create a demo invoice','生成模拟账单'),"demo")+'<div id="demo"></div>':
    btn(T('Choose delivery items','选择配送菜品'),['channel','delivery'],'outline'));
@@ -435,7 +435,7 @@ function book(occasion='casual',suggestion=null){
 }
 function reservePage(){
  const d=S.bookingDraft;
- return head(T('Reservations','预订餐桌'),T('Request 1–7 days ahead. Staff confirmation required.','可提前 1–7 天申请，须经员工确认。'))+warning()+catalogNotice()+
+ return pageHeading(T('Reservations','预订餐桌'),T('Request 1–7 days ahead. Staff confirmation required.','可提前 1–7 天申请，须经员工确认。'))+warning()+catalogNotice()+
  (!catalogReady?'':referenceCatalog()||launchCfg.paused?contactLinks():!identityReady?telegramSignInNotice():!S.user?telegramSignInNotice()+signIn('reserve'):`<form class="order-form" id="booking">
  ${whenField(1,d.date)}${field('guests',T('Guests','人数'),'number','min="1" max="30"',d.guests??S.guests)}
  <label>${T('Dubai time','迪拜时间')}<select name="time" required><option value="">…</option></select></label>
@@ -582,14 +582,14 @@ function requestCard(o,i,type,detail){
 function orderPage(){
  if(!S.user)return signIn('orders');
  const i=S.orders.findIndex(o=>o.id===focusedOrder),o=S.orders[i];
- return back('orders')+head(T('Order status','订单状态'))+
+ return back('orders')+pageHeading(T('Order status','订单状态'))+
   (activityError?'<p role="alert">'+activityError+'</p>':'')+
   (o?requestCard(o,i,'order',true):'<p>'+T('Order not available in this visit.','本餐次暂无该订单。')+'</p>')+
   btn(T('Refresh status','刷新状态'),"loadMyActivity",'outline')+btn(T('Choose more dishes','继续选菜'),"openMenu");
 }
 function ordersPage(){
  if(!S.user)return signIn('orders');
- return head(T('My orders & bookings','我的订单与预约'))+btn(T('Refresh','刷新'),"loadMyActivity",'outline')+btn(T('Order more','加菜'),"openMenu")+
+ return pageHeading(T('My orders & bookings','我的订单与预约'))+btn(T('Refresh','刷新'),"loadMyActivity",'outline')+btn(T('Order more','加菜'),"openMenu")+
   (activityError?'<p role="alert">'+activityError+'</p>':'')+
   S.orders.map((o,i)=>requestCard(o,i,'order',false)).join('')+
   S.reservations.map((o,i)=>requestCard(o,i,'reservation',false)).join('')+
