@@ -11,3 +11,11 @@
 .hp-todo{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0;padding:10px 12px;border:1px solid #d8e0da;border-radius:12px;background:#f4f7f4}
 .hp-todo .hp-hot{border-color:#b3541e;color:#8a3c12;font-weight:700}
 .hp-todo .alert{color:#b3261e;font-weight:700}
+/* v53 收银一步化：大按钮支付方式、扫码定位高亮 */
+.paymethods{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:10px 0}
+.paymethods button{min-height:56px;font-size:17px;font-weight:700;border:2px solid var(--line,#ccc);border-radius:12px;background:#fff;cursor:pointer}
+.paymethods button[aria-pressed="true"]{background:#3b5247;color:#fff;border-color:#3b5247}
+.paymethods button:disabled{opacity:.45;cursor:not-allowed}
+.paymethods small{display:block;font-size:11px;font-weight:400}
+.entry-card.hp-located{outline:3px solid #c98a2d;outline-offset:2px;background:#fff8ec}
+.opactions button{min-height:44px}

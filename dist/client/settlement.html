@@ -4,8 +4,8 @@
   <meta charset="utf-8"><meta http-equiv="Cache-Control" content="no-store">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>收银与对账 · Settlement | HU PAN</title><link rel="icon" type="image/png" sizes="32x32" href="/assets/logo.png"><link rel="icon" type="image/png" sizes="192x192" href="/assets/logo.png"><link rel="apple-touch-icon" sizes="180x180" href="/assets/logo.png">
-  <link rel="stylesheet" href="/settlement.css?v=52">
-  <script src="/confirm-modal.js?v=52"></script><script defer src="/settlement.js?v=52"></script>
+  <link rel="stylesheet" href="/settlement.css?v=53">
+  <script src="/confirm-modal.js?v=53"></script><script defer src="/settlement.js?v=53"></script>
 </head>
 <body>
 <header><div class="wrap bar">
@@ -37,7 +37,7 @@
     <form id="register" class="split">
       <section>
         <div class="bar"><h2 data-en="Select batches">选择批次</h2><strong id="selected"></strong></div>
-        <input type="search" id="search" placeholder="查桌号、开单号或批次" data-en="Table, POS check or order ID">
+        <input type="search" id="search" placeholder="扫码/输桌号、POS 号、订单号，回车定位" data-en="Scan/type table, POS or order ID, Enter to locate">
         <p class="muted" data-en="Combine batches from one visit only. Select pickup and delivery orders individually.">堂食可勾选同一次用餐的多批菜。自提、外卖每次选择一单。</p>
         <div id="batches"></div>
       </section>
@@ -47,9 +47,12 @@
           <label><span data-en="Terminal">机台</span><input id="terminal" maxlength="48" required value="POS"></label>
           <label><span data-en="Receipt no.">小票号</span><input id="ticket" required maxlength="48" autocomplete="off"></label>
           <label><span data-en="Total · AED">票面总额 · AED</span><input id="amount" required inputmode="decimal" placeholder="0.00"></label>
-          <label><span data-en="Paid by">支付方式</span><select id="method" required>
-            <option value="" data-en="Select">请选择</option><option value="cash" data-en="Cash">现金</option><option value="card" data-en="Card">刷卡</option>
-          </select></label>
+          <div><span data-en="Paid by (keys 1/2/3)">支付方式（数字键 1/2/3）</span>
+            <div class="paymethods" id="payMethods" role="group">
+              <button type="button" data-method="cash" aria-pressed="true">现金<small>1 · Cash</small></button>
+              <button type="button" data-method="card" aria-pressed="false">刷卡<small>2 · Card</small></button>
+              <button type="button" data-method="other" aria-pressed="false">其他<small>3 · Other</small></button>
+            </div><input type="hidden" id="method" value="cash"></div>
         </div>
         <p class="muted" data-en="Use the final AED amount on the receipt. No automatic tax or currency conversion.">照抄小票最终迪拉姆金额，不自动计税或换汇。</p>
         <div id="extras"></div>
@@ -80,5 +83,5 @@
       <button value="confirm" class="danger" data-en="Record full refund">确认登记全退</button></div>
   </form>
 </dialog>
-<script src="/role-nav.js?v=52"></script></body>
+<script src="/role-nav.js?v=53"></script></body>
 </html>
