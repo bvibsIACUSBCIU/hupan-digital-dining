@@ -294,10 +294,11 @@ sync();
 (function(){
  try{
   const term=localStorage.getItem('hpTerminal'),meth=localStorage.getItem('hpMethod');
-  if(term&&!$('terminal').value)$('terminal').value=term;
+  if(term)$('terminal').value=term;
   if(meth)$('method').value=meth;
-  $('terminal').addEventListener('change',()=>localStorage.setItem('hpTerminal',$('terminal').value.trim()));
-  $('method').addEventListener('change',()=>localStorage.setItem('hpMethod',$('method').value));
+  $('terminal').addEventListener('input',()=>localStorage.setItem('hpTerminal',$('terminal').value.trim()));
+  $('method').addEventListener('input',()=>localStorage.setItem('hpMethod',$('method').value));
+ setTimeout(()=>{try{if(term&&document.activeElement!==$('terminal'))$('terminal').value=term;if(meth&&document.activeElement!==$('method'))$('method').value=meth}catch{}},1500);
  }catch{}
  const style=document.createElement('style');style.textContent='.alert{font-weight:700}';document.head.append(style);
 })();

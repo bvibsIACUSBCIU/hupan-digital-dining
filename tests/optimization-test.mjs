@@ -6,15 +6,15 @@ for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>
   const src=read('dist/client/'+f).replace(/\/\*[\s\S]*?\*\//g,'');
   assert(!/(^|[^.\w])(confirm|alert|prompt)\s*\(/.test(src),f+' still uses a native dialog');
 }
-// v47 everywhere, modal loaded before business scripts.
+// v48 everywhere, modal loaded before business scripts.
 for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>x.endsWith('.html'))){
   const src=read('dist/client/'+f);
   assert(!src.includes('v46'),f+' still references v45');
-  for(const m of src.matchAll(/\?v=(\d+)/g))assert.equal(m[1],'47',f+' has ?v='+m[1]);
+  for(const m of src.matchAll(/\?v=(\d+)/g))assert.equal(m[1],'48',f+' has ?v='+m[1]);
 }
 const index=read('dist/client/index.html');
-assert(index.includes('data-release="47"')&&index.includes('/v47/app.js?v=47')&&index.includes('/v47/dining.js?v=47'));
-assert(index.indexOf('confirm-modal.js')<index.indexOf('/v47/app.js'));
+assert(index.includes('data-release="48"')&&index.includes('/v48/app.js?v=48')&&index.includes('/v48/dining.js?v=48'));
+assert(index.indexOf('confirm-modal.js')<index.indexOf('/v48/app.js'));
 // Key behaviours wired.
 const ops=read('dist/client/operations-ui.js');
 assert(ops.includes('登记收款并完结')&&ops.includes('尚未登记收款')&&ops.includes('/settlement?order='));
@@ -29,4 +29,4 @@ assert(read('dist/server/marketing.js').includes('deleteMessage')&&read('dist/cl
 assert(read('dist/server/qing-knowledge.js').includes('knowledge/delete')&&read('dist/client/knowledge-ui.js').includes('kbDelete'));
 assert(ops.includes('hpTodo')&&ops.includes('hpBulk')&&ops.includes('hpSound'));
 assert(read('dist/client/launch-ui.js').includes('一键售罄'));
-console.log('PASS optimization: no native dialogs, v47, settle-and-complete, queue follow, clear-table prompt, startapp table code, bind entry, text cards, history retention.');
+console.log('PASS optimization: no native dialogs, v48, settle-and-complete, queue follow, clear-table prompt, startapp table code, bind entry, text cards, history retention.');

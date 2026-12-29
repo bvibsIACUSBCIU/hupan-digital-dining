@@ -93,7 +93,7 @@ async function loadSettings(){
 $('newProduct').onclick=()=>{editProduct();field('id').focus()};
 productForm.onsubmit=async e=>{
   e.preventDefault();
-  const btn=e.submitter;
+  const btn=e.submitter||productForm.querySelector('[type=submit]');
   btn.disabled=true;
   const selected=editing;
   try{
@@ -183,7 +183,7 @@ $('couponForm').onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries
  productForm.append(b);
  const sync=()=>{b.hidden=!editing;b.textContent=editing?.stock===0?'恢复供应（库存不限）':'一键售罄（库存设为 0）'};
  setInterval(sync,700);sync();
- b.onclick=()=>{if(!editing)return;field('stock').value=editing.stock===0?'':'0';productForm.requestSubmit()};
+ b.onclick=()=>{if(!editing)return;field('stock').value=editing.stock===0?'':'0';productForm.requestSubmit(b)};
  try{
   const saved=JSON.parse(localStorage.getItem('hpMenuFilter')||'{}');
   if(saved.q)$('menuQuery').value=saved.q;if(saved.f)$('menuFilter').value=saved.f;if(saved.g)$('menuGroup').value=saved.g;
