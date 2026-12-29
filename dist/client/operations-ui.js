@@ -39,6 +39,8 @@ async function init(){try{
   $('status').textContent=t('已授权 · 营销可保存草稿，发布需老板/店长','Authorized · Drafts only; publishing needs owner/manager');return}
  $('marketingNav').hidden=!staffPermissions.includes('marketing');$('staffNav').hidden=!staffPermissions.includes('staff');$('logout').hidden=false;
  const deepOrder=new URLSearchParams(location.search).get('order');if(deepOrder)$('search').value=deepOrder;
+ if(!deepOrder&&staff.role==='cashier_waiter'){try{const ctx=JSON.parse(sessionStorage.getItem('hpOpsCtx')||'null');
+  if(ctx){if(ctx.queue)queue=ctx.queue;if(ctx.search)$('search').value=ctx.search;if(ctx.selectedId)selectedId=ctx.selectedId}}catch{}}
  await refresh(true);$('locked').hidden=true;$('studio').hidden=false;
  if(deepOrder){const hit=(data.orders||[]).find(o=>o.id===deepOrder);
   if(hit)selectOrder(hit.id,{focus:false});
@@ -62,19 +64,22 @@ function paintQueueState(error){
 }
 function drawMetrics(){const os=data.stats.filter(x=>x.kind==='orders'),bs=data.stats.filter(x=>x.kind==='reservations');const sum=(a,k)=>a.reduce((n,x)=>n+Number(x[k]||0),0);$('ordersCount').textContent=sum(os,'count');$('pendingCount').textContent=sum(os.filter(x=>x.status==='submitted'),'count');$('reservationCount').textContent=sum(bs,'count');$('quotedTotal').textContent=(sum(os.filter(x=>!['cancelled','rejected'].includes(x.status)),'fils')/100).toLocaleString('en-AE');$('notify').checked=data.notify;
  const f=Object.fromEntries(data.funnel.map(x=>[x.event,Number(x.count)])),base=f.visit||0;const steps=[['visit',t('访问','Visit')],['menu',t('浏览菜单','Menu')],['cart',t('查看购物车','Cart')],['checkout',t('进入结算','Checkout')],['order_submitted',t('提交订单','Order request')],['concierge',t('青瓷管家','Concierge')],['reserve',t('进入预约','Reservation')],['reservation_submitted',t('提交预约','Reservation request')]];
- $('funnel').innerHTML=steps.map(([k,n])=>'<div class="funnelrow"><span>'+esc(n)+'</span><div class="funnelbar"><span style="width:'+Math.min(100,base?100*(f[k]||0)/base:0)+'%"></span></div><b>'+Number(f[k]||0)+'</b></div>').join('');$('conversion').textContent=base?t('申请下单率 ','Request rate ')+((f.order_submitted||0)/base*100).toFixed(1)+'%':t('暂无访问数据','No visit data')
+ $('funnel').innerHTML=steps.map(([k,n])=>'<div class="funnelrow"><span>'+esc(n)+'</span><div class="funnelbar"><span style="width:'+Math.min(100,base?100*(f[k]||0)/base:0)+'%"></span></div><b>'+Number(f[k]||0)+'</b></div>').join('')
+  +'<p class="hp-scope">'+t('各阶段为去重浏览器会话，分母不一致时分项看计数，不拼成严格漏斗；与交易/净收分开，不宣称因果。','Distinct browser sessions per stage; denominators differ, so read counts per item, not as a strict funnel. Separate from transactions/net; no causal claim.')+'</p>';
+ $('conversion').textContent=base?t('订单申请会话 ÷ 访问会话 ','Order-request sessions ÷ visit sessions ')+((f.order_submitted||0)/base*100).toFixed(1)+'%':t('暂无访问数据','No visit data')
 }
 
 /* v56 驾驶舱图表：纯 CSS 条形，数据来自 overview.dashboard（仅老板/店长）。 */
 function drawDashboard(){
  const panel=$('dashboardPanel');if(!panel)return;
  const d=data.dashboard;panel.hidden=!d;if(!d)return;
- $('dashboardMode').textContent=(d.mode==='live'?t('正式营业数据','Live data'):t('演练数据，不计真实收款','Trial data'))+' · '+t('迪拜日','Dubai day');
  const days=d.days||[],today=days[days.length-1]||{orders:0,total_fils:0,net_fils:0,avg_fils:0};
+ const range=days.length?days[0].day+' – '+days[days.length-1].day:'';
+ $('dashboardMode').textContent=(d.mode==='live'?t('正式营业数据','Live data'):t('演练数据，不计真实收款','Trial data'))+' · '+t('迪拜日 ','Dubai days ')+range+' · AED';
  const hasData=days.some(x=>x.orders||x.net_fils);
  if(!hasData){$('dashboard').innerHTML='<div class="empty-guide"><p>'+t('近7日还没有订单数据。顾客下单并登记收款后，这里会显示净收趋势、渠道占比和热销菜。','No orders in the last 7 days yet. Trends, channel mix and top dishes appear after orders and payments.')+'</p><p><a class="tertiary" href="/?staff=1&view=menu">'+t('代录一单试试','Create a manual order')+'</a> <a class="tertiary" href="/tables">'+t('查看桌台','View tables')+'</a></p></div>';return}
  const maxNet=Math.max(1,...days.map(x=>Math.abs(x.net_fils)));
- const bars=days.map(x=>'<div class="dash-day"><span>'+esc(x.day.slice(5))+(x===today?t(' 今日',' today'):'')+'</span><div class="dash-bar"><span style="width:'+Math.round(100*Math.abs(x.net_fils)/maxNet)+'%"></span></div><b>'+money(x.net_fils)+'</b><small>'+x.orders+t(' 单',' orders')+' · '+t('客单 ','avg ')+money(x.avg_fils)+'</small></div>').join('');
+ const bars=days.map(x=>'<div class="dash-day"><span>'+esc(x.day.slice(5))+(x===today?t(' 今日',' today'):'')+'</span><div class="dash-bar"><span style="width:'+Math.round(100*Math.abs(x.net_fils)/maxNet)+'%;'+(x.net_fils<0?'background:#9f3522':'')+'"></span></div><b>'+money(x.net_fils)+'</b><small>'+t('订单数 ','Orders ')+x.orders+' · '+t('平均订单金额 ','Avg order ')+money(x.avg_fils)+'</small></div>').join('');
  const totalCh=(d.channels||[]).reduce((n,c)=>n+c.orders,0);
  const chName={dinein:t('堂食','Dine-in'),pickup:t('自提','Pickup'),delivery:t('外卖','Delivery')};
  const channels=totalCh?(d.channels||[]).map(c=>'<div class="dash-day"><span>'+esc(chName[c.fulfil]||c.fulfil)+'</span><div class="dash-bar ch"><span style="width:'+Math.round(100*c.orders/totalCh)+'%"></span></div><b>'+c.orders+t(' 单','')+' · '+Math.round(100*c.orders/totalCh)+'%</b><small>'+money(c.total_fils)+'</small></div>').join('')
@@ -83,11 +88,12 @@ function drawDashboard(){
   :'<p class="empty">'+t('暂无热销数据，下单后自动统计。','No top dishes yet.')+'</p>';
  $('dashboard').innerHTML='<div class="dash-kpis">'
   +'<article><small>'+t('今日净收','Net today')+'</small><strong>'+money(today.net_fils)+'</strong></article>'
-  +'<article><small>'+t('今日订单','Orders today')+'</small><strong>'+today.orders+'</strong></article>'
-  +'<article><small>'+t('今日客单价','Avg ticket today')+'</small><strong>'+money(today.avg_fils)+'</strong></article>'
+  +'<article><small>'+t('今日订单数（非已结单）','Orders today (not settled count)')+'</small><strong>'+today.orders+'</strong></article>'
+  +'<article><small>'+t('今日平均订单金额','Avg order amount today')+'</small><strong>'+money(today.avg_fils)+'</strong></article>'
   +'<article><small>'+t('近7日净收','Net 7 days')+'</small><strong>'+money(days.reduce((n,x)=>n+x.net_fils,0))+'</strong></article></div>'
-  +'<h3>'+t('近7日净收趋势','Net receipts, 7 days')+'</h3>'+bars
-  +'<h3>'+t('渠道占比（近7日订单）','Channel mix (7-day orders)')+'</h3>'+channels
+  +'<p class="hp-scope">'+t('口径：每日净收 = 当日有效无差额小票 − 当日登记退款；订单数不含已取消/已拒绝，不是已结单数；平均订单金额 = 订单金额 ÷ 订单数。范围 '+range+'（迪拜日），单位 AED。','Basis: daily net = valid balanced receipts − refunds recorded that day; order count excludes cancelled/declined and is not a settled count; avg order = order amount ÷ orders. Range '+range+' (Dubai), AED.')+'</p>'
+  +'<h3>'+t('每日净收（近7日）','Daily net receipts (7 days)')+'</h3>'+bars
+  +'<h3>'+t('七日渠道（按订单数）','7-day channels (by orders)')+'</h3>'+channels
   +'<h3>'+t('热销菜 Top（近7日）','Top dishes (7 days)')+'</h3>'+top;
 }
 
@@ -139,7 +145,11 @@ function wirePayMethods(form,initial){
 const lastPayMethod=()=>{try{const m=localStorage.getItem('hpMethod');return payMethodList().includes(m)?m:'cash'}catch{return 'cash'}};
 const rememberPayMethod=m=>{try{localStorage.setItem('hpMethod',m)}catch{}};
 function actions(o){
- if(data.kitchen)return o.status==='preparing'?'<div class="opactions"><button class="primary" data-act="ready" data-id="'+esc(o.id)+'">'+t('备妥','Mark ready')+'</button></div>':'';
+ if(data.kitchen){
+  if(o.cancel_requested_at)return '<div class="opactions"><span class="hp-tag" data-tone="danger">'+t('已冻结 · 顾客申请取消，停做等待店长/老板审批，不可继续备妥','Frozen · cancellation requested; stop and await manager decision')+'</span></div>';
+  return o.status==='preparing'?'<div class="opactions"><button class="primary" data-act="ready" data-id="'+esc(o.id)+'">'+t('整单备妥','Mark whole order ready')+'</button></div>'
+   :'<div class="opactions"><span class="hp-tag" data-tone="ok">'+(o.delivered_at?t('已备妥 · 已交付','Ready · handed over'):t('已备妥 · 待上桌/交付','Ready · awaiting handover'))+'</span></div>';
+ }
  if(!data.canManageOrders||o.payment_method==='usdt')return '';
  const b=(action,zh,en)=>`<button class="tertiary" data-act="${action}" data-id="${esc(o.id)}">${t(zh,en)}</button>`;
  let html='';
@@ -184,10 +194,10 @@ function orderQueue(o){
 }
 function drawQueues(){
  const queues={cancel:t('待取消审批','Cancel approval'),submitted:t('待核','Review'),guest:t('待客确认','Guest approval'),pos:t('待录 POS','POS entry'),
-  preparing:t('备餐中','Preparing'),ready:t('待交付','Handover'),settle:t('待完结','Complete')};
+  preparing:data.kitchen?t('等待/备餐中','Waiting / preparing'):t('备餐中','Preparing'),ready:data.kitchen?t('已备妥','Ready'):t('待交付','Handover'),settle:t('待完结','Complete')};
  const options=data.kitchen?['preparing','ready']:Object.keys(queues);
  $('queues').innerHTML=Object.entries({'':t('全部','All'),...Object.fromEntries(options.map(k=>[k,queues[k]]))}).map(([k,label])=>{
-  const count=data.orders.filter(o=>(!data.kitchen||o.pos_ref)&&(!k||orderQueue(o)===k)).length;
+  const count=data.orders.filter(o=>(!data.kitchen||o.pos_ref)&&(!k||(data.kitchen?o.status===k:orderQueue(o)===k))).length;
   return `<button type="button" class="tertiary" data-queue="${k}" aria-pressed="${queue===k}" title="${t('本页计数（每页 50 单）','This page only (50 per page)')}">${label} · ${t('本页 ','page ')}${count}</button>`;
  }).join('');
 }
@@ -276,7 +286,7 @@ function renderDetail(){
   +detailResultHtml()
   +(o.fulfil==='delivery'&&o.status==='reviewed'&&o.dispatch?.confirmFee
     ?'<p class="hp-excluded">'+t('外卖未确认：等待顾客确认含运费总额。确认前不能录 POS、收款或发车；金额以服务端为准。','Delivery unconfirmed: awaiting guest approval of the total incl. fee. No POS entry, payment or dispatch before that.')+'</p>':'')
-  +(data.kitchen?'<p class="note">'+t('厨房仅显示已录 POS 批次与菜品；整单备妥后点「备妥」。','Kitchen sees POS batches and dishes only; mark the whole order ready when done.')+'</p>':'')
+  +(data.kitchen?'<p class="note">'+t('厨房仅显示已录 POS 批次与菜品，不展示金额、联系人或地址；整单备妥后点「整单备妥」。冻结单停做等待审批。','Kitchen sees POS batches and dishes only — no amounts, contacts or addresses. Mark the whole order ready when done; frozen orders stop pending approval.')+'</p>':'')
   +'<div class="detailgrid">'+row('POS',o.pos_ref||(o.pos_suggested?o.pos_suggested+' · '+t('自动生成待确认','auto · to confirm'):''))+row(t('时间','Time'),[o.pickup_date,o.preferred_time].filter(Boolean).join(' '))
   +(data.kitchen?'':row(t('金额','Amount'),money(o.total_fils))+(o.status==='ready'&&o.delivered_at?row(t('收款登记','Payment record'),o.settled?t('已登记，可完结','Recorded · ready to complete'):t('尚未登记收款','Not recorded yet')):'')+(o.contact_name?row(t('联系人','Contact'),o.contact_name+' '+o.phone):'')
     +(o.address?row(t('配送地址','Address'),o.address)+row(t('运费','Delivery fee'),o.dispatch?.pending?t('待核','Pending'):money(o.fee_fils)):'')
@@ -298,26 +308,46 @@ function drawList(){
   :active?.dataset?.queue!=null?'queue:'+active.dataset.queue:null;
  const q=$('search').value.toLowerCase().trim(),st=$('statusFilter').value,pay=$('paymentFilter').value;
  const list=data.orders.filter(o=>(!data.kitchen||o.pos_ref)&&(!queue||orderQueue(o)===queue)&&(!q||[o.id,o.contact_name,o.phone,o.table_id,o.pos_ref].some(v=>String(v||'').toLowerCase().includes(q)))&&(!st||o.status===st)&&(!pay||o.payment_method===pay));
- list.sort((a,b)=>Number(!!b.mine)-Number(!!a.mine));
+ /* 店长/老板：取消审批置顶且等待最久优先；厨房：等待最久优先；其余自己认领优先。 */
+ if(data.kitchen)list.sort((a,b)=>(a.status==='preparing'?0:1)-(b.status==='preparing'?0:1)||a.created_at-b.created_at);
+ else if(['owner','manager'].includes(data.role))list.sort((a,b)=>Number(!!b.cancel_requested_at)-Number(!!a.cancel_requested_at)
+  ||(a.cancel_requested_at&&b.cancel_requested_at?a.cancel_requested_at-b.cancel_requested_at:0)
+  ||Number(!!b.mine)-Number(!!a.mine));
+ else list.sort((a,b)=>Number(!!b.mine)-Number(!!a.mine));
  drawQueues();
  $('list').innerHTML=list.map(o=>{
   const state=o.status==='ready'?(o.delivered_at?'deliver':o.dispatch?.driver?'dispatch':'ready'):o.status;
   const late=o.status==='submitted'&&Date.now()-o.created_at>600000;
   const qty=o.items.reduce((n,x)=>n+x.qty,0);
+  const cancelMins=o.cancel_requested_at?Math.max(0,Math.round((Date.now()-o.cancel_requested_at)/60000)):null;
   return `<article class="entry-card" data-order-id="${esc(o.id)}" aria-selected="${selectedId===o.id}">
    <button type="button" class="entry-select" data-select="${esc(o.id)}" aria-label="${esc(t('查看订单 ','View order ')+o.id)}">
     <span><strong>${esc(o.table_id||fulfil(o.fulfil))} · ${esc(o.id)}</strong>
     <small>${esc(date(o.created_at))} · ${esc(waitText(o))} · ${o.mode==='live'?t('正式','Live'):t('演练','Trial')}${o.mine?' · '+t('我认领','Mine'):''}</small></span>
-    <span class="hp-tag" data-tone="${tagTone(o,late)}">${o.cancel_requested_at?t('待取消审批 · ','Cancel approval · '):late?t('已等候 10 分钟 · ','10 min wait · '):''}${esc(word(state))}</span>
+    <span class="hp-tag" data-tone="${tagTone(o,late)}">${o.cancel_requested_at?t('待取消审批 · 已等 ','Cancel approval · waiting ')+cancelMins+t(' 分钟',' min')+(cancelMins>=10?t(' · 超时',' · overdue'):'')+' · ':late?t('已等候 10 分钟 · ','10 min wait · '):''}${esc(word(state))}</span>
    </button>
    <div class="entry-meta"><span>${esc(fulfil(o.fulfil))} · ${qty} ${t('件','items')}</span>
     ${o.pos_ref?'<span>POS <b>'+esc(o.pos_ref)+'</b></span>':''}
     ${data.kitchen?'':'<span class="hp-amount"><b>'+money(o.total_fils)+'</b></span>'}
     ${o.fulfil==='delivery'&&o.dispatch?.confirmFee?'<span class="hp-tag" data-tone="warn">'+t('等待顾客确认运费','Awaiting fee approval')+'</span>':''}
    </div>
-   ${data.kitchen?o.items.map(x=>`<div class="lineitem"><span>${esc(lang==='zh'?x.nameZh:x.name)} <b>${esc(x.note)}</b></span><b>× ${x.qty}</b></div>`).join('')+actions(o):''}
+   ${data.kitchen?o.items.map(x=>`<div class="lineitem"><span>${esc(lang==='zh'?x.nameZh:x.name)}${x.note?'<span class="hp-note">'+esc(x.note)+'</span>':''}</span><b>× ${x.qty}</b></div>`).join('')
+    +(o.status==='preparing'&&!o.cancel_requested_at?'<label class="hp-kds-select"><input type="checkbox" data-kds-select="'+esc(o.id)+'"'+(hpKdsChecked.has(o.id)?' checked':'')+'> '+t('选入批量整单备妥','Select for bulk ready')+'</label>':'')
+    +actions(o):''}
   </article>`;
  }).join('')||emptyGuide();
+ if(data.kitchen&&list.length){
+  const cards=[...$('list').children];
+  const prep=list.filter(o=>o.status==='preparing'),ready=list.filter(o=>o.status==='ready');
+  const group=(title,rows)=>rows.length?'<h3 class="hp-kds-group">'+title+' <span class="hp-tag" data-tone="warn">'+rows.length+'</span></h3><div class="hp-kds-grid"></div>':'';
+  $('list').innerHTML=group(t('等待 / 备餐中（等待最久优先）','Waiting / preparing (longest first)'),prep)
+   +group(t('已备妥','Ready'),ready);
+  const grids=$('list').querySelectorAll('.hp-kds-grid');
+  let gi=0;
+  if(prep.length){prep.forEach(o=>{const c=cards.find(x=>x.dataset.orderId===o.id);if(c)grids[gi].append(c)});gi++}
+  if(ready.length){ready.forEach(o=>{const c=cards.find(x=>x.dataset.orderId===o.id);if(c)grids[gi].append(c)})}
+  $('list').classList.add('hp-kds');
+ }else $('list').classList.remove('hp-kds');
  const total=data.stats.filter(x=>x.kind==='orders').reduce((n,x)=>n+Number(x.count),0);
  $('pageNum').textContent=t('本页 ','Page ')+(Math.floor(offset/50)+1)+' / '+Math.max(1,Math.ceil(total/50))
   +' · '+t('本页 ','this page ')+list.length+' · '+t('全部订单 ','all orders ')+total;
@@ -346,9 +376,80 @@ function draw(){
  $('search').placeholder=t('扫码/输入桌号、POS 号、订单号后回车定位','Scan or type table / POS / order ID, Enter to locate');
  $('serviceNav').innerHTML=(data.canManageOrders?`<a href="/tables">${t('桌台地图','Table map')}</a><a href="/?staff=1&view=menu">${t('代录订单','Manual order')}</a>`:'')+(staffPermissions.includes('manage_reservations')?'<a href="/reservations">'+t('预约','Bookings')+'</a>':'')+(staffPermissions.includes('financial_view')?'<a href="/settlement">'+t('收银与日结','Settlement')+'</a>':'')+(staffPermissions.includes('menu')?'<a href="/launch#products">'+t('菜单售罄/改价','Menu & sold out')+'</a>':'')+(data.kitchen?'<a href="/launch#products">'+t('售罄标记','Mark sold out')+'</a><span>'+t('备餐以已录 POS 批次为准，备妥后点「备妥」','Cook POS-entered batches; tap Mark ready when done')+'</span>':'');
  drawList();
- if(data.role==='owner'){const ov=$('operationsOverview'),m=$('opmetrics');if(m&&ov.firstElementChild!==m)ov.prepend(m)}
+ drawCockpit();drawDualMode();
+ if(data.role==='owner'){const ov=$('operationsOverview'),m=$('opmetrics'),c=$('hpCockpit');if(m&&c&&m.previousElementSibling!==c)c.after(m)}
  if(manager){drawMetrics();drawAttribution();loadQingMetrics();api('settlement').then(j=>{$('actualTotal').textContent=j.mode==='live'?money(j.total.net_fils):'—'}).catch(()=>{})}
 }
+
+/* v58 老板驾驶舱/店长指挥台：当日净收、异常、待办、桌态置顶，点待办进对应筛选。
+   指标口径见方案第三节；本页计数明确标注，不冒充全店。 */
+let hpTablesCache=null,hpTablesAt=0;
+async function hpTables(){
+ if(hpTablesCache&&Date.now()-hpTablesAt<30000)return hpTablesCache;
+ try{const j=await api('tables');hpTablesCache=j.tables||[];hpTablesAt=Date.now()}catch{hpTablesCache=null}
+ return hpTablesCache;
+}
+function drawCockpit(){
+ const manager=['owner','manager'].includes(data.role);
+ let box=$('hpCockpit');
+ if(!manager){box?.remove();return}
+ if(!box){box=document.createElement('section');box.id='hpCockpit';box.className='hp-cockpit';
+  box.setAttribute('aria-label',t('驾驶舱','Cockpit'));
+  $('operationsOverview').prepend(box)}
+ const d=data.dashboard,days=d?.days||[],today=days[days.length-1]||{day:dubaiToday(),orders:0,net_fils:0,avg_fils:0};
+ const counts={};for(const o of data.orders||[]){const q=orderQueue(o);if(q)counts[q]=(counts[q]||0)+1}
+ const cancelOldest=(data.orders||[]).filter(o=>o.cancel_requested_at).sort((a,b)=>a.cancel_requested_at-b.cancel_requested_at)[0];
+ const cancelWait=cancelOldest?Math.max(0,Math.round((Date.now()-cancelOldest.cancel_requested_at)/60000)):null;
+ const overdue=(data.orders||[]).filter(o=>o.status==='submitted'&&Date.now()-o.created_at>600000).length;
+ const resPending=(data.stats||[]).filter(x=>x.kind==='reservations'&&x.status==='submitted').reduce((n,x)=>n+Number(x.count||0),0);
+ const todo=(q,zh,en,n,when,tone)=>'<button type="button" class="hp-todo-row" data-cockpit-queue="'+q+'"'+(tone?' data-tone="'+tone+'"':'')+'><span>'+t(zh,en)+'</span><b>'+n+'</b>'+(when?'<span class="hp-todo-when">'+when+'</span>':'')+'</button>';
+ box.innerHTML='<div class="hp-kpis">'
+  +'<article class="hp-kpi" data-hero="true"><small>'+t('当日净收 · ','Net today · ')+esc(today.day)+' · AED</small><strong>'+money(today.net_fils)+'</strong><p>'+t('有效无差额小票 − 当日登记退款','Balanced receipts − refunds recorded today')+'</p></article>'
+  +'<article class="hp-kpi"><small>'+t('当日订单数','Orders today')+'</small><strong>'+today.orders+'</strong><p>'+t('不含已取消/已拒绝，不是已结单数','Excludes cancelled/declined; not a settled count')+'</p></article>'
+  +'<article class="hp-kpi"><small>'+t('平均订单金额','Avg order amount')+'</small><strong>'+money(today.avg_fils)+'</strong><p>'+t('按订单金额 ÷ 订单数','Order amount ÷ orders')+'</p></article>'
+  +'<a class="hp-kpi" href="/tables" style="text-decoration:none"><small>'+t('桌态','Tables')+'</small><strong data-cockpit-tables>—</strong><p data-cockpit-tables-note>'+t('读取桌台中…','Loading tables…')+'</p></a>'
+  +'</div>'
+  +'<div class="hp-todo-list"><h3>'+t('异常与待办（本页计数，每页 50 单）','Exceptions & to-dos (this page, 50 orders)')+'</h3>'
+  +todo('cancel','待取消审批','Cancel approvals',counts.cancel||0,cancelWait!=null?t('最久已等 ','longest ')+cancelWait+t(' 分钟',' min')+(cancelWait>=10?t(' · 超时',' · overdue'):''):'',(counts.cancel||0)?'danger':'')
+  +todo('submitted','订单待核','Orders to review',counts.submitted||0,overdue?t('其中超时 ','overdue ')+overdue:'')
+  +todo('guest','待客确认运费','Awaiting guest fee approval',counts.guest||0,'')
+  +todo('pos','待录 POS','Awaiting POS entry',counts.pos||0,'')
+  +todo('ready','待交付/上桌','Awaiting handover',counts.ready||0,'')
+  +todo('settle','待完结','Awaiting completion',counts.settle||0,'')
+  +'<a class="hp-todo-row" href="/reservations"><span>'+t('预约待确认','Reservations pending')+'</span><b>'+resPending+'</b><span class="hp-todo-when">'+t('全量计数','all')+'</span></a>'
+  +'</div>'
+  +'<p class="hp-scope">'+t('经营指标范围 '+(days[0]?.day||today.day)+' – '+today.day+'（迪拜日）；趋势与七日渠道见下方经营驾驶舱。','Metrics range '+(days[0]?.day||today.day)+' – '+today.day+' (Dubai); trend and 7-day channels below.')+'</p>';
+ box.querySelectorAll('[data-cockpit-queue]').forEach(b=>b.onclick=()=>{
+  queue=b.dataset.cockpitQueue;$('statusFilter').value='';saveOpsContext();drawList();
+  $('queues').scrollIntoView({behavior:'smooth',block:'start'});
+  $('queues').querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+ });
+ hpTables().then(rows=>{
+  const el=box.querySelector('[data-cockpit-tables]'),note=box.querySelector('[data-cockpit-tables-note]');
+  if(!el)return;
+  if(!rows){el.textContent='—';note.textContent=t('桌态暂不可用，点开桌台页核对','Tables unavailable; open tables page');return}
+  const open=rows.filter(r=>r.diningId).length,empty=rows.filter(r=>r.enabled&&!r.diningId).length;
+  const serve=rows.filter(r=>r.ready>0).length,clear=rows.filter(r=>r.diningId&&!r.pending).length;
+  el.textContent=open+' / '+rows.length;
+  note.textContent=t('在用 '+open+' · 空桌 '+empty+' · 待上桌 '+serve+' 桌 · 待清台 '+clear,'Occupied '+open+' · empty '+empty+' · to serve '+serve+' · to clear '+clear);
+ });
+}
+/* v58 兼岗双模式：手动切换保留两边上下文；刷新不抢焦点、不强切（自动分流仅登录时）。 */
+function saveOpsContext(){
+ try{sessionStorage.setItem('hpOpsCtx',JSON.stringify({queue,search:$('search').value,selectedId}))}catch{}
+}
+function drawDualMode(){
+ let bar=$('hpDualMode');
+ if(data.role!=='cashier_waiter'){bar?.remove();return}
+ if(!bar){bar=document.createElement('nav');bar.id='hpDualMode';bar.className='hp-mode-switch';
+  bar.setAttribute('aria-label',t('兼岗双模式','Dual mode'));
+  $('operationsOverview').prepend(bar)}
+ bar.innerHTML='<span aria-current="true">'+t('收银台模式','Cashier mode')+'</span>'
+  +'<a href="/tables" data-dual-tables>'+t('桌台模式','Tables mode')+'</a>'
+  +'<span class="hp-scope">'+t('切换保留本页队列/搜索；回来不强切','Switching keeps queue/search here')+'</span>';
+ bar.querySelector('[data-dual-tables]').onclick=()=>saveOpsContext();
+}
+
 function statusError(error){
  return ({
   fee_pending:t('请等待顾客确认运费。','Wait for the guest to approve the delivery amount.'),
@@ -685,7 +786,7 @@ async function handleOrderClick(e){
 $('list').onclick=handleOrderClick;
 $('ordersTab').onclick=()=>{tab='order';offset=0;$('ordersTab').classList.add('selected');$('resTab').classList.remove('selected');$('paymentFilter').hidden=false;refresh()};
 $('resTab').onclick=()=>location.assign('/reservations');
-$('queues').onclick=event=>{const b=event.target.closest('[data-queue]');if(!b)return;queue=b.dataset.queue;$('statusFilter').value='';drawList();$('queues').querySelector('[aria-pressed=true]')?.focus()};
+$('queues').onclick=event=>{const b=event.target.closest('[data-queue]');if(!b)return;queue=b.dataset.queue;$('statusFilter').value='';saveOpsContext();drawList();$('queues').querySelector('[aria-pressed=true]')?.focus()};
 $('statusFilter').addEventListener('change',()=>{queue='';drawList()});
 ['search','statusFilter','paymentFilter'].forEach(id=>$(id).addEventListener('input',drawList));
 /* v53 键盘流：搜索框扫码/输订单号·桌号·POS 号后回车定位到单并聚焦主操作。 */
@@ -715,7 +816,11 @@ async function loadSandboxLedger(){
 $('sandboxRefresh').onclick=loadSandboxLedger;$('sandboxPrev').onclick=()=>{sandboxOffset=Math.max(0,sandboxOffset-50);loadSandboxLedger()};$('sandboxNext').onclick=()=>{sandboxOffset+=50;loadSandboxLedger()};
 function notificationStatus(s){return ({pending:t('待发送','Pending'),sending:t('发送中','Sending'),sent:t('Telegram 已接收','Accepted by Telegram'),edited:t('已合并更新原消息','Merged into earlier message'),unconfirmed:t('未确认送达','Delivery unconfirmed'),skipped:t('已跳过','Skipped')})[s]||s}
 async function loadNotifications(){
- const list=$('notificationLog');try{const res=await api('notifications');list.innerHTML=res.notifications.length?res.notifications.map(x=>'<div class="attribution-row"><span>'+esc(({order:t('订单','Order'),reservation:t('预约','Reservation'),ticket:t('小票','Ticket'),settings:t('营业','Settings'),table:t('桌台','Table'),campaign:t('营销','Campaign'),coupon_day:t('优惠券','Coupons'),settlement_day:t('日结','Daily')})[x.entity_type]||x.entity_type)+' · '+esc(label(x.event_state))+'<br><small>'+esc(x.entity_id)+'</small></span><span>'+esc(notificationStatus(x.delivery_state))+' · '+esc(date(x.created_at))+'</span></div>').join(''):'<p class="note">'+t('暂无通知记录。','No notification records yet.')+'</p>'}catch(e){list.textContent=reason(e.message)}
+ const list=$('notificationLog');try{const res=await api('notifications');list.innerHTML=res.notifications.length?res.notifications.map(x=>{
+  const href=x.entity_type==='order'?'/operations?order='+encodeURIComponent(x.entity_id)
+   :x.entity_type==='reservation'?'/reservations':x.entity_type==='table'?'/tables'
+   :x.entity_type==='campaign'?'/marketing':x.entity_type==='settlement_day'||x.entity_type==='ticket'?'/settlement':'';
+  return '<div class="attribution-row"><span>'+esc(({order:t('订单','Order'),reservation:t('预约','Reservation'),ticket:t('小票','Ticket'),settings:t('营业','Settings'),table:t('桌台','Table'),campaign:t('营销','Campaign'),coupon_day:t('优惠券','Coupons'),settlement_day:t('日结','Daily')})[x.entity_type]||x.entity_type)+' · '+esc(label(x.event_state))+'<br><small>'+esc(x.entity_id)+'</small>'+(href?' <a href="'+href+'">'+t('定位对象','Locate')+'</a>':'')+'</span><span>'+esc(notificationStatus(x.delivery_state))+' · '+esc(date(x.created_at))+'</span></div>'}).join('')+'<p class="note">'+t('记录只说明发送结果；对象可能已被同事处理或过期，定位后以页面现状为准。','Log shows delivery only; the object may already be handled or expired — the page state wins.')+'</p>':'<p class="note">'+t('暂无通知记录。','No notification records yet.')+'</p>'}catch(e){list.textContent=reason(e.message)}
 }
 $('notifyTest').onclick=async()=>{const b=$('notifyTest');b.disabled=true;try{await api('notify',{test:true});toast(t('Telegram API 已确认测试提醒已发送，请查看机器人私聊。','Telegram accepted the test alert. Check your private bot chat.'))}catch(e){toast(reason(e.message))}finally{b.disabled=false}};
 $('notificationDetails').addEventListener('toggle',()=>{if($('notificationDetails').open)loadNotifications()});
@@ -729,10 +834,15 @@ async function loadNotifyPrefs(){
 function drawNotifyPrefs(){
  const box=$('notifyPrefs');if(!box||!notifyPrefs)return;
  box.innerHTML='<label>'+t('通知语言','Alert language')+' <select id="notifyLang"><option value="zh"'+(notifyPrefs.lang==='zh'?' selected':'')+'>中文</option><option value="en"'+(notifyPrefs.lang==='en'?' selected':'')+'>English</option></select></label>'
-  +notifyCats.map(c=>'<label><input type="checkbox" data-notify-cat="'+esc(c.id)+'"'+(notifyPrefs.off.includes(c.id)?'':' checked')+'> '+esc(lang==='zh'?c.zh:c.en)+'</label>').join('');
+  +'<label><input type="checkbox" id="notifySound"'+(localStorage.getItem('hpSound')==='1'?' checked':'')+'> '+t('本机新单声音提醒','New-order sound on this device')+'</label>'
+  +notifyCats.map(c=>c.id==='cancel'
+    ?'<label><input type="checkbox" data-notify-cat="cancel" checked disabled> '+esc(lang==='zh'?c.zh:c.en)+' · '+t('必达通知，不可关闭（老板/店长取消审批）','Must-deliver, cannot be turned off (cancel approvals)')+'</label>'
+    :'<label><input type="checkbox" data-notify-cat="'+esc(c.id)+'"'+(notifyPrefs.off.includes(c.id)?'':' checked')+'> '+esc(lang==='zh'?c.zh:c.en)+'</label>').join('')
+  +'<p class="note">'+t('分类偏好与 Bot /alerts 同步；必达通知忽略普通开关。点下方发送记录可定位对象；若对象已处理或过期，页面会说明现状，不会重复操作。','Categories sync with bot /alerts; must-deliver alerts ignore ordinary switches. Tap a log entry to locate its object; handled/expired items show their current state.')+'</p>';
+ $('notifySound').onchange=e=>{localStorage.setItem('hpSound',e.target.checked?'1':'0');if(e.target.checked)hpBeep();hpEnhance()};
  $('notifyLang').onchange=async e=>{notifyPrefs.lang=e.target.value;await saveNotifyPrefs()};
  box.querySelectorAll('[data-notify-cat]').forEach(el=>el.onchange=async()=>{
-  notifyPrefs.off=notifyCats.filter(c=>!box.querySelector('[data-notify-cat="'+c.id+'"]').checked).map(c=>c.id);
+  notifyPrefs.off=notifyCats.filter(c=>c.id!=='cancel'&&!box.querySelector('[data-notify-cat="'+c.id+'"]').checked).map(c=>c.id);
   await saveNotifyPrefs()});
 }
 async function saveNotifyPrefs(){
@@ -747,12 +857,12 @@ $('logout').onclick=async()=>{await fetch('/api/staff/logout',{method:'POST'});l
 init();
 
 let qingLoading=false;
-async function loadQingMetrics(){if(qingLoading||!data||data.kitchen)return;qingLoading=true;try{const x=await api('qing-usage'),s=x.summary||{};const metric=(zh,en,n)=>row(t(zh,en),String(n??0));$('qingMetrics').innerHTML=metric('今日模型请求','Model requests today',s.calls)+metric('今日剩余次数','Calls remaining',x.remaining)+metric('服务宾客','Guests',s.guests)+metric('成功回应','Successful replies',s.successful)+metric('失败请求','Failed requests',s.failed)+metric('已报告输入 Token','Reported input tokens',s.input_tokens)+metric('已报告输出 Token','Reported output tokens',s.output_tokens)+metric('已报告总 Token','Reported total tokens',s.total_tokens)+metric('返回用量的请求','Calls reporting usage',s.reported)+metric('AI 咨询后正式订单','Live orders after AI chat',x.assisted?.orders)+metric('AI 咨询后预约','Bookings after AI chat',x.bookings?.requests)+row(t('AI 咨询关联净实收','AI-associated collected revenue'),money(x.assisted?.revenue));$('qingNote').textContent=(x.near_limit?t('今日模型额度已使用至少 80%，请关注余量。','At least 80% of daily calls used. '):'')+(x.configured?t('已配置模型接口','Model endpoint configured'):t('模型待配置','Model not configured'))+' · '+x.day+' · '+t('每日总请求上限 ','Daily total request cap ')+x.daily_global_limit+' · '+t('单客户上限 ','Per guest cap ')+x.daily_user_limit+' · '+t('仅统计供应商返回用量；成本待确认。AI 关联指下单前24小时成功咨询，不代表因果。','Provider-reported tokens only; pricing pending. Association means successful AI chat within 24 hours before order, not causal attribution.')}catch(e){$('qingNote').textContent=reason(e.message)}finally{qingLoading=false}}
+async function loadQingMetrics(){if(qingLoading||!data||data.kitchen)return;qingLoading=true;try{const x=await api('qing-usage'),s=x.summary||{};const metric=(zh,en,n)=>row(t(zh,en),n==null?t('未知','Unknown'):String(n));$('qingMetrics').innerHTML=metric('今日模型请求','Model requests today',s.calls)+metric('今日剩余次数','Calls remaining',x.remaining)+metric('服务宾客','Guests',s.guests)+metric('成功回应','Successful replies',s.successful)+metric('失败请求','Failed requests',s.failed)+metric('已报告输入 Token','Reported input tokens',s.reported?s.input_tokens:null)+metric('已报告输出 Token','Reported output tokens',s.reported?s.output_tokens:null)+metric('已报告总 Token','Reported total tokens',s.reported?s.total_tokens:null)+row(t('模型成本','Model cost'),t('未知（供应商未返回价格）','Unknown (no provider pricing)'))+metric('返回用量的请求','Calls reporting usage',s.reported)+metric('AI 咨询后正式订单','Live orders after AI chat',x.assisted?.orders)+metric('AI 咨询后预约','Bookings after AI chat',x.bookings?.requests)+row(t('AI 咨询关联净实收','AI-associated collected revenue'),money(x.assisted?.revenue));$('qingNote').textContent=(x.near_limit?t('今日模型额度已使用至少 80%，请关注余量。','At least 80% of daily calls used. '):'')+(x.configured?t('已配置模型接口','Model endpoint configured'):t('模型待配置','Model not configured'))+' · '+x.day+' · '+t('每日总请求上限 ','Daily total request cap ')+x.daily_global_limit+' · '+t('单客户上限 ','Per guest cap ')+x.daily_user_limit+' · '+t('数据来源：今日（迪拜日）青瓷请求记录；仅统计供应商返回用量，未返回显示未知，成本未知。AI 关联指下单前24小时成功咨询，与订单/净收仅为关联，不宣称因果。','Source: today (Dubai) Qingci request log; provider-reported usage only, unreported shows unknown, cost unknown. Association means successful AI chat within 24h before order — not causal.')}catch(e){$('qingNote').textContent=reason(e.message)}finally{qingLoading=false}}
 $('qingRefresh').onclick=loadQingMetrics;
 
 /* v47 管理体验：待办汇总一屏、导航/标题徽标、新单声音提醒、批量推进、快捷键、记住队列。
    原则：减少点击与跨页，状态一眼可见；批量操作仍逐单走服务端校验。 */
-let hpPrevSubmitted=null;
+let hpPrevSubmitted=null;const hpKdsChecked=new Set();
 function hpBeep(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const ctx=hpBeep.ctx||(hpBeep.ctx=new C());const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=880;g.gain.setValueAtTime(.12,ctx.currentTime);g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.35);o.connect(g).connect(ctx.destination);o.start();o.stop(ctx.currentTime+.4)}catch{}}
 async function hpBulk(status,orders,label){
  if(!orders.length)return;
@@ -792,12 +902,16 @@ function hpEnhance(){
  let bulk=$('hpBulk');
  if(!bulk){bulk=document.createElement('div');bulk.id='hpBulk';bulk.className='hp-todo';$('list').before(bulk)}
  const prep=(data.orders||[]).filter(o=>o.status==='preparing'&&(!data.kitchen||o.pos_ref)&&!o.cancel_requested_at);
+ const kdsSelected=data.kitchen?prep.filter(o=>hpKdsChecked.has(o.id)):[];
  const serve=data.kitchen?[]:(data.orders||[]).filter(o=>o.status==='ready'&&!o.delivered_at&&o.fulfil==='dinein'&&!o.cancel_requested_at);
- bulk.innerHTML=(prep.length?'<button type="button" class="tertiary" id="hpBulkReady">'+t('批量整单备妥（本页 ','Bulk mark whole orders ready (this page ')+prep.length+'）</button>':'')
+ bulk.innerHTML=(data.kitchen?'<a class="tertiary" href="/launch#products">'+t('菜品售罄 / 恢复（就近）','Mark sold out / restore')+'</a>':'')
+  +(kdsSelected.length?'<button type="button" class="tertiary" id="hpBulkSelected">'+t('批量整单备妥已选 ','Bulk ready selected ')+kdsSelected.length+t(' 单','')+'</button>':'')
+  +(prep.length?'<button type="button" class="tertiary" id="hpBulkReady">'+t('批量整单备妥（本页 ','Bulk mark whole orders ready (this page ')+prep.length+'）</button>':'')
   +(serve.length?'<button type="button" class="tertiary" id="hpBulkServe">'+t('批量确认本单上桌（本页 ','Bulk confirm served (this page ')+serve.length+'）</button>':'');
- if(prep.length)bulk.querySelector('#hpBulkReady').onclick=()=>hpBulk('ready',prep,t('标记备妥','mark ready'));
+ if(prep.length)bulk.querySelector('#hpBulkReady').onclick=()=>hpBulk('ready',prep,t('整单备妥','mark ready'));
+ if(kdsSelected.length)bulk.querySelector('#hpBulkSelected').onclick=()=>hpBulk('ready',kdsSelected,t('整单备妥','mark ready'));
  if(serve.length)bulk.querySelector('#hpBulkServe').onclick=()=>hpBulk('deliver',serve,t('确认本单上桌','confirm served'));
- bulk.hidden=!prep.length&&!serve.length;
+ bulk.hidden=!data.kitchen&&!prep.length&&!serve.length;
 }
 const hpDraw0=draw;draw=function(){hpDraw0();try{hpEnhance()}catch{}};
 document.addEventListener('keydown',e=>{
@@ -811,3 +925,6 @@ document.addEventListener('keydown',e=>{
 });
 try{const saved=localStorage.getItem('hpQueue');if(saved)queue=saved}catch{}
 
+
+/* v58 KDS 批量选择变化时刷新批量栏（成功/失败在 hpBulk 结果中区分）。 */
+document.addEventListener('change',e=>{if(e.target.matches?.('[data-kds-select]')){e.target.checked?hpKdsChecked.add(e.target.dataset.kdsSelect):hpKdsChecked.delete(e.target.dataset.kdsSelect);try{hpEnhance()}catch{}}});

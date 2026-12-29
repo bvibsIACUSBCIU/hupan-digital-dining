@@ -23,7 +23,7 @@ const shift=(day,n)=>new Date(Date.parse(day)+n*86400000).toISOString().slice(0,
 const error=e=>messages[e.message]||'操作结果未确认，请刷新核对 · Refresh to verify the result';
 const form=id=>$(id).querySelector('form');
 const manual=form('manual'), review=form('review'), hours=form('hours');
-let data, version=0, key, selection, saving=false;
+let data, version=0, key, selection, saving=false, resFilter='';
 function node(tag,text,cls){
   const el=document.createElement(tag);
   el.textContent=text;
@@ -76,6 +76,12 @@ function card(r){
   if(r.cancel_requested_at) el.append(node('p','⚠ 顾客已申请取消，流程冻结 · Cancellation requested','warn'));
   const allowed=r.cancel_requested_at?(['owner','manager'].includes(data.role)?['cancel_approve','cancel_reject']:[])
     :r.status==='submitted'?['reviewed','rejected','cancelled']:r.status==='reviewed'?['completed','cancelled']:[];
+  if(r.status==='submitted'&&!r.cancel_requested_at)
+    el.append(node('p','未确认：可直接取消，不占桌。','note'));
+  if(r.status==='reviewed'&&!r.cancel_requested_at)
+    el.append(node('p','已确认占桌：顾客取消须申请审批；员工取消请先联系顾客并留言说明。','note'));
+  if(r.cancel_requested_at&&!['owner','manager'].includes(data.role))
+    el.append(node('p','下一步：等待老板/店长审批取消申请，期间不要分配或完成。','warn'));
   for(const action of allowed)
     row.append(button(actions[action],()=>openReview(r,action),action===allowed[0]?'primary':'light'));
   if(allowed.length) el.append(row);
@@ -90,14 +96,23 @@ function render(){
   $('pending').replaceChildren(node('small','待确认 · Pending'));
   if(!data.pending.length) $('pending').append(node('small','暂无待确认预约 · No pending requests'));
   for(const d of data.pending) $('pending').append(button(d.date.slice(5)+'  ·  '+d.count,()=>load(d.date),'chip'));
-  $('list').replaceChildren(...data.reservations.map(card));
-  if(!data.reservations.length) $('list').append(node('p','当天暂无预约，可点上方「员工代录」新增，或切换日期查看 · No reservations; add one above or change date','empty'));
+  const rows=[...data.reservations]
+    .filter(r=>!resFilter||(resFilter==='cancel'?!!r.cancel_requested_at
+      :resFilter==='cancelled'?['cancelled','rejected'].includes(r.status):r.status===resFilter))
+    .sort((a,b)=>String(a.time).localeCompare(String(b.time))||a.created_at-b.created_at);
+  $('list').replaceChildren(...rows.map(card));
+  if(!rows.length) $('list').append(node('p',data.reservations.length
+    ?'当前状态筛选下无预约，可切换「全部」或日期。'
+    :'当天暂无预约，可点上方「员工代录」新增，或切换日期查看 · No reservations; add one above or change date','empty'));
+  document.querySelectorAll('[data-res-filter]').forEach(b=>
+    b.setAttribute('aria-pressed',String(b.dataset.resFilter===resFilter)));
   $('previous').hidden=!data.offset;
   $('next').hidden=!data.more;
   const h=data.hours;
   const label=t=>(t<h.opening?'次日 / +1 ':'')+t;
   $('service').textContent=data.date+(h.custom?' · 特别安排 / Special hours':'')+'\n'+
-    (h.closed?'停业 · Closed':h.opening+' – '+label(h.closing)+'\n截单 · Cutoff  '+label(h.cutoff));
+    (h.closed?'停业 · Closed\n下一步：新预约不可选该日；已确认预约请逐个联系顾客。'
+      :h.opening+' – '+label(h.closing)+'\n截单 · Cutoff  '+label(h.cutoff));
   $('edit').hidden=!data.canEditHours||data.date<data.today;
 }
 async function load(date='',offset=0,notice=''){
@@ -143,7 +158,18 @@ $('new').onclick=()=>{
   day.value=data.date>=day.min&&data.date<=day.max?data.date:day.min;
   show('manual',mode(data.mode)+' · 申请不占桌，需另行确认 · Confirm separately to hold a table');
 };
-function openReview(r,status){
+async function openReview(r,status){
+  if(status==='reviewed'){
+    /* 分配桌位前重查冲突：先拉最新当日数据，再用最新桌位/状态打开。 */
+    $('message').textContent='分配前重新核对余位与冲突…';
+    await load(data.date,data.offset);
+    const fresh=data.reservations.find(x=>x.id===r.id);
+    if(!fresh||fresh.status!=='submitted'||fresh.cancel_requested_at){
+      $('message').textContent='该预约状态已变化（可能已确认/取消/申请取消），请按最新列表处理。';
+      return;
+    }
+    r=fresh;
+  }
   selection={id:r.id,status};
   review.reset();
   const fields=review.elements;
@@ -155,7 +181,10 @@ function openReview(r,status){
   fields.minimum.value=money(r.minimum_fils);
   fields.deposit.value=money(r.deposit_fils);
   fields.note.value=r.staff_note;
-  show('review',[mode(r.mode),r.date,r.time,r.contact_name,r.guests+' 位 / guests'].join(' · '));
+  show('review',[mode(r.mode),r.date,r.time,r.contact_name,r.guests+' 位 / guests',
+    status==='reviewed'?'已重查最新余位，提交时服务端再验冲突'
+    :status==='cancelled'&&r.status==='submitted'?'未确认可直接取消'
+    :status==='cancelled'?'已确认取消：请留言说明并通知顾客':''].filter(Boolean).join(' · '));
 }
 const toggleHours=()=>hours.querySelector('fieldset').disabled=hours.elements.closed.checked;
 hours.elements.closed.onchange=toggleHours;
@@ -205,3 +234,14 @@ hours.onsubmit=e=>{
 };
 $('reset').onclick=()=>save('hours','hours',{date:data.date,reset:true,revision:data.hours.revision});
 load();
+
+document.querySelectorAll('[data-res-filter]').forEach(b=>b.onclick=()=>{resFilter=b.dataset.resFilter;if(data)render()});
+/* 人数变化时提示桌位容量联动（确认时按人数筛桌）。 */
+manual.elements.guests?.addEventListener('input',e=>{
+  const n=Number(e.target.value);
+  if(data&&n>0){
+    const fits=data.tables.filter(t=>t.capacity>=n).length;
+    $('message').textContent=fits?('人数 '+n+'：现有 '+fits+' 张桌容量可容纳，确认分配时再验时段冲突。')
+      :('人数 '+n+'：暂无单桌容量可容纳，请联系店长拼桌或改期。');
+  }
+});

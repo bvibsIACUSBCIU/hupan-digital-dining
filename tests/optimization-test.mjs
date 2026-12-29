@@ -6,21 +6,21 @@ for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>
   const src=read('dist/client/'+f).replace(/\/\*[\s\S]*?\*\//g,'');
   assert(!/(^|[^.\w])(confirm|alert|prompt)\s*\(/.test(src),f+' still uses a native dialog');
 }
-// v57 everywhere, modal loaded before business scripts.
+// v58 everywhere, modal loaded before business scripts.
 for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>x.endsWith('.html'))){
   const src=read('dist/client/'+f);
   assert(!src.includes('v46'),f+' still references v45');
-  for(const m of src.matchAll(/\?v=(\d+)/g))assert.equal(m[1],'57',f+' has ?v='+m[1]);
+  for(const m of src.matchAll(/\?v=(\d+)/g))assert.equal(m[1],'58',f+' has ?v='+m[1]);
 }
 const index=read('dist/client/index.html');
-assert(index.includes('data-release="57"')&&index.includes('/v57/app.js?v=57')&&index.includes('/v57/dining.js?v=57'));
-assert(index.indexOf('confirm-modal.js')<index.indexOf('/v57/app.js'));
+assert(index.includes('data-release="58"')&&index.includes('/v58/app.js?v=58')&&index.includes('/v58/dining.js?v=58'));
+assert(index.indexOf('confirm-modal.js')<index.indexOf('/v58/app.js'));
 assert(read('dist/server/index.js').includes('versionedScript'),'worker serves versioned scripts');
-// v57 admin shell on every management page, legacy entries converged.
+// v58 admin shell on every management page, legacy entries converged.
 for(const f of ['operations.html','tables.html','settlement.html','marketing.html','launch.html','audit.html','staff.html','reservations.html','staff-login.html']){
   const src=read('dist/client/'+f);
-  assert(src.includes('/admin.css?v=57'),f+' missing admin.css');
-  assert(src.includes('/role-nav.js?v=57'),f+' missing role shell');
+  assert(src.includes('/admin.css?v=58'),f+' missing admin.css');
+  assert(src.includes('/role-nav.js?v=58'),f+' missing role shell');
 }
 const shell=read('dist/client/role-nav.js');
 assert(shell.includes('hp-shell-nav')&&shell.includes('shortcutBlocked')&&shell.includes('pushLayer')&&shell.includes('aria-current'));
@@ -36,17 +36,39 @@ assert(dining.includes('t_')&&dining.includes('bindTable')&&dining.includes('dis
 assert(read('dist/server/tables.js').includes('startapp=t_'));
 assert(read('dist/server/operations.js').includes("status IN ('completed','cancelled','rejected')"));
 assert(read('dist/client/settlement.js').includes("get('order')"));
-assert(read('dist/client/tables.js').includes('并桌：')&&read('dist/client/tables.js').includes('已用餐'));
+assert(read('dist/client/tables.js').includes('并桌')&&read('dist/client/tables.js').includes('首单至今')&&read('dist/client/tables.js').includes('座位'));
 assert(read('dist/server/marketing.js').includes('deleteMessage')&&read('dist/client/marketing-ui.js').includes('下线并删除'));
 assert(read('dist/server/qing-knowledge.js').includes('knowledge/delete')&&read('dist/client/knowledge-ui.js').includes('kbDelete'));
 assert(ops.includes('hpTodo')&&ops.includes('hpBulk')&&ops.includes('hpSound'));
-// v57 queue+detail, merge only POS-entered same sitting, page-scoped counts, whole-order handover.
+// v58 queue+detail, merge only POS-entered same sitting, page-scoped counts, whole-order handover.
 assert(ops.includes('hp-queue-layout')&&ops.includes('orderDetail')&&ops.includes('selectOrder')&&ops.includes('detailResult'));
 assert(ops.includes('x.pos_ref')&&ops.includes('mergeExcluded')&&ops.includes('不混收'));
 assert(ops.includes('本页')&&ops.includes('确认本单上桌')&&ops.includes('只补完结'));
 assert(ops.includes('payMethodList().includes(k)')&&ops.includes('dataset.manual'));
 assert(read('dist/client/settlement.js').includes("get('order')")&&read('dist/client/settlement.js').includes('b.hidden=!ok'));
 assert(read('dist/client/launch-ui.js').includes('一键售罄'));
+
+// v58 batch2: cockpit metrics basis, manager cancel pinning, KDS, dual mode, off-screenshot modules.
+assert(ops.includes('hpCockpit')&&ops.includes('当日净收')&&ops.includes('不是已结单数')&&ops.includes('平均订单金额')&&ops.includes('七日渠道'));
+assert(ops.includes('待取消审批 · 已等')&&ops.includes('超时'));
+assert(ops.includes('hp-kds')&&ops.includes('整单备妥')&&ops.includes('已冻结')&&ops.includes('data-kds-select')&&ops.includes('菜品售罄'));
+assert(read('dist/server/operations.js').includes('AS cancel_requested_at FROM guest_orders')&&read('dist/server/operations.js').includes('delivered_at'));
+assert(ops.includes('hpDualMode')&&ops.includes('saveOpsContext')&&read('dist/client/tables.js').includes('saveTablesContext'));
+assert(ops.includes('必达通知，不可关闭')&&ops.includes('notifySound')&&ops.includes('定位对象'));
+assert(ops.includes('不宣称因果')&&ops.includes('未知（供应商未返回价格）'));
+const tables=read('dist/client/tables.js');
+assert(tables.includes('受影响')&&tables.includes('版本冲突')&&tables.includes('桌码打印/轮换需老板或店长授权')&&tables.includes('上桌/看单'));
+const mkt=read('dist/client/marketing-ui.js');
+assert(mkt.includes('hpMkDraft')&&mkt.includes('mkChecklist')&&mkt.includes('不自动重发')||mkt.includes('不要重复发布'));
+assert(read('dist/client/settlement.js').includes('ticketFilter')&&read('dist/client/settlement.js').includes('点差额进原票'));
+assert(read('dist/client/reservations.js').includes('分配前重新核对')&&read('dist/client/reservations.js').includes('未确认：可直接取消'));
+const launch=read('dist/client/launch-ui.js');
+assert(launch.includes('价格对照')&&launch.includes('文字卡')&&launch.includes('积分当前关闭')&&read('dist/client/launch.html').includes('顾客结账页优惠码入口尚未接通'));
+assert(read('dist/client/knowledge-ui.js').includes('顾客可见标题')&&read('dist/client/knowledge-ui.js').includes('草稿（未发布/已撤下）'));
+assert(read('dist/client/staff-ui.js').includes('会话立即失效')&&read('dist/client/staff-ui.js').includes('受保护'));
+assert(read('dist/client/audit.js').includes('audit-change')&&read('dist/client/audit.css').includes('position:sticky'));
+assert(read('dist/client/staff-login.html').includes('/stafflogin')&&read('dist/client/staff-login.html').includes('必达通知'));
+
 import {execFileSync} from 'node:child_process';
 for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>x.endsWith('.js')))execFileSync(process.execPath,['--check',new URL('../dist/client/'+f,import.meta.url).pathname]);
-console.log('PASS optimization: no native dialogs, v57, settle-and-complete, queue follow, clear-table prompt, startapp table code, bind entry, text cards, history retention.');
+console.log('PASS optimization v58 batch2 + no native dialogs, v58, settle-and-complete, queue follow, clear-table prompt, startapp table code, bind entry, text cards, history retention.');

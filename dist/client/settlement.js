@@ -108,6 +108,13 @@ function renderBatches(selected){
     }
   }
   $('editor').textContent=correction?t('更正差异票','Correct discrepancy'):t('收银机小票','POS receipt');
+  let impact=document.getElementById('correctionImpact');
+  if(!impact){impact=el('p','','muted');impact.id='correctionImpact';$('editor').after(impact)}
+  impact.textContent=correction?t('对象：原票 '+correction.terminal+' / '+correction.ticket_no+' · AED '+money(correction.amount_fils)
+    +' · 差额 '+money(correction.difference_fils)+'。影响：更正后以新票为准、原票留痕，差额结平才计入实收；请填更正依据。',
+    'Object: original '+correction.terminal+' / '+correction.ticket_no+' · AED '+money(correction.amount_fils)
+    +'. Impact: corrected ticket supersedes, original stays traced; counts as received only when balanced.')
+   :t('对象：所选批次。影响：登记后批次结平/差额状态与日结汇总同步更新。','Object: selected batches. Impact: batch balance and day-close totals update together.');
   for(const order of book.orders){
     if(order.ticket_id && order.ticket_id!==correction?.id) continue;
     const label=el('label','','item'),check=el('input'),meta=el('span');
@@ -190,6 +197,11 @@ function renderTickets(){
     if(tab==='issues'&&!x.difference_fils) continue;
     const no=x.terminal+' / '+x.ticket_no;
     if(!matches(no+' '+x.allocations.map(l=>l.order_id).join(' '),'filter')) continue;
+    const tf=document.getElementById('ticketFilter')?.value||'';
+    if(tf==='diff'&&!x.difference_fils)continue;
+    if(['cash','card','other'].includes(tf)&&x.method!==tf)continue;
+    if(tf==='refund'&&!x.refund_day)continue;
+    if(tf==='balanced'&&(x.difference_fils||x.refund_day))continue;
     const article=el('article','',x.difference_fils?'diff-alert':''),bar=el('div','','bar'),detail=el('details');
     article.dataset.ticketNo=x.ticket_no;
     const status=x.difference_fils?t('差额 ','Difference ')+money(x.difference_fils):
@@ -213,7 +225,7 @@ function renderTickets(){
       evidence(x.original_allocations,x.original_items);
     }
     if(book.manager&&x.refund_day) detail.append(el('p',t('退款 ','Refund ')+x.refund_actor+' · '+x.refund_reference));
-    if(x.difference_fils)bar.append(button(t('定位到单','Locate orders'),()=>{
+    if(x.difference_fils)bar.append(button(t('点差额进原票','Open original ticket'),()=>{
       $('filter').value=x.ticket_no;tab='issues';renderTickets();
       const target=document.querySelector('article[data-ticket-no="'+CSS.escape(x.ticket_no)+'"]');
       if(target){target.querySelector('details').open=true;target.classList.add('hp-flash');
@@ -227,6 +239,8 @@ function renderTickets(){
         $('reference').value='';
         $('refund').returnValue='';
         $('refundInfo').textContent=no+' · AED '+money(x.amount_fils)+' · '+(book.mode==='trial'?t('演练','Training'):t('正式','Live'));
+        $('refundImpact').textContent=t('对象：整张小票 '+no+'（'+x.allocations.length+' 批）。影响：登记后该票标记已全退，退款计入登记当日净收并进操作日志；结果在明细与班结汇总中核对。',
+         'Object: whole ticket '+no+' ('+x.allocations.length+' batches). Impact: marked fully refunded, counted in today net and audit log; verify in details and day close.');
         const releaseLayer=window.hpShell?.pushLayer(()=>$('refund').close('cancel'));
         $('refund').addEventListener('close',()=>releaseLayer?.(),{once:true});
         $('refund').showModal();
@@ -261,7 +275,11 @@ function render(){
       pair(dl,t('差异票','Disputed')+' × '+s.disputes,money(s.disputed_fils),s.disputes?'alert':'');
       pair(dl,t('差额','Difference'),money(s.difference_fils),s.disputes?'alert':'');
       pair(dl,t('净收','Net'),money(s.net_fils));
-      if(k==='all'&&s.disputes)block.append(button(t('差异标红 · 定位到单（','Locate discrepancies (')+s.disputes+'）',()=>{
+      if(k!=='all')block.append(button(t('看'+paidBy(k)+'明细','View '+paidBy(k)+' details'),()=>{
+        $('filter').value='';document.getElementById('ticketFilter').value=k;selectTab('history')}));
+      if(k==='all')block.append(button(t('看全部小票明细','View all ticket details'),()=>{
+        $('filter').value='';document.getElementById('ticketFilter').value='';selectTab('history')}));
+      if(k==='all'&&s.disputes)block.append(button(t('差异标红 · 点差额进原票（','Open discrepancy tickets (')+s.disputes+'）',()=>{
         $('filter').value='';selectTab('issues');
         const target=document.querySelector('article.diff-alert');
         if(target){target.querySelector('details').open=true;target.classList.add('hp-flash');
@@ -346,6 +364,7 @@ document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>selectTab(b.dat
 $('refresh').onclick=$('day').onchange=$('mode').onchange=()=>sync();
 $('register').oninput=preview;
 $('filter').oninput=renderTickets;
+document.getElementById('ticketFilter')?.addEventListener('change',renderTickets);
 $('clear').onclick=()=>reset();
 $('add').onclick=()=>{addItem();preview();$('extras').lastChild.firstChild.focus()};
 $('register').onsubmit=async event=>{

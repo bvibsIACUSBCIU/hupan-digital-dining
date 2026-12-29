@@ -18,7 +18,12 @@ function reviewHint(){
   field('approved').disabled=!price||changed&&!managerRole||!managerRole;
   if(changed&&managerRole)field('approved').checked=true;
   if(field('approved').disabled&&!managerRole)field('approved').checked=editing?.approved===true&&!changed;
-  $('reviewHint').textContent=!price?'待定价菜品不能上架。':changed?(managerRole?'老板/店长改价直接生效，保存即上架新价。':'改价将提交待审，老板/店长核定前该菜暂不上架。'):'';
+  const compare=editing&&editing.priceFils!=null&&price
+    ?'价格对照：'+money(editing.priceFils)+' → '+money(Math.round(Number(price)*100))+'。':'';
+  $('reviewHint').textContent=!price?'待定价菜品不能上架（定价与上下架分开）。'
+    :changed?compare+(managerRole?'老板/店长改价直接生效，保存即按新价对顾客可见。'
+      :'改价将提交待审：待审期间该菜暂不上架，顾客看不到此菜，核定后才按新价可见。')
+    :(editing?'当前价 '+money(editing.priceFils)+'，未改价。售罄/恢复只改库存，上下架只改可见性。':'');
   for(const key of channels){
     field(key).disabled=field('inquiry').checked||role==='kitchen'||role==='marketing';
     if(field('inquiry').checked)field(key).checked=false;
@@ -62,7 +67,10 @@ function showProducts(){
     b.classList.toggle('selected',p.id===editing?.id);
     const price=p.priceFils==null?'待定价':money(p.priceFils);
     const state=!p.active?'下架':p.inquiry?'只询价':p.stock===0?'售罄':p.stock==null?'上架':'余 '+p.stock;
-    b.innerHTML='<b>'+escapeHTML(p.nameZh)+'</b><small>'+price+' · '+(p.approved?'已核定':'待审核')+' · '+state+'</small>';
+    b.innerHTML=(p.photo?'':'<span class="hp-tag" data-tone="muted">文字卡 · 无图</span> ')
+      +'<b>'+escapeHTML(p.nameZh)+'</b><small>'+price+' · 定价:'+(p.approved?'已核定':'待审核')
+      +' · 上下架:'+(p.active?'上架':'下架')+' · 库存:'+(p.stock===0?'售罄':p.stock==null?'不限':'余 '+p.stock)
+      +(p.inquiry?' · 只询价':'')+'</small>';
     b.onclick=()=>{editProduct(p);if(matchMedia('(max-width:700px)').matches)productForm.scrollIntoView()};
     list.append(b);
   }
@@ -170,8 +178,20 @@ settingsForm.onsubmit=async e=>{e.preventDefault();const btn=e.submitter;btn.dis
  const lat=f(settingsForm,'latitude').valueAsNumber,lng=f(settingsForm,'longitude').valueAsNumber;
  if(Number.isFinite(lat)!==Number.isFinite(lng))throw Error('invalid_settings');
  x.origin=Number.isFinite(lat)?{lat,lng}:null;
- x.approved=f(settingsForm,'approved').checked;x.live=f(settingsForm,'live').checked;if(x.live&&!x.paused&&!await hpConfirm('确认餐厅可实际履约并开放接单？'))return;await api('settings',x);await loadSettings();inform('营业配置已保存 / Saved')}catch(e){inform(message(e))}finally{btn.disabled=false}};
-async function loadCRM(){try{const j=await api('crm');$('crmRows').innerHTML=j.customers.map(c=>'<article><b>'+escapeHTML(c.name||c.user_id)+' · '+money(c.spent)+'</b><small>'+c.orders+' 单 · 平均实收 '+money(c.orders?c.spent/c.orders:0)+' · '+(c.consent?'已授权营销':'未授权营销')+' · '+escapeHTML(c.notes||'')+'</small></article>').join('')||'<p>暂无正式客户消费记录。</p>'}catch(e){inform(message(e))}}
+ x.approved=f(settingsForm,'approved').checked;x.live=f(settingsForm,'live').checked;
+ if(config&&(x.live!==config.live||x.paused!==config.paused)){
+  const scope='正式开关变更范围：新订单/预约将记入'+(x.live?'正式账本':'演练账本')+(x.paused?'，且暂停新申请（已有订单与收银继续）':'，并开放新申请')+'。历史记录不转换。确认保存？';
+  if(!await hpConfirm(scope))return;
+ }await api('settings',x);await loadSettings();inform('营业配置已保存 / Saved')}catch(e){inform(message(e))}finally{btn.disabled=false}};
+let crmCache=[];
+function drawCRM(){
+ const q=($('crmQuery')?.value||'').trim().toLowerCase();
+ const rows=crmCache.filter(c=>!q||String(c.name||c.user_id).toLowerCase().includes(q));
+ $('crmRows').innerHTML=rows.map(c=>'<article><b>'+escapeHTML(c.name||'顾客')+' · '+money(c.spent)+'</b><small>正式订单 '+c.orders+' 单 · 平均实收 '+money(c.orders?c.spent/c.orders:0)+' · '+(c.consent?'已授权营销':'未授权营销（不用于营销）')+(c.last_order?' · 最近 '+new Date(c.last_order).toLocaleDateString('zh-CN',{timeZone:'Asia/Dubai'}):'')+'</small></article>').join('')
+  ||'<p>'+(crmCache.length?'筛选无结果。':'暂无正式客户消费记录。')+'</p>';
+}
+async function loadCRM(){try{const j=await api('crm');crmCache=j.customers||[];drawCRM()}catch(e){inform(message(e))}}
+$('crmQuery')?.addEventListener('input',drawCRM);
 (async()=>{try{const r=await fetch('/api/staff/me');if(r.status===401){location.replace('/staff-login?next=launch');return}const j=await r.json();role=j.staff?.role;const perms=j.permissions||[];
  const managerRole=['owner','manager'].includes(role),frontline=['cashier','waiter','cashier_waiter'].includes(role);
  if(!managerRole&&!frontline&&role!=='kitchen'&&role!=='marketing'){inform('该员工角色无权查看此页面。');return}
@@ -194,8 +214,11 @@ async function loadCRM(){try{const j=await api('crm');$('crmRows').innerHTML=j.c
 }catch(e){inform(message(e))}})();
 
 async function loyaltyRequest(path='',body){const r=await fetch('/api/operations/loyalty'+path,body===undefined?{}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error);return j}
-async function loadLoyalty(){try{const j=await loyaltyRequest(),x=j.rules,form=$('loyaltyForm');f(form,'points').value=x.pointsPerAed;f(form,'silver').value=x.silverFils/100;f(form,'gold').value=x.goldFils/100;f(form,'benefitsZh').value=x.benefitsZh;f(form,'benefitsEn').value=x.benefitsEn;f(form,'enabled').checked=x.enabled;form.querySelector('button').disabled=!['owner','manager'].includes(role);$('couponForm').hidden=false;const out=$('couponRows');out.replaceChildren();for(const c of j.coupons){const a=document.createElement('article'),b=document.createElement('b'),s=document.createElement('small');b.textContent=c.code+' · '+money(c.discount_fils);s.textContent='最低消费 '+money(c.minimum_fils)+' · '+c.used+'/'+c.max_uses+' · '+(c.enabled?'启用':'停用')+' · '+new Date(c.expires_at).toLocaleString('en-AE',{timeZone:'Asia/Dubai'});a.append(b,s);if(c.enabled){const btn=document.createElement('button');btn.className='tertiary';btn.textContent='停用 / Disable';btn.onclick=async()=>{if(await hpConfirm('确认停用优惠券 '+c.code+'？')){try{await loyaltyRequest('/coupon',{action:'disable',code:c.code});await loadLoyalty()}catch(e){inform(message(e))}}};a.append(btn)}out.append(a)}if(!j.coupons.length)out.textContent='尚无优惠券。';$('reviewSummary').textContent=j.summary.count?j.summary.count+' 条 · 平均 '+Number(j.summary.avg).toFixed(1)+' / 5':'暂无正式评价';$('reviewRows').innerHTML=j.reviews.map(v=>'<article><b>'+escapeHTML(v.telegram_name||v.user_id)+' · '+v.rating+' / 5</b><small>'+escapeHTML(v.order_id)+'</small><p>'+escapeHTML(v.comment)+'</p></article>').join('')}catch(e){inform(message(e))}}
-$('loyaltyForm').onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries(new FormData(e.target));try{if(f(e.target,'enabled').checked&&!await hpConfirm('确认餐厅会员权益及积分规则？启用后对新完成的已支付会员订单发放积分。'))return;await loyaltyRequest('',{enabled:f(e.target,'enabled').checked,pointsPerAed:Number(x.points),silverFils:Math.round(Number(x.silver)*100),goldFils:Math.round(Number(x.gold)*100),benefitsZh:x.benefitsZh,benefitsEn:x.benefitsEn});await loadLoyalty();inform('会员规则已保存')}catch(e){inform(message(e))}};
+async function loadLoyalty(){try{const j=await loyaltyRequest(),x=j.rules,form=$('loyaltyForm');f(form,'points').value=x.pointsPerAed;f(form,'silver').value=x.silverFils/100;f(form,'gold').value=x.goldFils/100;f(form,'benefitsZh').value=x.benefitsZh;f(form,'benefitsEn').value=x.benefitsEn;f(form,'enabled').checked=x.enabled;
+ $('loyaltyState').textContent=x.enabled
+  ?'积分已正式启用：仅对新完成的已支付会员订单发放，退款自动撤销。关闭前请确认对顾客权益的影响。'
+  :'积分当前关闭（默认），不会自动启用；须老板/店长确认规则后手动开启。';form.querySelector('button').disabled=!['owner','manager'].includes(role);$('couponForm').hidden=false;const out=$('couponRows');out.replaceChildren();for(const c of j.coupons){const a=document.createElement('article'),b=document.createElement('b'),s=document.createElement('small');b.textContent=c.code+' · '+money(c.discount_fils);s.textContent='最低消费 '+money(c.minimum_fils)+' · '+c.used+'/'+c.max_uses+' · '+(c.enabled?'启用':'停用')+' · '+new Date(c.expires_at).toLocaleString('en-AE',{timeZone:'Asia/Dubai'});a.append(b,s);if(c.enabled){const btn=document.createElement('button');btn.className='tertiary';btn.textContent='停用 / Disable';btn.onclick=async()=>{if(await hpConfirm('确认停用优惠券 '+c.code+'？')){try{await loyaltyRequest('/coupon',{action:'disable',code:c.code});await loadLoyalty()}catch(e){inform(message(e))}}};a.append(btn)}out.append(a)}if(!j.coupons.length)out.textContent='尚无优惠券。';$('reviewSummary').textContent=j.summary.count?j.summary.count+' 条 · 平均 '+Number(j.summary.avg).toFixed(1)+' / 5':'暂无正式评价';$('reviewRows').innerHTML=j.reviews.map(v=>'<article><b>'+escapeHTML(v.telegram_name||v.user_id)+' · '+v.rating+' / 5</b><small>'+escapeHTML(v.order_id)+'</small><p>'+escapeHTML(v.comment)+'</p></article>').join('')}catch(e){inform(message(e))}}
+$('loyaltyForm').onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries(new FormData(e.target));try{if(f(e.target,'enabled').checked&&!await hpConfirm('确认正式启用积分？启用后对新完成的已支付会员订单发放积分；顾客结账优惠码入口尚未接通，不要承诺可用。'))return;await loyaltyRequest('',{enabled:f(e.target,'enabled').checked,pointsPerAed:Number(x.points),silverFils:Math.round(Number(x.silver)*100),goldFils:Math.round(Number(x.gold)*100),benefitsZh:x.benefitsZh,benefitsEn:x.benefitsEn});await loadLoyalty();inform('会员规则已保存')}catch(e){inform(message(e))}};
 $('couponForm').onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries(new FormData(e.target));try{await loyaltyRequest('/coupon',{code:x.code,discount_fils:Math.round(Number(x.discount)*100),minimum_fils:Math.round(Number(x.minimum)*100),max_uses:Number(x.uses),expires_at:Date.parse(x.expiry+'+04:00')});e.target.reset();await loadLoyalty();inform('优惠券已创建')}catch(e){inform(message(e))}};
 
 /* v47：当前菜品一键售罄/恢复供应 + 记住菜单筛选，减少进表单改库存的步数。 */
@@ -213,3 +236,17 @@ $('couponForm').onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries
  }catch{}
 })();
 
+
+/* v58 上架/下架与售罄分开的一键操作；旧锚点在页内切换也生效。 */
+(function(){
+ const b=document.createElement('button');b.type='button';b.className='tertiary';b.id='quickActive';
+ productForm.append(b);
+ const sync=()=>{b.hidden=!editing;b.textContent=editing?.active?'下架此菜（顾客不可见，库存不变）':'上架此菜（库存不变）'};
+ setInterval(sync,700);sync();
+ b.onclick=()=>{if(!editing)return;field('active').checked=!editing.active;productForm.requestSubmit()};
+ window.addEventListener('hashchange',()=>{
+  const panel=location.hash.slice(1);
+  const btn=document.querySelector('[data-panel="'+panel+'"]');
+  if(btn&&!btn.hidden)choosePanel(panel);
+ });
+})();

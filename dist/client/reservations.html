@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="robots" content="noindex">
   <title>预约管理 · Reservations | HU PAN 湖畔</title><link rel="icon" type="image/png" sizes="32x32" href="/assets/logo.png"><link rel="icon" type="image/png" sizes="192x192" href="/assets/logo.png"><link rel="apple-touch-icon" sizes="180x180" href="/assets/logo.png">
-  <link rel="stylesheet" href="/reservations.css?v=57"><link rel="stylesheet" href="/admin.css?v=57">
-  <script src="/confirm-modal.js?v=57"></script><script defer src="/reservations.js?v=57"></script>
+  <link rel="stylesheet" href="/reservations.css?v=58"><link rel="stylesheet" href="/admin.css?v=58">
+  <script src="/confirm-modal.js?v=58"></script><script defer src="/reservations.js?v=58"></script>
 </head>
 <body>
   <header><nav>
@@ -29,6 +29,15 @@
           <span id="mode" class="tag"></span>
         </div>
         <div class="row" id="pending"></div>
+        <div class="row" id="statusFilter" role="group" aria-label="预约状态筛选">
+          <button type="button" class="light" data-res-filter="">全部</button>
+          <button type="button" class="light" data-res-filter="submitted">待确认</button>
+          <button type="button" class="light" data-res-filter="reviewed">已确认</button>
+          <button type="button" class="light" data-res-filter="cancel">取消申请</button>
+          <button type="button" class="light" data-res-filter="completed">已完成</button>
+          <button type="button" class="light" data-res-filter="cancelled">已取消/婉拒</button>
+        </div>
+        <p class="note">日期、时段、人数与状态联动：确认分配桌位前会重新读取最新余位与冲突；未确认可直接取消，已确认的顾客取消走申请审批。</p>
       </section>
       <div class="layout">
         <section>
@@ -119,5 +128,5 @@
       <label>订金 · Deposit (AED)<input type="number" min="0" step=".01" name="deposit"></label>
     </div>
   </template>
-<script src="/role-nav.js?v=57"></script></body>
+<script src="/role-nav.js?v=58"></script></body>
 </html>
