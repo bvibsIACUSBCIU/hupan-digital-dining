@@ -5,3 +5,9 @@
 .hp-login button:disabled{opacity:.6}
 .hp-login input{color:#173e31;background:white;text-transform:uppercase}
 .hp-login canvas{margin:auto;max-width:100%}
+/* v61 质感：登录卡面+品牌衬线 */
+.hp-login{background:#fff;border:1px solid #ddd8c9;border-radius:20px;box-shadow:0 2px 6px rgb(23 50 71/.06),0 18px 40px rgb(23 50 71/.1);padding:30px 26px;margin-top:26px}
+.hp-login h1,.hp-login h2{font-family:Georgia,"Noto Serif SC",serif;color:#173448}
+.hp-login input{border-radius:10px;border-color:#d8d2c0;letter-spacing:.2em}
+.hp-login input:focus{border-color:#a77b43;box-shadow:0 0 0 3px rgb(232 179 75/.25);outline:none}
+.hp-login button,.hp-login a.hp-open{background:linear-gradient(180deg,#356550,#305343);border-color:#305343;border-radius:10px;box-shadow:0 6px 14px rgb(36 56 47/.22)}

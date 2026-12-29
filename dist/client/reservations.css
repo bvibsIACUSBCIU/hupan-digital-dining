@@ -71,3 +71,16 @@ fieldset:disabled{opacity:.5}
   nav a{font-size:13px}
   .actions button{flex:1}
 }
+/* v61 质感：预约面板柔影、顶栏金线、状态胶囊、空态 */
+:root{--ink:#173448;--gold:#a77b43;--line:#ddd8c9}
+header{background:linear-gradient(180deg,#123e34,#0f352c);border-bottom:3px solid #e8b34b}
+.panel,.toolbar,dialog{border-radius:16px;box-shadow:0 1px 2px rgb(23 50 71/.05),0 6px 18px rgb(23 50 71/.06)}
+.tag{border:1px solid rgb(23 52 72/.07);font-weight:700}
+.submitted,#mode{color:#825915;background:#f8edce}
+.reviewed{background:#e3f0e6;color:#256b45}
+button{border-radius:10px;background:linear-gradient(180deg,#356550,#305343);box-shadow:0 5px 12px rgb(36 56 47/.18)}
+button:hover{background:#24382f}
+.light,.chip,.link{background:transparent;box-shadow:none;color:#173448}
+input,textarea,select{border-radius:10px;border-color:#d8d2c0}
+input:focus,textarea:focus,select:focus{border-color:#a77b43;box-shadow:0 0 0 3px rgb(232 179 75/.25);outline:none}
+.empty{border-radius:16px;background:linear-gradient(180deg,#fffdf6,#fbf8ee);padding:52px 12px}
