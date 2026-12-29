@@ -4,6 +4,7 @@ import {deliveryQuote} from './delivery.js';
 import {checkCoupon} from './loyalty.js';
 import {queueAlert} from './notifications.js';
 import {permitted} from './staff.js';
+import {logAudit} from './audit.js';
 
 const text=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
 const dispatch=o=>JSON.parse(o.dispatch_json||'{}');
@@ -52,8 +53,9 @@ export async function suggestPosRef(e,o){
 }
 async function tracePosChange(e,o,auto,final,user){
  if(!auto||auto===final)return;
- await e.DB.prepare('INSERT INTO operation_events(id,entity_type,entity_id,state,actor,note,created_at) VALUES (?,?,?,?,?,?,?)')
-  .bind(crypto.randomUUID(),'order',o.id,'pos_ref_changed','staff:'+user.id,'POS auto '+auto+' -> '+final+' by staff:'+user.id,Date.now()).run().catch(()=>{});
+ await logAudit(e,{staff:user,module:'order',entityType:'order',entityId:o.id,
+  objectLabel:o.id+(o.table_id?' · '+o.table_id+'桌':''),action:'pos_ref_changed',field:'pos_ref',
+  oldValue:auto,newValue:final,note:'POS auto '+auto+' -> '+final+' by staff:'+user.id});
 }
 async function notify(e,ctx,o,event){
  const label={reviewed:'已核单 / Reviewed',preparing:'已录入收银机 / Entered in POS',ready:'已备妥 / Ready',completed:'已完成 / Completed',cancelled:'已撤销 / Cancelled',cancel_approved:'取消申请已同意，订单已取消 / Cancellation approved',cancel_rejected:'取消申请未通过，订单继续处理 / Cancellation declined, order continues',rejected:'未接受 / Declined',dispatch:'配送中 / On the way',deliver:'已交付 / Handed over'};
@@ -143,6 +145,10 @@ export async function submit(e,ctx,user,x,helpers,manual){
  const o=await lookup();
  if(!o)return bad(dine?'table_closed':'intake_changed',409);
  if(o.id!==id)return json({order:guestOrder(o),reused:true});
+ if(coupon)await logAudit(e,{actor:manual?'staff:'+user.id:'guest',role:manual?user.role:'guest',
+  label:manual?(user.label||null):null,module:'coupon',entityType:'coupon',entityId:coupon,
+  objectLabel:coupon+' · '+id,action:'coupon_redeemed',field:'discount_fils',oldValue:null,newValue:discount,
+  source:manual?'backend':'miniapp',note:'order '+id});
  await putFunnel(e,m,'order_submitted').catch(()=>{});
  await queueAlert(e,ctx,'order',id,'submitted');
  return json({order:guestOrder(o)},201);

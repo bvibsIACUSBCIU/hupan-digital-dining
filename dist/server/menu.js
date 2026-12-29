@@ -1,4 +1,5 @@
 import {categories,guidance,menu2026,originals} from './catalog.js';
+import {logAudit,logDiff,aed} from './audit.js';
 
 const groups=new Set(categories.map(c=>c.id));
 // Existing restaurant_products may use the previous six groups.
@@ -94,6 +95,16 @@ export async function saveProduct(e,ctx,staff,raw){
     if(!approved)return ctx.bad('product_conflict',409);
     updatedAt=approveAt;
   }
+  const base={staff,module:'menu',entityType:'product',entityId:product.id,
+   objectLabel:product.nameZh+' · '+product.id,action:prior?'edit':'create'};
+  if(!prior)await logAudit(e,{...base,field:'priceFils',oldValue:null,newValue:aed(product.priceFils),
+   note:'active='+product.active+' approved='+product.approved});
+  else await logDiff(e,base,[
+   {field:'priceFils',action:'price',oldValue:aed(old?.priceFils),newValue:aed(product.priceFils)},
+   {field:'active',action:product.active?'shelf_on':'shelf_off',oldValue:old?.active,newValue:product.active},
+   {field:'stock',action:product.stock===0?'sold_out':'stock',oldValue:old?.stock??'unlimited',newValue:product.stock??'unlimited'},
+   {field:'approved',action:product.approved?'approve':'unapprove',oldValue:old?.approved,newValue:product.approved},
+   {field:'nameZh',oldValue:old?.nameZh,newValue:product.nameZh}]);
   return ctx.json({ok:true,product:{...product,updatedAt},priceChanged,pricePending:priceChanged&&!product.approved});
 }
 
@@ -115,6 +126,9 @@ export async function importMenu(e,ctx,staff,raw){
     SELECT json_extract(value,'$.id'),value,?,? FROM json_each(?) WHERE 1
     ON CONFLICT(id) DO NOTHING RETURNING id`).bind(Date.now(),staff.id,JSON.stringify(items)).all();
   const inserted=result.results.length;
+  await logAudit(e,{staff,module:'menu',entityType:'product',entityId:'menu-import',
+   objectLabel:'菜单导入',action:'import',field:'count',oldValue:null,
+   newValue:'inserted '+inserted+' skipped '+(items.length-inserted)});
   return ctx.json({ok:true,inserted,skipped:items.length-inserted});
 }
 

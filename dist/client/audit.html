@@ -1,0 +1,21 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Cache-Control" content="no-store"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HU PAN 湖畔 · 操作日志</title><link rel="icon" type="image/png" sizes="32x32" href="/assets/logo.png"><link rel="apple-touch-icon" sizes="180x180" href="/assets/logo.png"><link rel="stylesheet" href="/marketing.css?v=54"><link rel="stylesheet" href="/operations.css?v=54"><link rel="stylesheet" href="/audit.css?v=54"></head><body>
+<header><a class="mark" href="/operations"><img class="mark-logo" src="/assets/logo.png" alt="HU PAN 湖畔">HU PAN <span>湖畔</span></a><span>OPERATION LOG</span><a class="tertiary" href="/operations">经营概览 / Overview</a><a class="tertiary" href="/staff">员工 / Staff</a></header>
+<main><div class="intro"><p class="overline">HU PAN / AUDIT</p><h1>操作日志</h1><p id="auditStatus" role="status">正在验证老板/店长权限…</p></div>
+<section id="auditPanel" hidden>
+<form id="auditFilters" class="audit-filters">
+<label>关键词<input id="fQ" type="search" placeholder="订单号/桌号/菜品/员工/旧值新值"></label>
+<label>操作人<select id="fActor"><option value="">全部</option></select></label>
+<label>角色<select id="fRole"><option value="">全部</option><option value="owner">老板</option><option value="manager">店长</option><option value="cashier">收银</option><option value="waiter">服务员</option><option value="cashier_waiter">收银兼服务员</option><option value="kitchen">厨房</option><option value="marketing">营销</option><option value="guest">顾客</option></select></label>
+<label>模块<select id="fModule"><option value="">全部</option><option value="order">订单</option><option value="reservation">预约</option><option value="settlement">收款/退款</option><option value="table">桌台</option><option value="menu">菜单</option><option value="settings">营业设置</option><option value="staff">员工</option><option value="auth">登录退出</option><option value="marketing">营销</option><option value="knowledge">知识库</option><option value="coupon">优惠券</option></select></label>
+<label>对象<input id="fObject" type="search" placeholder="订单号/桌号/菜名"></label>
+<label>开始（迪拜）<input id="fFrom" type="datetime-local"></label>
+<label>结束（迪拜）<input id="fTo" type="datetime-local"></label>
+<label class="audit-check"><input id="fSensitive" type="checkbox">仅敏感操作（退款/改价/取消审批/收款更正）置顶</label>
+<button class="primary" type="submit">筛选</button>
+<button type="button" id="auditExport">导出 CSV</button>
+</form>
+<p id="auditCount" class="note"></p>
+<div class="audit-table-wrap"><table class="audit-table"><thead><tr><th>时间（迪拜）</th><th>操作人</th><th>模块</th><th>动作</th><th>对象</th><th>字段</th><th>旧值 → 新值</th><th>来源</th><th>结果</th></tr></thead><tbody id="auditRows"></tbody></table></div>
+<button type="button" id="auditMore">加载更多</button>
+</section></main>
+<script src="/confirm-modal.js?v=54"></script><script src="/audit.js?v=54"></script><script src="/role-nav.js?v=54"></script></body></html>

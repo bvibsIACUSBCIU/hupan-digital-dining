@@ -1,5 +1,6 @@
 import {permitted} from './staff.js';
 import {settings} from './launch.js';
+import {logAudit,aed} from './audit.js';
 
 const ROOT = '/api/operations/settlement';
 const dubaiDay = ms => new Date(ms + 4*3600000).toISOString().slice(0,10);
@@ -51,11 +52,16 @@ async function write(db,staff,x,ctx,now) {
       return bad('invalid_refund');
     // No client amount, order ID, business date or actor is accepted for refunds.
     const day=dubaiDay(now);
+    const ticket=await db.prepare('SELECT ticket_no,method,amount_fils,allocations FROM settlement_tickets WHERE id=?').bind(x.ticket_id).first();
     const result=await db.prepare(`INSERT INTO settlement_refunds(ticket_id,service_day,reference,actor,created_at)
       SELECT id,?,?,?,? FROM settlement_tickets WHERE id=? AND mode=? AND superseded=0 AND difference_fils=0
       AND (mode='trial' OR EXISTS (SELECT 1 FROM restaurant_settings WHERE id=1 AND json_extract(body,'$.live')=1))`)
       .bind(day,text(x.reference),staff.id,now,x.ticket_id,x.mode).run();
     if (!result.meta?.changes) return bad('settlement_conflict',409);
+    await logAudit({DB:db},{staff,module:'settlement',entityType:'ticket',entityId:x.ticket_id,
+     objectLabel:(ticket?ticket.ticket_no+' · ':'')+x.ticket_id,action:'refund',field:'payment_status',
+     oldValue:'collected '+(ticket?aed(ticket.amount_fils)+' '+ticket.method:''),
+     newValue:'refunded '+(ticket?aed(ticket.amount_fils):''),note:'reference '+text(x.reference)});
     return json({ok:true,status:'refunded',ticket_id:x.ticket_id,service_day:day,settled:false});
   }
   if (!['collect','correct'].includes(x.action)) return bad('invalid_request');
@@ -64,12 +70,20 @@ async function write(db,staff,x,ctx,now) {
   if (!parsed) return bad('invalid_ticket');
   if (x.method==='other' && !await otherMethodEnabled(db)) return bad('other_method_not_enabled',409);
   const {terminal,ticket,items,lines,difference}=parsed;
+  const replaced=x.action==='correct'
+    ?await db.prepare('SELECT ticket_no,method,amount_fils,difference_fils FROM settlement_tickets WHERE id=?').bind(x.replaces).first():null;
   const id=crypto.randomUUID();
   await db.prepare(`INSERT INTO settlement_tickets
     (id,mode,service_day,terminal,ticket_no,method,amount_fils,allocations,pos_items,difference_fils,actor,created_at,replaces,reason)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .bind(id,x.mode,x.service_day,terminal,ticket,x.method,x.amount_fils,JSON.stringify(lines),JSON.stringify(items),
       difference,staff.id,now,x.replaces??null,text(x.reason)).run();
+  await logAudit({DB:db},{staff,module:'settlement',entityType:'ticket',entityId:id,
+   objectLabel:ticket+' · '+lines.map(l=>l.order_id).join(','),
+   action:x.action==='correct'?'correct':'collect',field:'amount',
+   oldValue:replaced?aed(replaced.amount_fils)+' '+replaced.method+' diff '+aed(replaced.difference_fils):null,
+   newValue:aed(x.amount_fils)+' '+x.method+(difference?' diff '+aed(difference):' balanced'),
+   note:(x.action==='correct'?'更正 '+text(x.replaces,100)+'：'+text(x.reason)+' · ':'')+terminal+' '+x.service_day});
   return json({ok:true,ticket_id:id,mode:x.mode,status:difference?'difference':'balanced',settled:difference===0,difference_fils:difference});
 }
 
