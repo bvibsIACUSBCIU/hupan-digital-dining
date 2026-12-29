@@ -10,14 +10,16 @@ const dispatch=o=>JSON.parse(o.dispatch_json||'{}');
 const ts=(date,time)=>Date.parse(date+'T'+time+':00+04:00');
 const openOrder="(dining_id IS NULL OR EXISTS (SELECT 1 FROM dining_tables t WHERE t.dining_id=guest_orders.dining_id AND t.enabled=1))";
 export const visibleOrder=openOrder;
+export async function ensureCancelTable(e){await e.DB.prepare("CREATE TABLE IF NOT EXISTS cancel_requests(entity_type TEXT NOT NULL,entity_id TEXT NOT NULL,requested_at INTEGER NOT NULL,reason TEXT,PRIMARY KEY(entity_type,entity_id))").run()}
+export async function cancelPending(e,type,id){await ensureCancelTable(e);return e.DB.prepare('SELECT requested_at FROM cancel_requests WHERE entity_type=? AND entity_id=?').bind(type,id).first()}
 export function guestOrder(o){
- const {id,status,fulfil,preferred_time,subtotal_fils,fee_fils,total_fils,payment_method,payment_status,created_at,updated_at,staff_note,mode,reservation_id,discount_fils,coupon_code,table_id,pickup_date,delivered_at}=o;
+ const {id,status,fulfil,preferred_time,subtotal_fils,fee_fils,total_fils,payment_method,payment_status,created_at,updated_at,staff_note,mode,reservation_id,discount_fils,coupon_code,table_id,pickup_date,delivered_at,cancel_requested_at}=o;
  const d=dispatch(o);
- return {id,status,fulfil,preferred_time,subtotal_fils,fee_fils,total_fils,payment_method,payment_status,created_at,updated_at,staff_note,mode,reservation_id,discount_fils,coupon_code,table_id,pickup_date,delivered_at,
+ return {id,status,cancel_requested_at:cancel_requested_at||null,fulfil,preferred_time,subtotal_fils,fee_fils,total_fils,payment_method,payment_status,created_at,updated_at,staff_note,mode,reservation_id,discount_fils,coupon_code,table_id,pickup_date,delivered_at,
  items:JSON.parse(o.items_json),feePending:!!d.pending,confirmFee:!!d.confirmFee,enRoute:!!d.driver&&!delivered_at};
 }
 async function notify(e,ctx,o,event){
- const label={reviewed:'已核单 / Reviewed',preparing:'已录入收银机 / Entered in POS',ready:'已备妥 / Ready',completed:'已完成 / Completed',cancelled:'已撤销 / Cancelled',rejected:'未接受 / Declined',dispatch:'配送中 / On the way',deliver:'已交付 / Handed over'};
+ const label={reviewed:'已核单 / Reviewed',preparing:'已录入收银机 / Entered in POS',ready:'已备妥 / Ready',completed:'已完成 / Completed',cancelled:'已撤销 / Cancelled',cancel_approved:'取消申请已同意，订单已取消 / Cancellation approved',cancel_rejected:'取消申请未通过，订单继续处理 / Cancellation declined, order continues',rejected:'未接受 / Declined',dispatch:'配送中 / On the way',deliver:'已交付 / Handed over'};
  if(o.mode!=='live'||o.entered_by||!label[event])return;
  const task=async()=>{
   let ok=false;
@@ -125,6 +127,23 @@ export async function changeOrder(e,ctx,user,x,guest=false){
   d.confirmFee=false;set.dispatch_json=JSON.stringify(d);
   }
  }else{
+  const pendingCancel=await cancelPending(e,'order',o.id);
+  if(['cancel_approve','cancel_reject'].includes(action)){
+   if(!manager)return bad('staff_permission_denied',403);
+   if(!pendingCancel)return bad('no_cancel_request',409);
+   if(action==='cancel_approve'){
+    if(o.payment_status==='collected'||await e.DB.prepare("SELECT 1 FROM settlement_order_state WHERE order_id=? AND status<>'refunded'").bind(o.id).first())return bad('refund_required',409);
+    set.status='cancelled';
+   }
+   if(text(x.note,500))set.staff_note=text(x.note,500);
+   const r=await e.DB.prepare('UPDATE guest_orders SET '+Object.keys(set).map(k=>k+'=?').join(',')+' WHERE id=? AND status=? AND updated_at=?').bind(...Object.values(set),o.id,o.status,o.updated_at).run();
+   if(!r.meta.changes)return bad('conflict',409);
+   await e.DB.prepare("DELETE FROM cancel_requests WHERE entity_type='order' AND entity_id=?").bind(o.id).run();
+   await queueAlert(e,ctx,'order',o.id,action==='cancel_approve'?'cancel_approved':'cancel_rejected');
+   await notify(e,ctx,{...o,...set},action);
+   return json({ok:true});
+  }
+  if(pendingCancel)return bad('cancel_pending',409);
   const next={submitted:['reviewed','rejected'],reviewed:['preparing','rejected','release'],preparing:['ready','cancelled'],ready:['dispatch','deliver','completed','cancelled']};
   if(!next[o.status]?.includes(action)||o.payment_method==='usdt')return bad('invalid_transition',409);
   if(o.status==='reviewed'&&o.claimed_by!==user.id&&!(manager&&action==='release'))return bad('claimed',409);

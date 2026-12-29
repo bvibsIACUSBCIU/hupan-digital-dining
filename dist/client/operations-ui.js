@@ -7,7 +7,7 @@ const hpConfirm=(m,o)=>window.hpConfirm(m,o),hpPrompt=(m,o)=>window.hpPrompt(m,o
 /* 与服务端 settlement.js 的 posCode 一致：字母数字开头，可含 - _ . /，最长 48。 */
 const POS_CODE='[A-Za-z0-9][A-Za-z0-9._/-]{0,47}',posCodeOk=v=>new RegExp('^'+POS_CODE+'$').test(String(v||'').trim());
 const dubaiToday=()=>new Date(Date.now()+4*3600000).toISOString().slice(0,10);
-const labels={sandbox_confirmed:['USDT 模拟到账','USDT sandbox confirmed'],submitted:['待审核','Pending review'],reviewed:['已审核','Reviewed'],preparing:['备餐中','Preparing'],ready:['已备妥','Ready'],completed:['已完成','Completed'],rejected:['已拒绝','Declined'],cancelled:['已撤销','Cancelled']};
+const labels={sandbox_confirmed:['USDT 模拟到账','USDT sandbox confirmed'],submitted:['待审核','Pending review'],reviewed:['已审核','Reviewed'],preparing:['备餐中','Preparing'],ready:['已备妥','Ready'],completed:['已完成','Completed'],rejected:['已拒绝','Declined'],cancelled:['已撤销','Cancelled'],cancel_requested:['顾客申请取消','Cancel requested'],cancel_approved:['取消已同意','Cancel approved'],cancel_rejected:['取消已拒绝','Cancel declined']};
 const label=k=>labels[k]?.[lang==='zh'?0:1]||k;
 const method=k=>({card:t('银行卡偏好','Card preference'),cash:t('到店支付偏好','At restaurant preference'),usdt:t('USDT 偏好（不收款）','USDT preference (no collection)')})[k]||k;
 const fulfil=k=>({pickup:t('自提','Pickup'),delivery:t('配送','Delivery'),dinein:t('到店用餐','Dine in')})[k]||k;
@@ -54,6 +54,10 @@ function actions(o){
  if(!data.canManageOrders||o.payment_method==='usdt')return '';
  const b=(action,zh,en)=>`<button class="tertiary" data-act="${action}" data-id="${esc(o.id)}">${t(zh,en)}</button>`;
  let html='';
+ if(o.cancel_requested_at){
+  return '<div class="opactions"><strong>'+t('⚠ 顾客已申请取消，流程已冻结','⚠ Cancellation requested · frozen')+'</strong>'
+   +(['owner','manager'].includes(data.role)?b('cancel_approve','同意取消','Approve cancellation')+b('cancel_reject','拒绝取消','Decline cancellation'):t('等待店长/老板审批','Awaiting manager approval'))+'</div>';
+ }
  if(o.status==='submitted')html=b('reviewed','认领并核单','Claim & review')+b('rejected','拒绝','Decline');
  else if(o.status==='reviewed'){
   if(o.mine)html=(o.dispatch?.confirmFee?t('等待顾客确认含运费总额','Awaiting guest confirmation'):b('preparing','登记已录收银机','Record POS entry'))+b('rejected','拒绝并说明','Decline');
@@ -70,6 +74,7 @@ function actions(o){
  return '<div class="opactions">'+html+'</div>';
 }
 function orderQueue(o){
+ if(o.cancel_requested_at)return 'cancel';
  if(o.status==='submitted')return 'submitted';
  if(o.status==='reviewed')return o.dispatch?.confirmFee?'guest':'pos';
  if(o.status==='preparing')return 'preparing';
@@ -77,7 +82,7 @@ function orderQueue(o){
  return '';
 }
 function drawQueues(){
- const queues={submitted:t('待核','Review'),guest:t('待客确认','Guest approval'),pos:t('待录 POS','POS entry'),
+ const queues={cancel:t('待取消审批','Cancel approval'),submitted:t('待核','Review'),guest:t('待客确认','Guest approval'),pos:t('待录 POS','POS entry'),
   preparing:t('备餐中','Preparing'),ready:t('待交付','Handover'),settle:t('待完结','Complete')};
  const options=data.kitchen?['preparing','ready']:Object.keys(queues);
  $('queues').innerHTML=Object.entries({'':t('全部','All'),...Object.fromEntries(options.map(k=>[k,queues[k]]))}).map(([k,label])=>{
@@ -96,7 +101,7 @@ function drawList(){
   const late=o.status==='submitted'&&Date.now()-o.created_at>600000;
   return `<article class="entry-card"><div class="entry-top"><div><strong>${esc(o.table_id||fulfil(o.fulfil))} · ${esc(o.id)}</strong>
    <small>${esc(date(o.created_at))} · ${esc(o.source||'')} · ${o.mode==='live'?t('正式','Live'):t('演练','Trial')}</small></div>
-   <span class="tagop ${late?'pending':''}">${late?t('已等候 10 分钟 · ','10 min wait · '):''}${word(state)}</span></div>
+   <span class="tagop ${late||o.cancel_requested_at?'pending':''}">${o.cancel_requested_at?t('待取消审批 · ','Cancel approval · '):late?t('已等候 10 分钟 · ','10 min wait · '):''}${word(state)}</span></div>
    <div class="detailgrid">${row('POS',o.pos_ref)}${row(t('时间','Time'),[o.pickup_date,o.preferred_time].filter(Boolean).join(' '))}
    ${data.kitchen?'':row(t('金额','Amount'),money(o.total_fils))+(o.status==='ready'&&o.delivered_at?row(t('收款登记','Payment record'),o.settled?t('已登记，可完结','Recorded · ready to complete'):t('尚未登记收款','Not recorded yet')):'')+(o.contact_name?row(t('联系人','Contact'),o.contact_name+' '+o.phone):'')+
      (o.address?row(t('配送地址','Address'),o.address)+row(t('运费','Delivery fee'),o.dispatch?.pending?t('待核','Pending'):money(o.fee_fils)):'')+
@@ -133,7 +138,7 @@ function statusError(error){
   outside_delivery_area:t('请核对配送距离（上限 20 公里）。','Check the delivery distance (20 km maximum).'),
   payment_required:t('请先核对小票并结平。','Reconcile the receipt first.'),
   pos_required:t('请核对原 POS 开单号。','Check the original POS reference.'),
-  conflict:t('订单状态已更新，请关闭并刷新。','The order changed. Close and refresh.')
+  conflict:t('订单状态已更新，请关闭并刷新。','The order changed. Close and refresh.'),cancel_pending:t('顾客已申请取消，须先由店长/老板审批。','Cancellation requested; manager must decide first.'),no_cancel_request:t('该单没有待审批的取消申请，请刷新。','No pending cancellation request. Refresh.')
  })[error.message]||reason(error.message);
 }
 /* 操作成功后自动跟随到该订单新状态所在的队列，方便连续推进下一单。
@@ -344,6 +349,9 @@ $('list').onclick=async e=>{
    x.note=await hpPrompt(ref,{label:t('原因（顾客可见）','Reason visible to guest'),placeholder:t('如：今日售罄，请重新下单','e.g. Sold out today, please reorder'),required:true,confirmText:t('下一步','Next')});
    if(!x.note)return;
   }
+  if(['cancel_approve','cancel_reject'].includes(status)){
+   x.note=await hpPrompt(ref,{label:t('留言（顾客可见，可选）','Message to guest (optional)'),placeholder:status==='cancel_reject'?t('如：已备餐，无法取消','e.g. Already preparing'):t('如：已为您取消','e.g. Cancelled for you'),confirmText:t('下一步','Next')})||'';
+  }
   if(status==='dispatch'){
    x.driver=await hpPrompt(ref,{label:t('司机编号','Driver ID'),required:true,confirmText:t('下一步','Next')});
    if(!x.driver)return;
@@ -356,7 +364,7 @@ $('list').onclick=async e=>{
    x.orderNumber=await hpPrompt(ref,{label:t('输入顾客出示的完整订单号','Enter full order ID presented by guest'),required:true,confirmText:t('下一步','Next')});
    if(!x.orderNumber)return;
   }
-  if(!await hpConfirm(ref+'\n'+b.textContent.trim()+'?',{confirmText:t('确认','Confirm'),danger:['rejected','cancelled'].includes(status)}))return;
+  if(!await hpConfirm(ref+'\n'+b.textContent.trim()+'?',{confirmText:t('确认','Confirm'),danger:['rejected','cancelled','cancel_approve'].includes(status)}))return;
  }
  b.disabled=true;
  try{
@@ -425,7 +433,7 @@ function hpEnhance(){
  const oldest=(data.orders||[]).filter(o=>o.status==='submitted').sort((a,b)=>a.created_at-b.created_at)[0];
  const wait=oldest?Math.max(0,Math.round((Date.now()-oldest.created_at)/60000)):null;
  const item=(q,zh,en)=>'<button type="button" class="tertiary'+((counts[q]||0)?' hp-hot':'')+'" data-hp-queue="'+q+'">'+t(zh,en)+' <b>'+(counts[q]||0)+'</b></button>';
- bar.innerHTML='<strong>'+t('待办','To do')+'</strong>'+item('submitted','待核','Review')+item('pos','待录 POS','POS')+item('preparing','备餐中','Preparing')+item('ready','待交付','Handover')+item('settle','待完结','Complete')
+ bar.innerHTML='<strong>'+t('待办','To do')+'</strong>'+item('cancel','待取消审批','Cancel approval')+item('submitted','待核','Review')+item('pos','待录 POS','POS')+item('preparing','备餐中','Preparing')+item('ready','待交付','Handover')+item('settle','待完结','Complete')
   +(wait!=null?'<span class="'+(wait>=10?'alert':'')+'">'+t('最久等待 ','Longest wait ')+wait+t(' 分钟',' min')+'</span>':'<span>'+t('暂无待核新单','No new orders waiting')+'</span>')
   +'<button type="button" class="tertiary" id="hpSound">'+(localStorage.getItem('hpSound')==='1'?t('新单声音：开','New-order sound: on'):t('新单声音：关','New-order sound: off'))+'</button>'
   +'<span class="small">'+t('快捷键：/ 搜索 · 1-6 队列 · R 刷新','Keys: / search · 1-6 queues · R refresh')+'</span>';

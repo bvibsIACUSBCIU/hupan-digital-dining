@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const states={submitted:'待确认 · Pending',reviewed:'已确认 · Confirmed',completed:'已完成 · Completed',
   rejected:'已婉拒 · Declined',cancelled:'已取消 · Cancelled'};
-const actions={reviewed:'确认订位 · Confirm',completed:'完成 · Complete',rejected:'婉拒 · Decline',cancelled:'取消预约 · Cancel'};
+const actions={reviewed:'确认订位 · Confirm',completed:'完成 · Complete',rejected:'婉拒 · Decline',cancelled:'取消预约 · Cancel',cancel_approve:'同意取消 · Approve cancellation',cancel_reject:'拒绝取消 · Decline cancellation'};
 const messages={
   staff_login_required:'请先登录员工账号 · Sign in as staff',
   staff_permission_denied:'当前账号无权操作 · Permission denied',
@@ -73,7 +73,9 @@ function card(r){
   if(amounts.length) el.append(node('p',amounts.join(' · ')));
   if(r.staff_note) el.append(node('p','留言 / Note  '+r.staff_note));
   const row=node('div','','row');
-  const allowed=r.status==='submitted'?['reviewed','rejected','cancelled']:r.status==='reviewed'?['completed','cancelled']:[];
+  if(r.cancel_requested_at) el.append(node('p','⚠ 顾客已申请取消，流程冻结 · Cancellation requested','warn'));
+  const allowed=r.cancel_requested_at?(['owner','manager'].includes(data.role)?['cancel_approve','cancel_reject']:[])
+    :r.status==='submitted'?['reviewed','rejected','cancelled']:r.status==='reviewed'?['completed','cancelled']:[];
   for(const action of allowed)
     row.append(button(actions[action],()=>openReview(r,action),action===allowed[0]?'primary':'light'));
   if(allowed.length) el.append(row);

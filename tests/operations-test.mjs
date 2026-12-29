@@ -49,8 +49,8 @@ assert.equal((await req('/api/commerce/my','guest')).data.orders[0].payment_stat
 assert.equal((await req('/api/operations/history?type=order&id='+id,'admin')).data.events.length,8);
 db.exec("INSERT INTO dining_tables VALUES ('A','TEST',4,1,'test',NULL)");
 let b=await req('/api/commerce/reservations','guest',{...input,key:crypto.randomUUID(),date:'2030-01-02',time:'15:00',guests:3,occasion:'tea',budget:500,acceptTrial:true});assert.equal(b.status,201);assert.equal(messages.length,3);assert.ok(messages[2].text.includes('新预约申请'));assert.ok(messages[2].text.includes('2030-01-02'));
-assert.equal((await req('/api/commerce/cancel','other',{type:'reservation',id:b.data.reservation.id})).status,409);
+assert.equal((await req('/api/commerce/cancel','other',{type:'reservation',id:b.data.reservation.id})).status,404);
 assert.equal((await req('/api/commerce/cancel','guest',{type:'reservation',id:b.data.reservation.id})).status,200);
 o=await req('/api/operations/overview','admin');assert.equal(o.data.orders.length,1);assert.equal(o.data.reservations[0].status,'cancelled');assert.equal(o.data.funnel.find(x=>x.event==='order_submitted').count,1);
-const log=await req('/api/operations/notifications','admin');assert.equal(log.data.enabled,true);assert.equal(log.data.notifications.length,3);assert.ok(log.data.notifications.every(x=>x.delivery_state==='sent'));assert.equal((await req('/api/operations/notifications','kitchen')).status,403);
+const log=await req('/api/operations/notifications','admin');assert.equal(log.data.enabled,true);assert.equal(log.data.notifications.length,4);assert.ok(log.data.notifications.every(x=>x.delivery_state==='sent'));assert.equal((await req('/api/operations/notifications','kitchen')).status,403);
 console.log('PASS: persistent order and reservation; server-priced line items; real admin detail; payment preference separated; duplicate protection; guest isolation; admin-only state transitions; order history; cancellation; funnel.');
