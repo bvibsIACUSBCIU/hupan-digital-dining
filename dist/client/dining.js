@@ -622,7 +622,7 @@ function bindRequestDraft(){
  });
  if(booking){
   for(const name of ['date','guests'])form.elements[name].addEventListener('change',()=>checkAvailability());
-  checkAvailability();
+  checkAvailability();updateResSummary();
  }
 }
 function demoPage(){
@@ -671,43 +671,65 @@ function reserveWhen(d){
   const md=day.toLocaleDateString(S.lang==='zh'?'zh-CN':'en-GB',{month:'numeric',day:'numeric',timeZone:'Asia/Dubai'});
   return '<button type="button" class="res-chip'+(value===selectedDate?' active':'')+'" data-res-date="'+value+'" '+actionAttrs(['resDate',value])+'><span>'+E(week)+'</span><b>'+E(md)+'</b></button>';
  }).join('');
- return '<div class="res-when"><div class="res-label">'+T('Dining date · Dubai time','用餐日期 · 迪拜时间')+'</div><div class="res-dates">'+chips+'</div>'+
+ return '<section class="res-card"><div class="res-when">'+
+ '<div class="res-sec-head"><span class="res-label">'+T('Dining date','用餐日期')+'</span><span class="res-side">'+T('Dubai time','迪拜时间')+'</span></div><div class="res-dates">'+chips+'</div>'+
  '<input type="hidden" name="date" value="'+E(selectedDate)+'">'+
+ '<div class="res-div"></div>'+
  '<div class="res-guests"><span class="res-label">'+T('Guests','用餐人数')+'</span><span class="res-stepper"><button type="button" aria-label="'+T('Fewer guests','减少人数')+'" '+actionAttrs(['resGuests',-1])+'>−</button><b data-res-guests-label>'+guests+' '+T('guests','位')+'</b><button type="button" aria-label="'+T('More guests','增加人数')+'" '+actionAttrs(['resGuests',1])+'>+</button></span></div>'+
  '<input type="hidden" name="guests" value="'+guests+'">'+
- '<div class="res-label">'+T('Available times','可订时段')+'</div><div class="res-times" id="res-time-chips"><span class="muted">'+T('Choose date and guests first','先选择日期与人数')+'</span></div>'+
- '<select name="time" class="res-time-select" required aria-hidden="true" tabindex="-1"><option value="">'+T('Choose date and guests first','先选择日期与人数')+'</option></select></div>';
+ '<div class="res-div"></div>'+
+ '<div class="res-sec-head"><span class="res-label">'+T('Available times','可订时段')+'</span><span class="res-seg" role="group" aria-label="'+T('Meal period','餐市')+'"><button type="button" data-res-seg="lunch" '+actionAttrs(['resSeg','lunch'])+'>'+T('Lunch','午餐')+'</button><button type="button" class="active" data-res-seg="dinner" '+actionAttrs(['resSeg','dinner'])+'>'+T('Dinner','晚餐')+'</button></span></div>'+
+ '<div class="res-times" id="res-time-chips"><span class="muted">'+T('Choose date and guests first','先选择日期与人数')+'</span></div>'+
+ '<select name="time" class="res-time-select" required aria-hidden="true" tabindex="-1"><option value="">'+T('Choose date and guests first','先选择日期与人数')+'</option></select></div></section>';
 }
 function resForm(){return document.getElementById('booking')}
 function resDispatch(input){input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}))}
 function resDate(value){
  const form=resForm();if(!form)return;const input=form.elements.date;
  for(const chip of form.querySelectorAll('[data-res-date]'))chip.classList.toggle('active',chip.dataset.resDate===value);
- input.value=value;resDispatch(input);
+ input.value=value;resDispatch(input);updateResSummary();
 }
 function resGuests(delta){
  const form=resForm();if(!form)return;const input=form.elements.guests;
  const next=Math.min(30,Math.max(1,(Number(input.value)||2)+Number(delta)));
  input.value=next;const label=form.querySelector('[data-res-guests-label]');if(label)label.textContent=next+' '+T('guests','位');
- resDispatch(input);
+ resDispatch(input);updateResSummary();
 }
 function resTime(value){
  const form=resForm();if(!form)return;const select=form.elements.time;if(!select)return;
  select.value=value;for(const chip of form.querySelectorAll('[data-res-time]'))chip.classList.toggle('active',chip.dataset.resTime===value);
- select.dispatchEvent(new Event('input',{bubbles:true}));select.dispatchEvent(new Event('change',{bubbles:true}));
+ select.dispatchEvent(new Event('input',{bubbles:true}));select.dispatchEvent(new Event('change',{bubbles:true}));updateResSummary();
 }
 function renderTimeChips(form,times,selected){
  const host=form.querySelector('#res-time-chips');if(!host)return;
  /* 只展示营业窗口内时段（服务端 inHours）；旧响应无此字段时不过滤。窗口内订满的仍以禁用态展示。 */
  const shown=times.filter(slot=>slot.inHours!==false);
- if(!shown.length){host.innerHTML='<span class="muted">'+T('No bookable times for this selection. Try another date or contact us.','该日期暂无可订时段，可换一天或联系餐厅。')+'</span>';return}
+ if(!shown.length){host.innerHTML='<span class="muted">'+T('No bookable times for this selection. Try another date or contact us.','该日期暂无可订时段，可换一天或联系餐厅。')+'</span>';updateResSummary();return}
  const chip=slot=>slot.available
   ?'<button type="button" class="res-time'+(slot.time===selected?' active':'')+'" data-res-time="'+slot.time+'" '+actionAttrs(['resTime',slot.time])+'>'+slot.time+'</button>'
   :'<button type="button" class="res-time full" disabled aria-disabled="true">'+slot.time+'</button>';
- /* 午/晚市分组：17:00 为界（Beta 2026-12-30 拍板），两市均可订；分组标题渲染，时段仍只取营业窗口内。 */
+ /* 午/晚市分组：17:00 为界（Beta 2026-12-30 拍板），两市均可订；按设计图 07 用午餐/晚餐分段开关切换分组，时段仍只取营业窗口内。 */
  const lunch=shown.filter(slot=>slot.time<'17:00'),dinner=shown.filter(slot=>slot.time>='17:00');
- const group=(title,rows)=>rows.length?'<div class="res-group"><div class="res-group-title">'+title+'</div><div class="res-times-row">'+rows.map(chip).join('')+'</div></div>':'';
- host.innerHTML=group(T('Lunch','午市 · Lunch'),lunch)+group(T('Dinner','晚市 · Dinner'),dinner);
+ const group=(period,rows)=>rows.length?'<div class="res-group" data-period="'+period+'"><div class="res-times-row">'+rows.map(chip).join('')+'</div></div>':'';
+ host.innerHTML=group('lunch',lunch)+group('dinner',dinner);
+ resSeg(selected?(selected<'17:00'?'lunch':'dinner'):(dinner.length?'dinner':'lunch'));
+ updateResSummary();
+}
+/* 设计图 07：午餐/晚餐分段开关，一次只显示一个餐市的时段网格。 */
+function resSeg(period){
+ const form=resForm();if(!form)return;
+ for(const b of form.querySelectorAll('[data-res-seg]'))b.classList.toggle('active',b.dataset.resSeg===period);
+ for(const g of form.querySelectorAll('.res-group'))g.hidden=g.dataset.period!==period;
+}
+/* 设计图 07：底部固定栏左侧摘要（日期 时间 / 人数 · 迪拜时间）随选择实时更新。 */
+function updateResSummary(){
+ const form=resForm();if(!form)return;
+ const sum=form.querySelector('[data-res-summary]'),sub=form.querySelector('[data-res-summary-sub]');if(!sum||!sub)return;
+ const dv=form.elements.date?.value||'',tv=form.elements.time?.value||'',gv=form.elements.guests?.value||'2';
+ let dl=dv;
+ if(dv){const day=new Date(dv+'T12:00:00Z');dl=day.toLocaleDateString(S.lang==='zh'?'zh-CN':'en-GB',{month:'long',day:'numeric',timeZone:'Asia/Dubai'})}
+ sum.textContent=dl+(tv?'  '+tv:'');
+ sub.textContent=gv+' '+T('guests','位')+' · '+T('Dubai time','迪拜时间')+(tv?'':' · '+T('pick a time','待选时段'));
 }
 function reservePage(){
  const d=S.bookingDraft;
@@ -715,11 +737,16 @@ function reservePage(){
  const tgAuto=tg.username?'@'+tg.username.replace(/^@+/,''):'';
  const tgField=field('telegram_username',T('Telegram account (@username)','Telegram 账户（@用户名）'),'text','autocomplete="off" autocapitalize="none" spellcheck="false"',d.telegram_username??tgAuto)+
   (!tg.username&&tg.name?'<p class="small">'+T('No Telegram username on your account ('+E(tg.name)+'). You can type your @username here.','你的 Telegram 账户（'+E(tg.name)+'）未设置用户名，可在此手动填写 @用户名。')+'</p>':'');
- return pageHeading(T('Reservations','预订餐桌'),T('Request 1–7 days ahead. Staff confirmation required.','可提前 1–7 天申请，须经员工确认。'))+warning()+catalogNotice()+
- (!catalogReady?'':referenceCatalog()||launchCfg.paused?contactLinks():!identityReady?telegramSignInNotice():!S.user?telegramSignInNotice()+signIn('reserve'):`<form class="order-form" id="booking">
+ const policy=T(launchCfg.policyEn,launchCfg.policyZh);
+ const termsBlock=(liveMode()&&policy?'<details class="checkout-terms"><summary>'+T('Restaurant terms & privacy','餐厅服务与隐私条款')+'</summary><p>'+E(policy)+'</p></details>':'')+
+ '<label class="row term-check"><input type="checkbox" name="terms" required '+(d.terms?'checked':'')+'> '+(liveMode()?T('I have read and agree to the Restaurant Service & Privacy Terms.','我已阅读并同意《餐厅服务与隐私条款》'):T('I understand this is a trial.','我知道这是演练。'))+'</label>'+
+ '<p class="res-note">'+T('Your booking takes effect once the restaurant confirms it.','餐厅确认后订位才会生效。')+'</p>';
+ return '<div class="titlebar res-titlebar"><div><h1>'+T('Reservations','预订餐桌')+'</h1><p class="sub">'+T('Request 1–7 days ahead. Staff confirmation required.','可提前 1–7 天申请，须经员工确认。')+'</p></div><button type="button" class="textbtn res-mine" '+actionAttrs(['go','orders'])+'>'+T('My bookings','我的订位')+' ›</button></div>'+warning()+catalogNotice()+
+ (!catalogReady?'':referenceCatalog()||launchCfg.paused?contactLinks():!identityReady?telegramSignInNotice():!S.user?telegramSignInNotice()+signIn('reserve'):`<form class="order-form res-form" id="booking">
  ${reserveWhen(d)}
- ${contactFields(d)}${tgField}${notesField(d)}${qtyTotal()?'<label><input style="width:auto" type="checkbox" name="preorder" '+(d.preorder?'checked':'')+'>'+T('Share basket as preferences only','将购物车作为偏好，不预留库存')+'</label>':''}
- ${submitButton(T('Request a table','提交预约申请'),d)}</form>${contactLinks()}`);
+ <section class="res-card res-contact">${contactFields(d)}${tgField}${notesField(d)}</section>${qtyTotal()?'<label><input style="width:auto" type="checkbox" name="preorder" '+(d.preorder?'checked':'')+'>'+T('Share basket as preferences only','将购物车作为偏好，不预留库存')+'</label>':''}
+ ${termsBlock}
+ <div class="res-submit-bar"><div class="res-summary"><b data-res-summary></b><span data-res-summary-sub></span></div><button class="btn primary res-submit" type="submit" ${working?'disabled':''}>${working?T('Sending…','提交中…'):T('Request a table','提交订位申请')}</button></div></form>${contactLinks()}`);
 }
 async function checkAvailability(){
  const f=document.getElementById('booking');if(!f)return;

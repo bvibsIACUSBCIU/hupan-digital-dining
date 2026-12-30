@@ -437,7 +437,7 @@ function mountApp(){
  const actions=new Map(Object.entries({
   go,language,loginPage,logout,openMenu,book,channel,menuCategory,toggleMenuBasket,selectDish,add,reduceLine,refreshTable,bindTable,
   applyCoupon,chooseCoupon,removeCoupon,
-  go,language,loginPage,logout,openMenu,book,channel,menuCategory,toggleMenuBasket,selectDish,add,reduceLine,refreshTable,bindTable,openBindSheet,bindBarPrimary,resDate,resGuests,resTime,clearMenuSearch,
+  go,language,loginPage,logout,openMenu,book,channel,menuCategory,toggleMenuBasket,selectDish,add,reduceLine,refreshTable,bindTable,openBindSheet,bindBarPrimary,resDate,resGuests,resTime,resSeg,clearMenuSearch,
   retryTelegramSignIn,joinLoyalty,saveProfile,loadMyActivity,locateGuest,demo,updateRequest,reviewForm,showOrder,
   chooseQTime,addQingDishes,askPrompt:i=>askQ(prompts()[i]),restartQ:()=>{Q=freshQ();render();scrollPageTop()},
   addFromDetail:i=>add(i,1,document.getElementById('item-note')?.value||''),
