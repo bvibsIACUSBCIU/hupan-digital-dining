@@ -126,13 +126,13 @@ async function handler(r,e,execution){
   let payload;try{payload=await r.json()}catch{return bad('invalid_request')}
   if(payload.callback_query){
    const cb=payload.callback_query;
-   /* v55 通知按钮回调：偏好切换；取消同意/拒绝（仅老板/店长，复核待审批状态）。 */
+   /* v55 通知按钮回调：偏好切换；取消同意/拒绝（老板/店长同权，v80；复核待审批状态）。 */
    if(String(cb.data||'').startsWith('hp_pref:')){await handlePrefCallback(e,service,cb);return json({ok:true})}
    const cx=String(cb.data||'').match(/^hp_cx:([ar]):(order|reservation):([A-Za-z0-9-]{4,60})$/);
    if(cx&&cb.from?.id&&cb.message?.chat?.type==='private'&&cb.message.chat.id===cb.from.id){
     const member=e.DB?await e.DB.prepare('SELECT user_id AS id,role,label FROM staff_members WHERE user_id=? AND enabled=1').bind(String(cb.from.id)).first():null;
-    if(!member||member.role!=='manager'){
-     await tg(e,'answerCallbackQuery',{callback_query_id:cb.id,text:'仅店长可审批 / Manager only',show_alert:true});
+    if(!member||!['owner','manager'].includes(member.role)){
+     await tg(e,'answerCallbackQuery',{callback_query_id:cb.id,text:'仅老板/店长可审批 / Owner or manager only',show_alert:true});
      return json({ok:true});
     }
     const action=cx[1]==='a'?'cancel_approve':'cancel_reject';

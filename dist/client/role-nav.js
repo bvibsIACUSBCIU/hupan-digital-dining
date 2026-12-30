@@ -7,7 +7,7 @@
     deputy_supervisor:'副主管现场台',lead:'领班服务台',cashier:'收银台',waiter:'服务员桌台地图',
     cashier_waiter:'收银兼服务员双模式',kitchen:'厨房 KDS 出餐屏',marketing:'营销工作台'};
   const GROUPS={
-    owner:[['门店运营',[['经营概览','/operations','ops'],['桌台管理','/tables','tables'],['预约管理','/reservations','res'],['收银与日结','/settlement','settle']]], /* v78：老板只读，无代录订单 */
+    owner:[['门店运营',[['经营概览','/operations','ops'],['桌台管理','/tables','tables'],['预约管理','/reservations','res'],['收银与日结','/settlement','settle'],['代录订单','/?staff=1&view=menu']]], /* v80：老板与店长同级全权，入口与店长一致 */
       ['顾客与营销',[['营销内容','/marketing','mkt'],['青瓷知识','/operations#knowledge'],['CRM','/launch#crm'],['会员优惠','/launch#loyalty']]],
       ['门店管理',[['菜单管理','/launch#products'],['营业设置','/launch#settings'],['财务中心','/finance','fin'],['员工与权限','/staff'],['操作日志','/audit']]]],
     manager:[['门店运营',[['指挥台','/operations','ops'],['桌台管理','/tables','tables'],['预约管理','/reservations','res'],['收银与日结','/settlement','settle'],['代录订单','/?staff=1&view=menu']]],

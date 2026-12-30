@@ -5,13 +5,14 @@ import {logAudit,logDiff} from './audit.js';
 const channel=e=>/^@[a-zA-Z][a-zA-Z0-9_]{4,31}$/.test(e.TELEGRAM_CHANNEL||'')?e.TELEGRAM_CHANNEL:null;
 /* v77 (Agent C) 岗位体系：老板独立；店长为门店最高管理；副店长/主管/副主管/领班为
    岗位角色（DRAFT_ROLES）——其 ROLE_MATRIX 默认值自 v78 起为正式默认（Beta 2026-12-31），
-   存量账号 review_state='legacy' 仍不自动升降权，只能由店长人工指派。
-   收银改为「独立授予」能力 cashier_collect：不属于任何角色的默认清单，由店长按人授予，
+   存量账号 review_state='legacy' 仍不自动升降权，只能由老板/店长人工指派。
+   收银改为「独立授予」能力 cashier_collect：不属于任何角色的默认清单，由老板/店长按人授予，
    与退款能力 refund 分离（收款≠退款）。营销能力 marketing 同样可按人委派。
-   v78 权限模型（Beta 2026-12-31 拍板，覆盖 v52「店长=老板全等」）：店长为系统最高权限
-   （全权 + 员工管理 + 按人增授/收回能力）；老板改为只看不管——仅只读能力集
-   （OWNER_VIEW），一切写操作由服务端拒绝（canWrite=false）。店长可在角色默认之上
-   按人增授（grants）或收回（revokes，迁移 0047）单项能力，收回立即生效。 */
+   v78 权限模型（Beta 2026-12-31 拍板）曾定：店长最高、老板只看不管（只读集）。
+   v80 再定版（Beta 2026-12-31 02:02 最新口径，覆盖 v78）：老板与店长完全同级、
+   同为系统全部权限——「就是两个老板、两个店长，有一个就行」。两人均可按人增授
+   （grants）或收回（revokes，迁移 0047）单项能力，收回立即生效；系统不变量由
+   「保留一位老板」放宽为「至少保留一个启用的全权账号（老板或店长）」（迁移 0048）。 */
 const ROLES=['manager','deputy_manager','supervisor','deputy_supervisor','lead','cashier_waiter','waiter','cashier','kitchen','marketing'];
 const STAFF_ROLES=['owner',...ROLES];
 export const DRAFT_ROLES=['deputy_manager','supervisor','deputy_supervisor','lead'];
@@ -23,7 +24,7 @@ export const ROLE_LEVELS={owner:100,manager:90,deputy_manager:80,supervisor:70,d
  cashier_waiter:40,cashier:40,waiter:30,kitchen:20,marketing:20};
 export const roleLevel=role=>ROLE_LEVELS[role]??0;
 /* 可按人授予/收回的能力（超出角色默认清单）。cashier_collect=独立收银授权（登记收款），
-   与 refund（退款，老板/店长硬边界）严格分离；marketing=营销能力委派。 */
+   与 refund（退款，老板/店长全权硬边界）严格分离；marketing=营销能力委派。 */
 export const GRANTABLE_CAPABILITIES=['cashier_collect','marketing'];
 export const REVIEW_STATES=['legacy','pending','approved'];
 /* 厨房档口（业务事实：点心/烤鸭/拉面/炒锅/上杂/日料/打荷/杂工）。员工 station='' 表示未分配。 */
@@ -47,18 +48,14 @@ function cookie(r,key){return (r.headers.get('cookie')||'').split(';').map(x=>x.
 function setCookie(key,value,age){return key+'='+value+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+age}
 const sessionCookie=(v,age)=>setCookie('hp_staff_session',v,age);
 export const STAFF_SESSION_SECONDS=12*3600;
-// v78 角色权限（Beta 2026-12-31 定版）：店长全权且为最高权限；老板只读（OWNER_VIEW）；
-// 其余岗位沿用 C 的 ROLE_MATRIX 草案值作为正式默认，店长可按人增授/收回（见下）。
-// 硬边界：退款、取消审批、员工管理、设置（含 VAT 开关）、知识发布、改价核定仅店长；
-// 独立收银授权 cashier_collect 可由店长授予服务员/主管等岗位（与 refund 分离）。
+// v80 角色权限（Beta 2026-12-31 再定版）：老板与店长完全同级、同享 FULL 全权；
+// 其余岗位沿用 C 的 ROLE_MATRIX 草案值作为正式默认，老板/店长可按人增授/收回（见下）。
+// 硬边界：退款、取消审批、员工管理、设置（含 VAT 开关）、知识发布、改价核定仅老板/店长；
+// 独立收银授权 cashier_collect 可由老板/店长授予服务员/主管等岗位（与 refund 分离）。
 const FULL=['operations','manage_orders','manage_reservations','financial_view','refund','alerts','marketing','staff','menu','settings','crm','loyalty','knowledge','knowledge_publish','cancel_approve','reports'];
-/* 老板只读集：运营总览、财务报表、审计（另由 auditApi 角色门把关）、通知、CRM、
-   会员与券（只读端点）、菜单查看、知识库查看。凡写端点复用了其中某个能力作门
-   （收款登记、券管理、知识草稿保存、桌客凭证），都在各写路径另加 canWrite/专属能力校验。 */
-const OWNER_VIEW=['operations','financial_view','alerts','reports','crm','loyalty','menu_view','knowledge'];
 const FRONTLINE=['operations','manage_orders','manage_reservations','financial_view','alerts','menu','crm','loyalty'];
 export const rolePermissions={
- owner:OWNER_VIEW,
+ owner:FULL,
  manager:FULL,
  /* 新岗位正式默认：高风险审批（refund/cancel_approve/staff/settings/knowledge_publish）一律不给。 */
  deputy_manager:['operations','manage_orders','manage_reservations','financial_view','alerts','marketing','menu','crm','loyalty','knowledge','reports'],
@@ -73,9 +70,9 @@ export const rolePermissions={
 };
 export const ALL_CAPABILITIES=[...new Set([...Object.values(rolePermissions).flat(),...GRANTABLE_CAPABILITIES])];
 export const isManagerRole=role=>role==='owner'||role==='manager';
-/* v78：老板只看不管的统一写门。写路径凡以只读能力（financial_view/operations/
-   loyalty 等）作入口门的，必须叠加 canWrite，老板一律 false；纯读端点不加。 */
-export const canWrite=staff=>!!staff&&staff.role!=='owner';
+/* 全权账号判定（v80）：老板与店长同级全权。系统不变量=至少保留一个启用的
+   全权账号（见迁移 0048 触发器 keep_full_authority 与员工管理写路径的同口径校验）。 */
+export const isFullAuthority=staff=>!!staff&&isManagerRole(staff.role);
 export const parseGrants=raw=>{try{const g=JSON.parse(raw||'[]');return Array.isArray(g)?[...new Set(g.filter(x=>GRANTABLE_CAPABILITIES.includes(x)))]:[]}catch{return[]}};
 /* 可收回能力：任一已知能力都可由店长按人收回（在默认权限之上做减法）；
    收回存 staff_access_profiles.revokes_json（迁移 0047），与 grants 相反、不落日志外字段。 */
@@ -226,7 +223,7 @@ export async function staffApi(r,e,ctx){
   const tableId=clean(x.tableId,40);
   if(!tableId)return bad('invalid_request');
   if(x.action==='revoke'){
-   /* v78：桌客凭证发行/撤销是写操作，只认 manage_orders（老板的 operations 为只读，不含写）。 */
+   /* 桌客凭证发行/撤销是写操作，只认 manage_orders（老板/店长同权，均含此能力）。 */
    if(!permitted(staff,'manage_orders'))return bad('staff_permission_denied',403);
    const t=await e.DB.prepare('SELECT area FROM dining_tables WHERE id=?').bind(tableId).first().catch(()=>null);
    if(!t)return bad('not_found',404);
@@ -251,11 +248,11 @@ export async function staffApi(r,e,ctx){
   if(!tableId)return bad('invalid_request');
   return json({sessions:await listTableGuests(e,tableId)});
  }
- /* v78：员工管理写操作仅 'staff' 能力（店长）；老板只读——可查看矩阵/名单/预览/档口
-    映射，一切 POST 在此拒绝。未知路径仍回 404，不因权限门变成 403。 */
+ /* 员工管理仅 'staff' 能力（老板/店长同权，v80）；无此能力者读写一律拒绝。
+    未知路径仍回 404，不因权限门变成 403。 */
  const canManageStaff=permitted(staff,'staff');
  if(!['/api/staff/matrix','/api/staff/migration-preview','/api/staff/station-map','/api/staff/members','/api/staff/disable'].includes(p))return bad('not_found',404);
- if(r.method==='GET'&&!(canManageStaff||staff.role==='owner'))return bad('staff_permission_denied',403);
+ if(r.method==='GET'&&!canManageStaff)return bad('staff_permission_denied',403);
  if(r.method!=='GET'&&!canManageStaff)return bad('staff_permission_denied',403);
  if(p==='/api/staff/matrix'&&r.method==='GET')
   return json({roles:ROLE_MATRIX,grantable:GRANTABLE_CAPABILITIES,revokable:REVOKABLE_CAPABILITIES,stations:KITCHEN_STATIONS,reviewStates:REVIEW_STATES});
@@ -299,15 +296,20 @@ export async function staffApi(r,e,ctx){
   const existingProfile=existing?await staffAccessProfile(e,id):null;
   if(existing){existing.grants_json=existingProfile.grants_json;existing.revokes_json=existingProfile.revokes_json;existing.scope_json=existingProfile.scope_json;
    existing.station=existingProfile.station;existing.review_state=existingProfile.review_state}
-  // 层级守卫（v78）：员工管理由店长执行，且只能管理层级严格低于自己的账号
-  //（店长不可动老板/同级店长；老板只读，在上方写门已拒绝）。
-  if(staff.role!=='manager'||roleLevel(role)>=roleLevel(staff.role)||(existing&&roleLevel(existing.role)>=roleLevel(staff.role)))return bad('staff_permission_denied',403);
+  // 全权守卫（v80）：员工管理由全权账号（老板/店长完全同级）执行，两者可管理任何
+  // 账号（含对方与同级），唯一限制是系统不变量：不得把最后一个启用的全权账号降为
+  // 非全权角色（与迁移 0048 触发器 keep_full_authority 同口径，此处先行返回 409）。
+  if(!isFullAuthority(staff))return bad('staff_permission_denied',403);
+  if(existing&&existing.enabled===1&&isManagerRole(existing.role)&&!isManagerRole(role)){
+   const left=await e.DB.prepare("SELECT COUNT(*) AS n FROM staff_members WHERE enabled=1 AND role IN ('owner','manager') AND user_id<>?").bind(id).first();
+   if(!left||left.n<1)return bad('last_owner',409);
+  }
   /* 附加字段（独立授权/收回/负责范围/档口/审核状态）：未提供 = 保持原值，绝不因普通改名/改角色而清空。
-     审核状态置 approved 仅店长可为；其余附加字段同由店长改（仍受层级守卫）。 */
+     审核状态置 approved 仅全权账号可为；其余附加字段同由全权账号改。 */
   const touchesAccess=['grants','revokes','scope','station','reviewState'].some(k=>x[k]!==undefined);
-  if(touchesAccess&&staff.role!=='manager')return bad('staff_permission_denied',403);
+  if(touchesAccess&&!isFullAuthority(staff))return bad('staff_permission_denied',403);
   if(x.reviewState!==undefined&&!REVIEW_STATES.includes(x.reviewState))return bad('invalid_staff');
-  if(x.reviewState==='approved'&&staff.role!=='manager')return bad('staff_permission_denied',403);
+  if(x.reviewState==='approved'&&!isFullAuthority(staff))return bad('staff_permission_denied',403);
   if(x.grants!==undefined&&(!Array.isArray(x.grants)||x.grants.some(g=>!GRANTABLE_CAPABILITIES.includes(g))))return bad('invalid_staff');
   if(x.revokes!==undefined&&(!Array.isArray(x.revokes)||x.revokes.some(g=>!REVOKABLE_CAPABILITIES.includes(g))))return bad('invalid_staff');
   if(x.scope!==undefined&&(typeof x.scope!=='object'||x.scope===null||Array.isArray(x.scope)))return bad('invalid_staff');
@@ -340,8 +342,9 @@ export async function staffApi(r,e,ctx){
   const id=String(x.id||'');if(!TELEGRAM_ID.test(id)||id===staff.id)return bad('invalid_staff');
   const target=await e.DB.prepare('SELECT role,enabled,label FROM staff_members WHERE user_id=?').bind(id).first();
   if(!target||target.enabled!==1)return bad('not_found',404);
-  if(staff.role!=='manager'||roleLevel(target.role)>=roleLevel(staff.role))return bad('staff_permission_denied',403);
-  if(target.role==='owner'){const left=await e.DB.prepare("SELECT COUNT(*) AS n FROM staff_members WHERE role='owner' AND enabled=1 AND user_id<>?").bind(id).first();if(!left||left.n<1)return bad('last_owner',409)}
+  if(!isFullAuthority(staff))return bad('staff_permission_denied',403);
+  /* v80 不变量：停用全权账号前须仍有另一个启用的全权账号（老板或店长均可）。 */
+  if(isManagerRole(target.role)){const left=await e.DB.prepare("SELECT COUNT(*) AS n FROM staff_members WHERE enabled=1 AND role IN ('owner','manager') AND user_id<>?").bind(id).first();if(!left||left.n<1)return bad('last_owner',409)}
   let res;try{res=await e.DB.prepare('UPDATE staff_members SET enabled=0,updated_at=? WHERE user_id=? AND enabled=1').bind(now(),id).run()}catch(err){if(String(err).includes('last_owner'))return bad('last_owner',409);throw err}if(!res.meta?.changes)return bad('not_found',404);
   await e.DB.prepare('DELETE FROM staff_sessions WHERE user_id=?').bind(id).run();
   await log(e,staff.id,'staff_disable',id);

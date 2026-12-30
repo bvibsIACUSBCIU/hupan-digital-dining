@@ -8,12 +8,14 @@ import {knowledgeApi} from '../dist/server/qing-knowledge.js';
 import {tablesApi} from '../dist/server/tables.js';
 import {settlementApi} from '../dist/server/settlement.js';
 
-// v78 权限矩阵（Beta 2026-12-31 定版，覆盖 v52「店长=老板全等」）：店长全权且为最高
-// 权限；老板只看不管——只读能力集，不含任何写能力；前线可编辑；硬边界仅店长。
+// v80 权限矩阵（Beta 2026-12-31 再定版，覆盖 v78「店长最高、老板只读」）：老板与
+// 店长完全同级、同享全部权限（即 v52 全等口径恢复并定版）；前线可编辑；
+// 高风险硬边界仅老板/店长。v78 的「老板无写能力」断言已按新口径改写为同权断言。
 assert.ok(rolePermissions.manager.includes('refund')&&rolePermissions.manager.includes('staff')&&rolePermissions.manager.includes('settings'),'店长全权');
+assert.deepEqual(rolePermissions.owner,rolePermissions.manager,'老板与店长能力集完全相同（v80 同级）');
 for(const p of ['refund','staff','settings','manage_orders','manage_reservations','cancel_approve','knowledge_publish','marketing','menu'])
-  assert.ok(!permitted({role:'owner'},p),'老板只读：无写能力 '+p);
-for(const p of ['operations','financial_view','reports','crm','loyalty','menu_view','knowledge','alerts'])
+  assert.ok(permitted({role:'owner'},p),'老板同权：有写能力 '+p);
+for(const p of ['operations','financial_view','reports','crm','loyalty','knowledge','alerts'])
   assert.ok(permitted({role:'owner'},p),'老板可查看 '+p);
 for(const role of ['cashier','waiter','cashier_waiter']){
   for(const p of ['manage_orders','manage_reservations','financial_view','menu','crm','loyalty'])
@@ -118,7 +120,9 @@ assert.equal((await call(settlementApi,'/api/operations/settlement/export','wait
 assert.equal((await call(settlementApi,'/api/operations/settlement','waiter',
   {action:'refund',mode:'trial',ticket_id:'x',reference:'y'})).status,403,'退款仅店长');
 
-// 员工管理层级：店长管下级，不可动老板/同级店长，也不可创建同级。
+// 员工管理（v80 同级模型）：老板/店长互为同级全权，可创建/修改/停用任何账号
+// （含对方与同级），唯一限制是系统不变量——最后一个启用的全权账号不可降级/停用
+// （API 409 + DB 触发器 0048 兜底）。v78 的层级守卫断言已按新口径逐项改写。
 const seed=db.prepare("INSERT INTO staff_members(user_id,role,enabled,label,added_by,created_at,updated_at) VALUES (?,?,1,?,'1',0,0)");
 seed.run('1','owner','Owner');seed.run('2','manager','Manager');seed.run('3','manager','Manager2');seed.run('4','waiter','Waiter');
 const token='a'.repeat(64);
@@ -135,12 +139,28 @@ async function staffCall(path,body){
 assert.equal(await staffCall('members'),200,'店长可看员工名单');
 assert.equal(await staffCall('members',{id:'5',role:'cashier',label:'Cashier'}),200,'店长新增下级');
 assert.equal(await staffCall('members',{id:'4',role:'kitchen',label:'Waiter'}),200,'店长改下级');
-assert.equal(await staffCall('members',{id:'6',role:'manager',label:'M3'}),403,'店长不可创建同级');
-assert.equal(await staffCall('members',{id:'7',role:'owner',label:'O2'}),403,'店长不可创建老板');
-assert.equal(await staffCall('members',{id:'1',role:'waiter',label:'Owner'}),403,'店长不可改老板');
-assert.equal(await staffCall('members',{id:'3',role:'waiter',label:'M2'}),403,'店长不可改同级');
-assert.equal(await staffCall('disable',{id:'1'}),403,'店长不可停用老板');
-assert.equal(await staffCall('disable',{id:'3'}),403,'店长不可停用同级');
+assert.equal(await staffCall('members',{id:'6',role:'manager',label:'M3'}),200,'店长可创建同级店长（v80 同级）');
+assert.equal(await staffCall('members',{id:'7',role:'owner',label:'O2'}),200,'店长可创建老板（v80 同级）');
+assert.equal(await staffCall('members',{id:'1',role:'manager',label:'Owner'}),200,'店长可把老板转为店长（仍有其他全权账号）');
+assert.equal(await staffCall('members',{id:'1',role:'owner',label:'Owner'}),200,'店长可把店长转回老板');
+assert.equal(await staffCall('members',{id:'3',role:'waiter',label:'M2'}),200,'店长可降级同级店长（仍有其他全权账号）');
+assert.equal(await staffCall('disable',{id:'7'}),200,'店长可停用另一位老板（仍有全权账号）');
+assert.equal(await staffCall('disable',{id:'6'}),200,'店长可停用同级店长（仍有全权账号）');
 assert.equal(await staffCall('disable',{id:'5'}),200,'店长停用下级');
+/* 最后一个全权账号保护：此时仅剩 '1'(owner) 与操作者 '2'(manager) 两位全权。
+   操作者把 '1' 降级后只剩自己——允许；再经 DB 直改把操作者也降级/停用应被触发器阻止。 */
+assert.equal(await staffCall('members',{id:'1',role:'waiter',label:'Owner'}),200,'降级另一位全权账号后仍剩操作者本人');
+let triggerBlocked=false;
+try{db.prepare("UPDATE staff_members SET enabled=0 WHERE user_id='2'").run()}catch{triggerBlocked=true}
+assert.ok(triggerBlocked,'DB 触发器（0048）阻止停用最后一个全权账号');
+assert.equal(db.prepare("SELECT enabled FROM staff_members WHERE user_id='2'").get().enabled,1,'最后全权账号仍启用');
+let demoteBlocked=false;
+try{db.prepare("UPDATE staff_members SET role='waiter' WHERE user_id='2'").run()}catch{demoteBlocked=true}
+assert.ok(demoteBlocked,'DB 触发器（0048）阻止降级最后一个全权账号');
+/* 全权账号之间互转不受触发器阻挡：把 '1' 从 waiter 恢复为 manager（非全权→全权）后，
+   '2' 转 owner 亦可（操作后仍有全权账号）。 */
+db.prepare("UPDATE staff_members SET role='manager' WHERE user_id='1'").run();
+db.prepare("UPDATE staff_members SET role='owner' WHERE user_id='2'").run();
+assert.equal(db.prepare("SELECT role FROM staff_members WHERE user_id='2'").get().role,'owner','店长转老板放行（v80 互转）');
 
-console.log('PASS roles v78: manager supreme, owner read-only, frontline editable, hard boundaries, price approval tiers, kitchen sold-out, marketing draft/coupon, manager staff hierarchy.');
+console.log('PASS roles v80: owner/manager equal full authority, frontline editable, hard boundaries, price approval tiers, kitchen sold-out, marketing draft/coupon, peer staff management with last-full-authority guard.');

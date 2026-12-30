@@ -28,7 +28,7 @@ const draft={key:crypto.randomUUID(),name:'TEST',phone:'0500000000',fulfil:'pick
 let trial=await o('commerce/orders','guest',draft);assert.equal(trial.status,201);assert.equal(trial.j.order.mode,'trial');
 assert.equal((await l('operations/launch/settings','manager',cfg)).status,200);
 assert.equal((await l('commerce/catalog','')).j.items.length,1);
-assert.equal((await m('commerce/loyalty','guest')).j.enabled,false);const rule={enabled:true,pointsPerAed:2,silverFils:20000,goldFils:50000,benefitsZh:'TEST 权益',benefitsEn:'TEST benefits'};assert.equal((await m('operations/loyalty','manager',rule)).status,200,'店长可改会员规则');assert.equal((await m('operations/loyalty','owner',rule)).status,403,'老板只读：不可改会员规则（v78）');assert.equal((await m('commerce/loyalty','guest',{member:true,birthday_month:12})).j.member,true);
+assert.equal((await m('commerce/loyalty','guest')).j.enabled,false);const rule={enabled:true,pointsPerAed:2,silverFils:20000,goldFils:50000,benefitsZh:'TEST 权益',benefitsEn:'TEST benefits'};assert.equal((await m('operations/loyalty','manager',rule)).status,200,'店长可改会员规则');assert.equal((await m('operations/loyalty','owner',rule)).status,200,'老板可改会员规则（v80：与店长同级全权；v78 只读断言已改写）');assert.equal((await m('commerce/loyalty','guest',{member:true,birthday_month:12})).j.member,true);
 const offer={...draft,key:crypto.randomUUID(),acceptTrial:false,acceptLive:true};
 assert.equal((await o('commerce/orders','guest',{...offer,pay:'usdt',fulfil:'delivery',address:'TEST'})).status,409);
 assert.equal((await o('commerce/orders','guest',{...offer,pay:'card'})).status,400);
