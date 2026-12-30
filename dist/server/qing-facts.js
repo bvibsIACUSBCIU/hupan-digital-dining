@@ -104,7 +104,18 @@ export async function qingFacts(e,message){
  const bookingShaped=/有位|有桌|空位|余位|订位|订座|订桌|预约|预订|book|reservation/.test(q);
  if(/停车|parking|park the car|where.*park/.test(q))
   return {reply:t(publicBrandProfile.parkingEn,publicBrandProfile.parkingZh),sources:brandSources};
- if(!bookingShaped&&/低消|最低消费|订金|定金|包间|包厢|minimum spend|deposit|private room/.test(q)){
+ // Deposit policy (v78 定版, forfeiture='non_refundable'): a question about
+ // refunding/cancelling a deposit or about the deposit rules is a policy
+ // question, never a booking request — even when it also mentions
+ // 预订/reservation — and never just the room-terms list below, whose FAQ
+ // only states amounts and says nothing about forfeiture. This branch must
+ // stay ahead of both the room-terms branch and the booking branch.
+ if(/订金|定金|押金|deposit/.test(q)&&
+    /退|拿回|要回|返还|refund|forfeit|没收|取消|cancel|不来|没到|未到|爽约|no[ -]?show|改期|reschedul|政策|规则|条款|policy|terms|rules?|money back|get (?:it|my money|the deposit) back/.test(q)){
+  const room=publicBrandProfile.faq.find(f=>/包间|private room/i.test(f.qZh+f.qEn));
+  return {reply:t(publicBrandProfile.depositPolicyEn,publicBrandProfile.depositPolicyZh)+(room?'\n'+t(room.aEn,room.aZh):''),sources:brandSources};
+ }
+ if(!bookingShaped&&/低消|最低消费|订金|定金|押金|包间|包厢|minimum spend|deposit|private room/.test(q)){
   const room=publicBrandProfile.faq.find(f=>/包间|private room/i.test(f.qZh+f.qEn));
   if(room)return {reply:t(room.aEn,room.aZh),sources:brandSources};
  }

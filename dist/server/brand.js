@@ -25,6 +25,11 @@ export const publicBrandProfile={
   languages:['中文','English'],
   hoursNoteEn:'Mon–Thu 12:00–23:00 (last order 22:45); Fri–Sun 12:00–00:00 (last order 23:45). Live hours come from the service calendar.',
   hoursNoteZh:'周一至周四 12:00–23:00（22:45 截单）；周五至周日 12:00–次日 00:00（23:45 截单）。实际营业以门店日历为准。',
+  // Deposit forfeiture policy, finalized in v78 (seating policy
+  // forfeiture='non_refundable'); wording matches the guest-facing
+  // reservation card in dist/client/dining.js exactly.
+  depositPolicyEn:'Once paid, the deposit cannot be cancelled and is non-refundable if you cancel or do not show up.',
+  depositPolicyZh:'订金一经支付不可取消；如您取消或未到店，订金不予退还。',
   pricingNoteEn:'Menu prices exclude VAT; 5% VAT is added at checkout. No service charge.',
   pricingNoteZh:'菜单价格不含 VAT，结账另加 5% VAT，不收服务费。',
   halalEn:'Halal food is served. The restaurant does not currently hold a halal certification.',
