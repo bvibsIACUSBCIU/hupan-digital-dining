@@ -133,6 +133,7 @@ body.telegram-apple{
  .summary-row{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--hp-divider);font-size:14px}
  .summary-row.total{border-bottom:0;font-size:15px}
  .summary-card .btn{margin-top:12px}
+}
 @media(max-width:430px){.plate-row{grid-template-columns:92px minmax(0,1fr)}.plate-row .plate-photo{width:92px;height:92px}}
 .bind-sheet{position:fixed;inset:0;z-index:130;background:#14231f80;display:flex;align-items:flex-end;justify-content:center}
 .bind-sheet-card{background:var(--hp-surface);width:min(100%,560px);max-height:88dvh;overflow:auto;border-radius:18px 18px 0 0;padding:14px 20px calc(18px + env(safe-area-inset-bottom));display:grid;gap:12px}
