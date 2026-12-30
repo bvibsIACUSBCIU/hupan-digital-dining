@@ -8,7 +8,7 @@ header{background:var(--green);color:white;padding:13px 0}
 a{color:inherit;text-underline-offset:4px}
 .brand{font:23px Georgia,serif;text-decoration:none;margin-right:auto;letter-spacing:3px;color:#edcf98}
 .brand span{font-size:14px}
-.bar,.controls,nav,.item,.extra{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.bar,.controls,.settle-tabs,.item,.extra{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .bar{justify-content:space-between}
 .heading{margin:28px 0 16px}
 .controls{align-items:flex-end}
@@ -23,15 +23,15 @@ button,.button{cursor:pointer;background:var(--green);color:white;border-color:t
 button:hover,.button:hover{background:#266252}
 button:disabled,input:disabled{opacity:.55;cursor:default}
 button.quiet{background:transparent;color:inherit;border-color:currentColor}
-button.link,nav button{background:transparent;color:var(--green);border-radius:0;padding:8px 4px}
+button.link,.settle-tabs button{background:transparent;color:var(--green);border-radius:0;padding:8px 4px}
 button.link{color:var(--gold);font-weight:600}
 button.danger{background:var(--red)}
 :focus-visible{outline:3px solid #b5863b;outline-offset:3px}
 #banner,#notice:not(:empty){border-radius:8px;background:#f6e8ca;color:#694918;padding:12px 16px}
 #banner.live{background:#dcece4;color:var(--green)}
 #notice.error:not(:empty){background:#f9e3dc;color:var(--red)}
-nav{gap:24px;border-bottom:1px solid var(--rule);margin:12px 0 18px}
-nav button[aria-pressed=true]{border-bottom:3px solid var(--gold);font-weight:700}
+.settle-tabs{gap:24px;border-bottom:1px solid var(--rule);margin:12px 0 18px}
+.settle-tabs button[aria-pressed=true]{border-bottom:3px solid var(--gold);font-weight:700}
 .split{display:grid;grid-template-columns:1.15fr 1fr;gap:18px;align-items:start}
 section,dialog{background:var(--paper);border:1px solid var(--rule);border-radius:14px;padding:clamp(16px,2.4vw,28px);min-width:0}
 section>.bar:first-child{margin-bottom:14px}
@@ -60,7 +60,7 @@ summary{cursor:pointer;color:var(--gold)}
 dialog{max-width:min(420px,94vw);color:var(--ink)}
 dialog::backdrop{background:#06292388}
 @media(max-width:850px){.split,#totals{grid-template-columns:1fr}#batches{max-height:42vh}.heading{margin-top:18px}}
-@media(max-width:550px){.controls,nav{gap:6px;justify-content:space-between;width:100%}.controls label{min-width:0;flex:1 1 36%}.controls label:first-child{flex-basis:40%}button,input,select,.button{padding:8px;font-size:14px}.brand span{display:none}header .bar{gap:6px}.pair{gap:10px}nav button{font-size:13px}#totals{gap:4px}}
+@media(max-width:550px){.controls,.settle-tabs{gap:6px;justify-content:space-between;width:100%}.controls label{min-width:0;flex:1 1 36%}.controls label:first-child{flex-basis:40%}button,input,select,.button{padding:8px;font-size:14px}.brand span{display:none}header .bar{gap:6px}.pair{gap:10px}.settle-tabs button{font-size:13px}#totals{gap:4px}}
 /* v53 收银一步化：大按钮支付方式、差异标红定位、同桌一键 */
 .paymethods{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:10px 0}
 .paymethods button{min-height:56px;font-size:17px;font-weight:700;border:2px solid #ccc;border-radius:12px;background:#fff;cursor:pointer}
@@ -85,13 +85,13 @@ section,dialog{border-radius:18px;box-shadow:0 1px 2px rgb(23 50 71/.05),0 8px 2
 button,.button{background:linear-gradient(180deg,#356550,#305343);border-radius:10px;box-shadow:0 5px 12px rgb(36 56 47/.18)}
 button:hover,.button:hover{background:#24382f}
 button.quiet{background:#fff;color:#173448;border:1px solid #d8d2c0;box-shadow:none}
-button.link,nav button{background:transparent;color:#305343;box-shadow:none}
+button.link,.settle-tabs button{background:transparent;color:#305343;box-shadow:none}
 button.danger{background:linear-gradient(180deg,#b3402a,#9f3522)}
 input,select{border-radius:10px;border-color:#d8d2c0}
 input:focus,select:focus{border-color:#a77b43;box-shadow:0 0 0 3px rgb(232 179 75/.25);outline:none}
-nav{gap:8px;border-bottom:0;background:#eceadf;border:1px solid var(--rule);border-radius:999px;padding:5px;width:max-content;max-width:100%;flex-wrap:wrap}
-nav button{border-radius:999px;padding:9px 18px;font-weight:650;color:#5d6b66}
-nav button[aria-pressed=true]{background:#305343;color:#fff;border-bottom:0;box-shadow:0 4px 10px rgb(36 56 47/.22)}
+.settle-tabs{gap:8px;border-bottom:0;background:#eceadf;border:1px solid var(--rule);border-radius:999px;padding:5px;width:max-content;max-width:100%;flex-wrap:wrap}
+.settle-tabs button{border-radius:999px;padding:9px 18px;font-weight:650;color:#5d6b66}
+.settle-tabs button[aria-pressed=true]{background:#305343;color:#fff;border-bottom:0;box-shadow:0 4px 10px rgb(36 56 47/.22)}
 dl{background:#faf7ec;border:1px solid #e7e1cd;border-radius:12px}
 .item{border-radius:12px;padding:14px 10px}
 .item:has(:checked){background:#eef4ee;box-shadow:inset 0 0 0 1px #bcd6c2}
