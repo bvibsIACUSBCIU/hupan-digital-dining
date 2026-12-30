@@ -2,7 +2,8 @@ import QRCode from './vendor/tables-qr.js';
 
 const $=id=>document.getElementById(id);
 const panel=$('panel'),fields=$('fields');
-let english=false,tables=[],canConfigure=false,busy=false,visible=[],submit,myRole='',selectedTable=null,lastOkAt=null;
+/* B-03：语言取统一机制 hpI18n（localStorage hpLang），跨页一致。 */
+let english=window.hpI18n?.lang==='en',tables=[],canConfigure=false,busy=false,visible=[],submit,myRole='',selectedTable=null,lastOkAt=null;
 const t=(zh,en)=>english?en:zh;
 const labels={
  create:['新增餐桌','Add table'],edit:['编辑餐桌','Edit table'],open:['开台','Open'],
@@ -335,17 +336,20 @@ $('create').onclick=()=>change('create');
 $('print').onclick=()=>preview(visible);
 $('refresh').onclick=()=>refresh();
 for(const id of ['query','state','area'])$(id).oninput=draw;
-$('lang').onclick=()=>{
- if(busy)return;
- english=!english;
+/* B-03：切换走 hpI18n.set（持久化 + 广播）；静态文案由 hpI18n.apply 按 [data-zh][data-en]
+   交换，动态部分 refresh 原地重渲染，区域/状态/搜索筛选不丢。 */
+function applyLang(){
  document.documentElement.lang=english?'en':'zh-CN';
  $('lang').textContent=english?'中文':'EN';
- for(const el of document.querySelectorAll('[data-en]')){
-  el.dataset.zh??=el.textContent;
-  el.textContent=el.dataset[english?'en':'zh']
- }
  refresh()
+}
+$('lang').onclick=()=>{
+ if(busy)return;
+ const next=english?'zh':'en';
+ if(window.hpI18n)window.hpI18n.set(next);else{english=next==='en';applyLang()}
 };
+window.addEventListener('hp-lang-change',e=>{english=e.detail.lang==='en';applyLang()});
+$('lang').textContent=english?'中文':'EN';
 /* v58 兼岗双模式：桌台模式手动切回收银台，保留筛选上下文；刷新不强切。 */
 function saveTablesContext(){
  try{sessionStorage.setItem('hpTablesCtx',JSON.stringify({area:$('area').value,state:$('state').value,query:$('query').value,selectedTable}))}catch{}

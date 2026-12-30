@@ -1,7 +1,8 @@
 'use strict';
 const API='/api/operations/finance';
 const $=id=>document.getElementById(id);
-let en=false,data=null;
+/* B-03：语言取统一机制 hpI18n（localStorage hpLang），跨页一致。 */
+let en=window.hpI18n?.lang==='en',data=null;
 const t=(zh,english)=>en?english:zh;
 const money=n=>(n/100).toFixed(2);
 const paidBy=m=>m==='cash'?t('现金','Cash'):m==='other'?t('其他','Other'):t('刷卡','Card');
@@ -57,14 +58,19 @@ async function sync(){
     render();
   }catch(e){notice(t('读取失败：','Failed to load: ')+e.message,true)}
 }
-$('lang').onclick=()=>{
-  en=!en;$('lang').textContent=t('English','中文');document.documentElement.lang=en?'en':'zh-Hans';
-  document.querySelectorAll('[data-en]').forEach(node=>{
-    const key=node.tagName==='INPUT'?'placeholder':'textContent';
-    node.dataset.zh??=node[key];node[key]=t(node.dataset.zh,node.dataset.en);
-  });
+/* B-03：切换走 hpI18n.set（持久化 + 广播 hp-lang-change）；静态文案由 hpI18n.apply
+   按 [data-zh][data-en] 交换，本页只重渲染动态部分，账本/日期范围状态不丢。 */
+function applyLang(){
+  $('lang').textContent=en?'中文':'English';
+  document.documentElement.lang=en?'en':'zh-Hans';
   render();
+}
+$('lang').onclick=()=>{
+  const next=en?'zh':'en';
+  if(window.hpI18n)window.hpI18n.set(next);else{en=next==='en';applyLang()}
 };
+window.addEventListener('hp-lang-change',e=>{en=e.detail.lang==='en';applyLang()});
+applyLang();
 $('refresh').onclick=sync;
 $('mode').onchange=$('from').onchange=$('to').onchange=sync;
 (()=>{ /* 默认近 7 日（含今日，迪拜日） */

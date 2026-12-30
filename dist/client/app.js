@@ -1,5 +1,5 @@
 'use strict';
-document.documentElement.dataset.appVersion='v62';
+document.documentElement.dataset.appVersion='v'+(document.documentElement.dataset.release||'?');
 const get=(k,d)=>{try{return JSON.parse(localStorage.getItem('hp3-'+k))??d}catch{return d}};
 const set=(k,v)=>{try{localStorage.setItem('hp3-'+k,JSON.stringify(v))}catch{}};
 const menuHash='#hp-menu';
@@ -108,7 +108,6 @@ const language=()=>{
  render();
 };
 const qtyTotal=()=>Object.values(S.cart).reduce((a,b)=>a+(b.qty||0),0);
-const subtotal=()=>Object.entries(S.cart).reduce((a,[id,x])=>a+(menu.find(m=>m.id===id)?.price||0)*x.qty,0);
 const persist=()=>{try{sessionStorage.setItem('hp-basket',JSON.stringify({scope:basketScope(),owner:basketOwner(),fulfil:S.fulfil,items:Object.fromEntries(cartLines().map(({id,qty})=>[id,{qty}]))}))}catch{};set('member',S.member);set('consent',S.consent)};
 let timer;
 function toast(msg){const el=document.getElementById('live');el.innerHTML='<div class="toast">'+E(msg)+'</div>';clearTimeout(timer);timer=setTimeout(()=>el.innerHTML='',2100)}

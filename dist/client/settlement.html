@@ -4,8 +4,8 @@
   <meta charset="utf-8"><meta http-equiv="Cache-Control" content="no-store">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>收银与对账 · Settlement | HU PAN</title><link rel="icon" type="image/png" sizes="32x32" href="/assets/logo.png"><link rel="icon" type="image/png" sizes="192x192" href="/assets/logo.png"><link rel="apple-touch-icon" sizes="180x180" href="/assets/logo.png">
-  <link rel="stylesheet" href="/settlement.css?v=75"><link rel="stylesheet" href="/admin.css?v=75">
-  <script src="/confirm-modal.js?v=75"></script><script defer src="/settlement.js?v=75"></script>
+  <link rel="stylesheet" href="/settlement.css?v=76"><link rel="stylesheet" href="/admin.css?v=76">
+  <script src="/confirm-modal.js?v=76"></script><script defer src="/settlement.js?v=76"></script>
 </head>
 <body>
 <header><div class="wrap bar">
@@ -15,81 +15,81 @@
 </div></header>
 <main class="wrap">
   <div class="bar heading">
-    <h1 data-en="Cashier">收银台</h1>
+    <h1 data-zh="收银台" data-en="Cashier">收银台</h1>
     <div class="controls">
-      <label><span data-en="Service day · Dubai">营业日 · 迪拜</span><input id="day" type="date" required></label>
-      <label><span data-en="Ledger">账本</span><select id="mode">
-        <option value="trial" data-en="Training">试运营演练</option><option value="live" data-en="Live">正式账本</option>
+      <label><span data-zh="营业日 · 迪拜" data-en="Service day · Dubai">营业日 · 迪拜</span><input id="day" type="date" required></label>
+      <label><span data-zh="账本" data-en="Ledger">账本</span><select id="mode">
+        <option value="trial" data-zh="试运营演练" data-en="Training">试运营演练</option><option value="live" data-zh="正式账本" data-en="Live">正式账本</option>
       </select></label>
-      <button id="refresh" data-en="Refresh">刷新</button>
+      <button id="refresh" data-zh="刷新" data-en="Refresh">刷新</button>
     </div>
   </div>
   <p id="notice" role="status" aria-live="polite"></p>
-  <a hidden id="login" href="/staff-login?next=settlement" data-en="Sign in to the staff portal">去员工后台登录</a>
+  <a hidden id="login" href="/staff-login?next=settlement" data-zh="去员工后台登录" data-en="Sign in to the staff portal">去员工后台登录</a>
   <div id="book" hidden>
     <p id="banner"></p>
     <nav>
-      <button data-tab="register" data-en="Register">登记小票</button>
-      <button data-tab="history" data-en="Tickets">小票明细</button>
+      <button data-tab="register" data-zh="登记小票" data-en="Register">登记小票</button>
+      <button data-tab="history" data-zh="小票明细" data-en="Tickets">小票明细</button>
       <button data-tab="issues" id="issues"></button>
-      <button data-tab="report" id="reports" data-en="Day close">营业日班结</button>
+      <button data-tab="report" id="reports" data-zh="营业日班结" data-en="Day close">营业日班结</button>
     </nav>
     <form id="register" class="split">
       <section>
-        <div class="bar"><h2 data-en="Select batches">选择批次</h2><strong id="selected"></strong></div>
-        <input type="search" id="search" placeholder="扫码/输桌号、POS 号、订单号，回车定位" data-en="Scan/type table, POS or order ID, Enter to locate">
-        <p class="muted" data-en="Combine batches from one visit only. Select pickup and delivery orders individually.">堂食可勾选同一次用餐的多批菜。自提、外卖每次选择一单。</p>
+        <div class="bar"><h2 data-zh="选择批次" data-en="Select batches">选择批次</h2><strong id="selected"></strong></div>
+        <input type="search" id="search" placeholder="扫码/输桌号、POS 号、订单号，回车定位" data-zh="扫码/输桌号、POS 号、订单号，回车定位" data-en="Scan/type table, POS or order ID, Enter to locate">
+        <p class="muted" data-zh="堂食可勾选同一次用餐的多批菜。自提、外卖每次选择一单。" data-en="Combine batches from one visit only. Select pickup and delivery orders individually.">堂食可勾选同一次用餐的多批菜。自提、外卖每次选择一单。</p>
         <div id="batches"></div>
       </section>
       <section>
-        <div class="bar"><h2 id="editor"></h2><button class="link" type="button" id="clear" data-en="Reset">重填</button></div>
+        <div class="bar"><h2 id="editor"></h2><button class="link" type="button" id="clear" data-zh="重填" data-en="Reset">重填</button></div>
         <div class="pair">
-          <label><span data-en="Terminal">机台</span><input id="terminal" maxlength="48" required value="POS"></label>
-          <label><span data-en="Receipt no.">小票号</span><input id="ticket" required maxlength="48" autocomplete="off"></label>
-          <label><span data-en="Total · AED">票面总额 · AED</span><input id="amount" required inputmode="decimal" placeholder="0.00"></label>
-          <div><span data-en="Paid by (keys 1/2/3)">支付方式（数字键 1/2/3）</span>
+          <label><span data-zh="机台" data-en="Terminal">机台</span><input id="terminal" maxlength="48" required value="POS"></label>
+          <label><span data-zh="小票号" data-en="Receipt no.">小票号</span><input id="ticket" required maxlength="48" autocomplete="off"></label>
+          <label><span data-zh="票面总额 · AED" data-en="Total · AED">票面总额 · AED</span><input id="amount" required inputmode="decimal" placeholder="0.00"></label>
+          <div><span data-zh="支付方式（数字键 1/2/3）" data-en="Paid by (keys 1/2/3)">支付方式（数字键 1/2/3）</span>
             <div class="paymethods" id="payMethods" role="group">
               <button type="button" data-method="cash" aria-pressed="true">现金<small>1 · Cash</small></button>
               <button type="button" data-method="card" aria-pressed="false">刷卡<small>2 · Card</small></button>
               <button type="button" data-method="other" aria-pressed="false">其他<small>3 · Other</small></button>
             </div><input type="hidden" id="method" value="cash"></div>
         </div>
-        <p class="muted" data-en="Use the final AED amount on the receipt. No automatic tax or currency conversion.">照抄小票最终迪拉姆金额，不自动计税或换汇。</p>
+        <p class="muted" data-zh="照抄小票最终迪拉姆金额，不自动计税或换汇。" data-en="Use the final AED amount on the receipt. No automatic tax or currency conversion.">照抄小票最终迪拉姆金额，不自动计税或换汇。</p>
         <div id="extras"></div>
-        <button type="button" id="add" class="link" data-en="+ Add POS-only item">＋ 添加收银机独有项</button>
-        <label id="reasonRow" hidden><span data-en="Correction evidence">更正依据</span><input id="reason" maxlength="150"></label>
+        <button type="button" id="add" class="link" data-zh="＋ 添加收银机独有项" data-en="+ Add POS-only item">＋ 添加收银机独有项</button>
+        <label id="reasonRow" hidden><span data-zh="更正依据" data-en="Correction evidence">更正依据</span><input id="reason" maxlength="150"></label>
         <dl id="preview"></dl>
         <button id="save" class="wide"></button>
       </section>
     </form>
     <section id="ledger" hidden>
-      <div class="bar"><h2 id="ledgerTitle"></h2><input type="search" id="filter" placeholder="查票号、机台或批次" data-en="Receipt, terminal or batch">
+      <div class="bar"><h2 id="ledgerTitle"></h2><input type="search" id="filter" placeholder="查票号、机台或批次" data-zh="查票号、机台或批次" data-en="Receipt, terminal or batch">
       <select id="ticketFilter" aria-label="筛选小票 / Filter tickets">
-        <option value="">全部 / All</option><option value="diff">仅差额 / Differences</option>
-        <option value="cash">现金 / Cash</option><option value="card">刷卡 / Card</option>
-        <option value="other">其他 / Other</option><option value="refund">已退款 / Refunded</option>
-        <option value="balanced">已平 / Balanced</option>
+        <option value="" data-zh="全部" data-en="All">全部</option><option value="diff" data-zh="仅差额" data-en="Differences">仅差额</option>
+        <option value="cash" data-zh="现金" data-en="Cash">现金</option><option value="card" data-zh="刷卡" data-en="Card">刷卡</option>
+        <option value="other" data-zh="其他" data-en="Other">其他</option><option value="refund" data-zh="已退款" data-en="Refunded">已退款</option>
+        <option value="balanced" data-zh="已平" data-en="Balanced">已平</option>
       </select></div>
-      <p class="muted">汇总、明细与差额可互相定位：点差额进原票，点汇总进对应明细。CSV 按当前营业日/账本导出（老板/店长）。</p>
+      <p class="muted" data-zh="汇总、明细与差额可互相定位：点差额进原票，点汇总进对应明细。CSV 按当前营业日/账本导出（老板/店长）。" data-en="Summaries, details and differences cross-link: open a difference to jump to its ticket, open a summary row to jump to its details. CSV exports the current service day and ledger (owner/manager).">汇总、明细与差额可互相定位：点差额进原票，点汇总进对应明细。CSV 按当前营业日/账本导出（老板/店长）。</p>
       <div id="entries"></div>
     </section>
     <section id="report" hidden>
-      <div class="bar"><h2 data-en="Day close · AED">班结 · AED</h2><a id="download" class="button" download data-en="Export CSV">导出 CSV</a></div>
+      <div class="bar"><h2 data-zh="班结 · AED" data-en="Day close · AED">班结 · AED</h2><a id="download" class="button" download data-zh="导出 CSV" data-en="Export CSV">导出 CSV</a></div>
       <div id="totals"></div>
-      <p class="muted" data-en="Covers registered tickets and open POS batches only. Disputes stay out of receipts. Refunds count on the day recorded. Check the POS close separately.">仅覆盖登记小票和已录入的未结批次。差异票暂不计入实收，退款计入登记当日。全店班结请与收银机核对。</p>
+      <p class="muted" data-zh="仅覆盖登记小票和已录入的未结批次。差异票暂不计入实收，退款计入登记当日。全店班结请与收银机核对。" data-en="Covers registered tickets and open POS batches only. Disputes stay out of receipts. Refunds count on the day recorded. Check the POS close separately.">仅覆盖登记小票和已录入的未结批次。差异票暂不计入实收，退款计入登记当日。全店班结请与收银机核对。</p>
     </section>
   </div>
 </main>
 <dialog id="refund">
   <form method="dialog">
-    <h2 data-en="Record full refund">登记全票退款</h2>
+    <h2 data-zh="登记全票退款" data-en="Record full refund">登记全票退款</h2>
     <p id="refundInfo"></p>
-    <label><span data-en="Refund reference and reason">退款凭据和原因</span><input id="reference" maxlength="150" required></label>
-    <p data-en="Confirm the entire refund in the POS first. This entry cannot move funds.">请先在收银机确认全票已退。此处只登记，不操作资金。</p>
+    <label><span data-zh="退款凭据和原因" data-en="Refund reference and reason">退款凭据和原因</span><input id="reference" maxlength="150" required></label>
+    <p data-zh="请先在收银机确认全票已退。此处只登记，不操作资金。" data-en="Confirm the entire refund in the POS first. This entry cannot move funds.">请先在收银机确认全票已退。此处只登记，不操作资金。</p>
     <p id="refundImpact" class="muted"></p>
-    <div class="bar"><button type="button" class="quiet" id="back" data-en="Cancel">取消</button>
-      <button value="confirm" class="danger" data-en="Record full refund">确认登记全退</button></div>
+    <div class="bar"><button type="button" class="quiet" id="back" data-zh="取消" data-en="Cancel">取消</button>
+      <button value="confirm" class="danger" data-zh="确认登记全退" data-en="Record full refund">确认登记全退</button></div>
   </form>
 </dialog>
-<script src="/role-nav.js?v=75"></script></body>
+<script src="/role-nav.js?v=76"></script></body>
 </html>

@@ -4,8 +4,8 @@
   <meta charset="utf-8"><meta http-equiv="Cache-Control" content="no-store">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>财务中心 · Finance | HU PAN</title><link rel="icon" type="image/png" sizes="32x32" href="/assets/logo.png"><link rel="icon" type="image/png" sizes="192x192" href="/assets/logo.png"><link rel="apple-touch-icon" sizes="180x180" href="/assets/logo.png">
-  <link rel="stylesheet" href="/settlement.css?v=75"><link rel="stylesheet" href="/finance.css?v=75"><link rel="stylesheet" href="/admin.css?v=75">
-  <script src="/confirm-modal.js?v=75"></script><script defer src="/finance.js?v=75"></script>
+  <link rel="stylesheet" href="/settlement.css?v=76"><link rel="stylesheet" href="/finance.css?v=76"><link rel="stylesheet" href="/admin.css?v=76">
+  <script src="/confirm-modal.js?v=76"></script><script defer src="/finance.js?v=76"></script>
 </head>
 <body>
 <header><div class="wrap bar">
@@ -15,39 +15,39 @@
 </div></header>
 <main class="wrap">
   <div class="bar heading">
-    <h1 data-en="Finance centre">财务中心</h1>
+    <h1 data-zh="财务中心" data-en="Finance centre">财务中心</h1>
     <div class="controls">
-      <label><span data-en="From · Dubai">起 · 迪拜</span><input id="from" type="date" required></label>
-      <label><span data-en="To · Dubai">止 · 迪拜</span><input id="to" type="date" required></label>
-      <label><span data-en="Ledger">账本</span><select id="mode">
-        <option value="trial" data-en="Training">试运营演练</option><option value="live" data-en="Live">正式账本</option>
+      <label><span data-zh="起 · 迪拜" data-en="From · Dubai">起 · 迪拜</span><input id="from" type="date" required></label>
+      <label><span data-zh="止 · 迪拜" data-en="To · Dubai">止 · 迪拜</span><input id="to" type="date" required></label>
+      <label><span data-zh="账本" data-en="Ledger">账本</span><select id="mode">
+        <option value="trial" data-zh="试运营演练" data-en="Training">试运营演练</option><option value="live" data-zh="正式账本" data-en="Live">正式账本</option>
       </select></label>
-      <button id="refresh" data-en="Refresh">刷新</button>
-      <a id="download" class="button" download data-en="Export CSV">导出 CSV</a>
+      <button id="refresh" data-zh="刷新" data-en="Refresh">刷新</button>
+      <a id="download" class="button" download data-zh="导出 CSV" data-en="Export CSV">导出 CSV</a>
     </div>
   </div>
   <p id="notice" role="status" aria-live="polite"></p>
-  <a hidden id="login" href="/staff-login?next=finance" data-en="Sign in to the staff portal">去员工后台登录</a>
+  <a hidden id="login" href="/staff-login?next=finance" data-zh="去员工后台登录" data-en="Sign in to the staff portal">去员工后台登录</a>
   <div id="book" hidden>
     <p id="banner"></p>
     <section>
-      <h2 data-en="Period summary · AED">期间汇总 · AED</h2>
+      <h2 data-zh="期间汇总 · AED" data-en="Period summary · AED">期间汇总 · AED</h2>
       <div id="kpis" class="fin-kpis"></div>
-      <p class="muted" data-en="Read-only. Net = valid balanced receipts − refunds recorded in the period; difference tickets stay out of receipts; refunds count on the day recorded. Registered tickets only — reconcile the store close with the POS.">只读汇总。净收 = 有效无差额小票 − 期间登记退款；差额票暂不计入实收，退款计入登记当日。仅覆盖已登记小票，全店班结请与收银机核对。</p>
+      <p class="muted" data-zh="只读汇总。净收 = 有效无差额小票 − 期间登记退款；差额票暂不计入实收，退款计入登记当日。仅覆盖已登记小票，全店班结请与收银机核对。" data-en="Read-only. Net = valid balanced receipts − refunds recorded in the period; difference tickets stay out of receipts; refunds count on the day recorded. Registered tickets only — reconcile the store close with the POS.">只读汇总。净收 = 有效无差额小票 − 期间登记退款；差额票暂不计入实收，退款计入登记当日。仅覆盖已登记小票，全店班结请与收银机核对。</p>
     </section>
     <section>
-      <h2 data-en="By payment method · AED">按支付方式 · AED</h2>
+      <h2 data-zh="按支付方式 · AED" data-en="By payment method · AED">按支付方式 · AED</h2>
       <div id="channels"></div>
     </section>
     <section>
-      <h2 data-en="By service day · AED">按营业日 · AED</h2>
+      <h2 data-zh="按营业日 · AED" data-en="By service day · AED">按营业日 · AED</h2>
       <div id="days"></div>
     </section>
     <section id="refundSection">
-      <h2 data-en="Refund ledger">退款台账</h2>
+      <h2 data-zh="退款台账" data-en="Refund ledger">退款台账</h2>
       <div id="refunds"></div>
     </section>
   </div>
 </main>
-<script src="/role-nav.js?v=75"></script></body>
+<script src="/role-nav.js?v=76"></script></body>
 </html>

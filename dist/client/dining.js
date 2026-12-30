@@ -1,6 +1,6 @@
 'use strict';
 const catalogDiagnosticsData=document.documentElement.dataset;
-catalogDiagnosticsData.diningVersion='v63';
+catalogDiagnosticsData.diningVersion='v'+(catalogDiagnosticsData.release||'?');
 let tableCode=new URLSearchParams(location.search).get('table');
 // Telegram deep link: t.me/<bot>?startapp=t_<32-hex code> (a bare code also works).
 if(!tableCode){
