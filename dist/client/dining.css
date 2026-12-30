@@ -54,7 +54,7 @@ body.telegram-apple{
 .new-order{margin-block:10px 15px}.new-order summary,.checkout-terms summary{cursor:pointer;min-height:44px;padding-block:10px}
 .checkout-terms p{white-space:pre-wrap}.term-check input{flex:0 0 20px;width:20px;min-height:20px;accent-color:var(--green)}
 .delivery-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px;border:1px solid var(--line);min-inline-size:0}.delivery-fields legend{font-weight:650}
-.basket-row small{display:block;color:#833d27}.basket-row .counter button{min-width:44px;min-height:44px}
+.basket-row small{display:block;color:#833d27}.basket-row .counter button{min-width:34px;min-height:34px}
 .basket-bar b{white-space:nowrap}.order-error{border-color:#a75342}.order-number{overflow-wrap:anywhere}.request .btn{margin:5px 5px 0 0}
 @media(max-width:420px){.delivery-fields{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.loading-dot{animation:none}}
@@ -254,3 +254,51 @@ input,select,textarea{font-size:16px}
 .brand-word b{font-family:var(--serif);font-size:19px;letter-spacing:.14em;color:var(--ink)}
 .brand-word small{font-size:9.5px;letter-spacing:.42em;color:var(--soft)}
 @media(max-width:650px){.brand-word b{font-size:16px}}
+
+/* ===== v71: menu steppers one size smaller (Beta 2026-12-30: 加减号按钮太大了) ===== */
+.plate-stepper{gap:5px}
+.plate-stepper button{width:34px;height:34px}
+.plate-stepper .icon{width:17px;height:17px}
+.plate-stepper span{font-size:15px;min-width:16px}
+.plate-row .plus-dish{width:34px;height:34px;min-width:34px;min-height:34px}
+.plus-dish .icon{width:18px;height:18px}
+.counter{gap:6px}
+.counter button{width:34px;height:34px;min-width:34px;min-height:34px}
+.counter .icon{width:17px;height:17px}
+
+/* ===== v71: reserve page rebuilt to design 07 ===== */
+.res-titlebar{align-items:flex-start}
+.res-mine{flex:none;margin-top:12px;font-size:14px;color:var(--hp-secondary)}
+.res-card{background:var(--hp-surface);border:1px solid var(--hp-divider);border-radius:16px;padding:18px 16px;box-shadow:0 1px 3px rgb(32 56 46/.05)}
+.res-card .res-when{gap:0}
+.res-sec-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.res-side{font-size:13px;color:var(--hp-secondary)}
+.res-dates{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;overflow:visible;padding:12px 0 2px}
+.res-chip{flex:none;padding:8px 1px;border:1px solid var(--hp-divider);border-radius:11px;gap:3px}
+.res-chip span{font-size:11px;color:var(--hp-secondary)}
+.res-chip b{font-size:15px}
+.res-chip.active{background:var(--hp-action);border-color:var(--hp-action);color:#fff}
+.res-chip.active span{color:#dce8dd}
+.res-div{height:1px;background:var(--hp-divider);margin:14px 0}
+.res-stepper{gap:12px}
+.res-stepper button{width:40px;height:40px;border-radius:11px}
+.res-seg{display:inline-flex;background:var(--hp-sage);border-radius:10px;padding:3px;gap:2px}
+.res-seg button{min-height:34px;padding:5px 14px;border-radius:8px;font-size:14px;font-weight:600;color:var(--hp-secondary)}
+.res-seg button.active{background:var(--hp-action);color:#fff;box-shadow:0 1px 4px rgb(32 56 46/.25)}
+.res-times{display:block;margin-top:12px}
+.res-times-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.res-time{min-width:0;width:100%;padding:11px 2px;border:1px solid var(--hp-divider);border-radius:10px;font-size:15px;text-align:center}
+.res-time.active{background:var(--hp-action);border-color:var(--hp-action)}
+.res-contact{display:grid;gap:2px}
+.res-contact label{font-size:13px;font-weight:600;color:var(--hp-secondary)}
+.res-contact input,.res-contact textarea{border:0;border-bottom:1px solid var(--hp-divider);border-radius:0;background:transparent;padding:9px 2px;min-height:44px;margin-top:2px;color:var(--hp-ink);font-size:16px}
+.res-contact textarea{min-height:52px}
+.res-contact input:focus,.res-contact textarea:focus{outline:none;border-bottom-color:var(--hp-action)}
+.res-note{font-size:13px;color:var(--hp-secondary)}
+.res-submit-bar{position:sticky;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:6;display:flex;align-items:center;gap:12px;background:var(--hp-surface);border:1px solid var(--hp-divider);border-radius:14px;padding:10px 12px;box-shadow:0 8px 24px rgb(32 56 46/.16)}
+body.telegram-apple .res-submit-bar{bottom:10px}
+.res-summary{display:flex;flex-direction:column;gap:1px;min-width:0}
+.res-summary b{font-size:16px;white-space:nowrap}
+.res-summary span{font-size:12px;color:var(--hp-secondary);white-space:nowrap}
+.res-submit{flex:none;margin-left:auto;min-height:52px;padding:12px 20px;border-radius:12px;font-size:16px;background:var(--hp-action)}
+@media(max-width:430px){.res-card{padding:16px 12px}.res-times-row{gap:6px}.res-time{font-size:14px}.res-submit{padding:12px 14px}}

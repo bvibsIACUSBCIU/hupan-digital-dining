@@ -6,10 +6,10 @@ const dining=read('dist/client/dining.js');
 assert(!dining.includes("String(o.cancel_requested_at).replace('T',' ')"),'raw ms timestamp still rendered');
 assert(dining.includes("new Date(Number(o.cancel_requested_at))")&&dining.includes("timeZone:'Asia/Dubai'"),'cancel time not formatted in Dubai tz');
 // 订位午/晚市分组（17:00 界）
-assert(dining.includes("slot.time<'17:00'")&&dining.includes('res-group'), 'lunch/dinner grouping missing');
-assert(dining.includes("T('Lunch','午市 · Lunch')")&&dining.includes("T('Dinner','晚市 · Dinner')"),'group titles missing');
+assert(dining.includes("slot.time<'17:00'")&&dining.includes('res-group')&&dining.includes('data-period'), 'lunch/dinner grouping missing');
+assert(dining.includes("T('Lunch','午餐')")&&dining.includes("T('Dinner','晚餐')")&&dining.includes('resSeg'),'segment toggle missing (v71 design 07)');
 const dcss=read('dist/client/dining.css');
-assert(dcss.includes('.res-group-title')&&dcss.includes('.res-times-row'),'group css missing');
+assert(dcss.includes('.res-times-row')&&dcss.includes('.res-seg'),'group css missing');
 const ops=read('dist/client/operations-ui.js');
 // 待取消审批队列片仅老板/店长可见
 assert(ops.includes("const canCancel=['owner','manager'].includes(data.role)"),'cancel chip gate missing');
