@@ -75,7 +75,7 @@ try{
  /* ---- savePolicy：未显式指定时可收订金默认定版；显式 non_refundable 可存 ---- */
  const v2=await call(tablesApi,tRoot+'/policy','manager',{tableId:'VIP-2',minimumFils:310000,depositFils:50000,collectable:true,activate:true});
  assert.equal(db.prepare('SELECT forfeiture FROM seating_policies WHERE table_id=? AND version=?').get('VIP-2',v2.version).forfeiture,'non_refundable','未指定时默认定版');
- const v3=await call(tablesApi,tRoot+'/policy','owner',{tableId:'VIP-2',minimumFils:310000,depositFils:50000,collectable:true,forfeiture:'non_refundable',activate:true});
+ const v3=await call(tablesApi,tRoot+'/policy','manager',{tableId:'VIP-2',minimumFils:310000,depositFils:50000,collectable:true,forfeiture:'non_refundable',activate:true});
  assert.equal(db.prepare('SELECT forfeiture FROM seating_policies WHERE table_id=? AND version=?').get('VIP-2',v3.version).forfeiture,'non_refundable');
 
  /* ---- 确认快照：携带新口径；之后改政策不回写旧预约 ---- */
@@ -88,7 +88,7 @@ try{
  assert.equal(row.policy_forfeiture,'non_refundable','确认快照应携带定版口径');
  assert.equal(confirmed.reservation.policy_forfeiture,'non_refundable','顾客视图应透出订金口径');
  assert.equal(confirmed.reservation.deposit_fils,50000,'顾客视图应透出订金金额（付款前可见规则）');
- await call(tablesApi,tRoot+'/policy','owner',{tableId:'VIP-2',minimumFils:320000,depositFils:60000,collectable:true,forfeiture:'refundable',activate:true});
+ await call(tablesApi,tRoot+'/policy','manager',{tableId:'VIP-2',minimumFils:320000,depositFils:60000,collectable:true,forfeiture:'refundable',activate:true}); /* 店长可另立新版本，旧快照仍不回写 */
  const after=stored(bk.id);
  assert.equal(after.policy_forfeiture,'non_refundable','旧快照不得被新政策版本回写');
  assert.equal(after.policy_version,row.policy_version);

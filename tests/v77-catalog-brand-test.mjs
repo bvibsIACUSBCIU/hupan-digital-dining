@@ -83,9 +83,9 @@ assert.equal((await retrieveKnowledge(e,'北京烤鸭全聚德')).length,0,'draf
 assert.equal(publicationIssue('联系','客服邮箱 hupan@yingji.me，电话 +971 58 588 6266'),null);
 assert.equal(publicationIssue('联系','客服邮箱 hupan@yingji.me，私人邮箱 someone@example.com'),'private_email');
 assert.equal(publicationIssue('联系','hupan@yingji.me / +971 50 000 0000'),'private_phone');
-// Owner can publish both drafts end-to-end (public facts only), then Qing finds them.
-assert.equal((await kreq('/api/operations/knowledge/publish','owner',{id:faqDoc.id,revision:1})).status,200);
-assert.equal((await kreq('/api/operations/knowledge/publish','owner',{id:brandDoc.id,revision:1})).status,200);
+// 店长可发布两份草稿（v78：发布权归店长，老板只读）。
+assert.equal((await kreq('/api/operations/knowledge/publish','manager',{id:faqDoc.id,revision:1})).status,200);
+assert.equal((await kreq('/api/operations/knowledge/publish','manager',{id:brandDoc.id,revision:1})).status,200);
 assert.ok((await retrieveKnowledge(e,'北京烤鸭全聚德')).some(x=>x.excerpt.includes('全聚德')));
 assert.ok((await retrieveKnowledge(e,'停车免费')).some(x=>x.excerpt.includes('免费停车 4 小时')));
 

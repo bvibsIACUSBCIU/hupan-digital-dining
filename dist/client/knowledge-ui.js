@@ -11,7 +11,7 @@ function kbError(x){return ({
  private_phone:t('标题或正文疑似包含私人号码，请移除后再发布。','Remove possible private numbers before publishing.'),
  private_identifier:t('标题或正文疑似包含订单或客户编号，请移除后再发布。','Remove order or guest identifiers before publishing.'),
  revision_conflict:t('资料已被其他人更新，已为你重新载入最新版，请核对后再保存。','Updated elsewhere; latest version reloaded. Review, then save again.'),empty_knowledge:t('请先补充可检索文字。','Add searchable text before publishing.'),invalid_file:t('文件格式不支持或超过8 MB。','Unsupported file or exceeds 8 MB.'),knowledge_limit:t('资料数量已达到上限。','Document limit reached.'),storage_unavailable:t('原始文件存储暂不可用。','Original file storage unavailable.')})[x]||reason(x)}
-function kbButtons(){const lock=kbBusy||kbExtracting,pub=window.kbCanPublish!==false;$('kbSave').disabled=lock;$('kbPublish').hidden=!pub;$('kbUnpublish').hidden=!pub;$('kbPublish').disabled=lock||!kbCurrent||kbDirty||!$('kbBody').value.trim();$('kbUnpublish').disabled=lock||!kbCurrent||kbCurrent.published_revision==null}
+function kbButtons(){const lock=kbBusy||kbExtracting||window.kbReadOnly===true,pub=window.kbCanPublish!==false;$('kbSave').disabled=lock;$('kbPublish').hidden=!pub;$('kbUnpublish').hidden=!pub;$('kbPublish').disabled=lock||!kbCurrent||kbDirty||!$('kbBody').value.trim();$('kbUnpublish').disabled=lock||!kbCurrent||kbCurrent.published_revision==null}
 function kbUpdateCount(){$('kbCount').textContent=$('kbBody').value.length.toLocaleString()+' / 18,000';kbButtons()}
 window.kbRender=()=>{
  $('kbSummary').innerHTML=[['资料总数','Documents',kbDocs.length],['已发布','Published',kbDocs.filter(d=>d.published_revision!=null).length],['待发布','Needs review',kbDocs.filter(d=>d.published_revision!==d.revision).length]].map(([a,b,n])=>'<div><strong>'+n+'</strong><small>'+t(a,b)+'</small></div>').join('');
@@ -73,6 +73,6 @@ b.onclick=async()=>{if(!kbCurrent||kbBusy)return;const title=kbCurrent.title;
 (function(){
  const note=document.createElement('p');note.className='note';note.id='kbStateNote';
  note.textContent=t('状态区分：草稿（未发布/已撤下）青瓷不用；已发布才检索；有未发布更改时顾客仍看旧版；保存/发布失败会明确提示且状态不变。营销可写草稿，发布/撤下需老板/店长。',
-  'States: drafts (unpublished/withdrawn) are not retrieved; only published text is; unpublished edits keep the old version live; failures are explicit and change nothing. Marketing drafts only; owner/manager publish/withdraw.');
+  'States: drafts (unpublished/withdrawn) are not retrieved; only published text is; unpublished edits keep the old version live; failures are explicit and change nothing. Marketing drafts only; the manager publishes/withdraws; the owner is read-only.');
  $('kbSummary')?.after(note);
 })();

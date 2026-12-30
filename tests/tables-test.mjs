@@ -68,7 +68,7 @@ await request(root+'/create','manager',{id:'A',area:'Hall',capacity:31},400);
 await request(root+'/create','waiter',{},403);
 await request('/api/commerce/table',null,{},405);
 assert.equal(logs(),0);
-for(const id of ['A','B','C'])await request(root+'/create','owner',{id,area:'Hall',capacity:4});
+for(const id of ['A','B','C'])await request(root+'/create','manager',{id,area:'Hall',capacity:4}); /* v78：桌台配置归店长 */
 await request(root+'/create','manager',{id:'a',area:'Hall',capacity:2},409);
 const start=await table('A');
 assert.equal((await list('waiter')).find(t=>t.id==='A').url,undefined);
@@ -144,7 +144,7 @@ assert.deepEqual(await mine('g2'),[['active','B']]);
 assert.deepEqual((await mine('g1')).sort(),[['cancel','A'],['other','B'],['past','A'],['preparing','B'],['ready','B'],['reject','A'],['reviewed','B'],['submitted','B']]); // prior finished orders remain visible
 await act('rotate',b,409,'manager');
 await act('rotate',merged,403);
-await act('rotate',merged,200,'owner');
+await act('rotate',merged,200,'manager');
 await scan(merged,'guest',404);
 const rotated=await table('B');
 assert.equal((await scan(rotated,'guest')).diningId,merged.diningId);

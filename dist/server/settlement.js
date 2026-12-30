@@ -1,4 +1,4 @@
-import {permitted} from './staff.js';
+import {permitted,canWrite} from './staff.js';
 import {settings} from './launch.js';
 import {logAudit,aed} from './audit.js';
 import {queueAlert} from './notifications.js';
@@ -251,6 +251,9 @@ export async function settlementApi(r,e,ctx) {
   const canView=permitted(staff,'financial_view'), canCollect=canView||permitted(staff,'cashier_collect');
   if (!canCollect) return bad('staff_permission_denied',403);
   if (r.method==='GET' && !canView) return bad('staff_permission_denied',403);
+  /* v78：老板只看不管——financial_view 只开读路径；收款登记/退款/外币登记等
+     一切 POST 写路径另须 canWrite（老板恒 false），店长与被授予 cashier_collect 者不受影响。 */
+  if (r.method==='POST' && !canWrite(staff)) return bad('staff_permission_denied',403);
   const manager=permitted(staff,'refund');
   if (path!==ROOT && path!==ROOT+'/export' && path!==FX) return bad('not_found',404);
   if (path===ROOT+'/export' && !manager) return bad('staff_permission_denied',403);

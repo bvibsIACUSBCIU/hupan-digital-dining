@@ -9,6 +9,15 @@
 
 ## 本次 AI 维护更新
 
+### 2026-12-31 v78 四项拍板落地（本地集成分支，未部署、未 push；Beta 2026-12-31 00:07 拍板）
+
+1. **E-P2-01 修复**：`service.js` notify() 与 `schedule.js` 预约通知发送前校验 Telegram id 为纯数字；桌客合成 id 不再以 NaN chat_id 误发，`guest_notice` 记 `skipped`（原误报 `failed`）。回归：`tests/v78-table-guest-notice-test.mjs` + E 复现脚本验证零发送。
+2. **VAT 启用**：定价默认 `vatEnabled=true`、`vatRateBps=500`（菜单价不含税、结账另加、无服务费）。税基=小计−优惠（不含配送费）、half-up 舍入，沿用 `pricing.computeTotals`；关闭通道保留（店长经 `POST /api/operations/pricing`）。顾客端 `dining.js` 期望总额改走 `payableFils()`（与服务端同口径），结算页分行展示小计/优惠/VAT/配送费/应付总额，未启用时不显示 VAT 行；旧单 legacy 金额不变。回归：`tests/v78-vat-enabled-test.mjs`（堂食/自提/配送/优惠券四场景口径对齐）。
+3. **权限模型定版（覆盖 v52「店长=老板全等」与 C 草案）**：店长为系统最高权限（全权 + 员工管理 + 按人增授/收回）；新岗位（副店长/主管/副主管/领班）ROLE_MATRIX 草案值转为正式默认；老板改为只看不管——只读能力集 `operations/financial_view/alerts/reports/crm/loyalty/menu_view/knowledge`，一切写操作服务端 403（前端隐藏/置灰操作入口，员工页老板只读）。增减机制：`staff_access_profiles.revokes_json`（迁移 0047），effective=(默认 ∪ grants) − revokes，收回立即生效；高风险能力（退款、VAT 开关、订金没收口径偏离、改价核定、取消审批）仅店长；独立收银授权 `cashier_collect` 仍可由店长按人授予。回归：`tests/v78-permissions-test.mjs`（老板 17 个代表性写端点全 403、读端点全 200、增授/收回即时生效）。注意：新装库的「频道创建者认领老板」引导不变——首位店长须由既有店长指派或经数据库播种，老板账号本身不能再创建店长（待 Beta 确认引导口径）。
+4. **订金没收定版**：「一旦支付，不可取消；顾客违约不退。」可收订金政策 `forfeiture` 由 `undefined` 定版为 `non_refundable`（迁移 0046：存量可收政策回填 + 预约确认快照列 `guest_reservations.policy_forfeiture`，旧快照不回写）；系统仍不自动扣款（订金线下/POS 登记）。顾客预约卡、员工端政策与预约视图均双语明示「订金一经支付不可取消、取消或未到店不予退还」。回归：`tests/v78-deposit-forfeiture-test.mjs`。
+
+迁移链新增 0046、0047（分段号 [46,99] 总控段，`tests/muse-integration-migrations.mjs` 审计已同步）。前端资源钉 v77→v78。全量 44 个测试文件通过。未部署、未 push，线上仍为 v76。
+
 ### 2026-12-30 v77 五域并行开发集成（本地集成分支，未部署、未 push）
 
 五域分支（权限 C 0026 / 菜单品牌 D 0031 / 桌位预约 B 0036–0040 / 交易结算 A 0041 / QA E）已按 C→D→B→A→E 合入 `feat/muse-hupan-v76-integrate` 并完成总控接线：品牌档案路由、桌客凭证优先识别、收银门按 `cashier_collect` 分离（兼容 financial_view）、清台/换并桌显式撤销桌客凭证、公开目录透出 VAT 展示字段、顾客预约偏好区域。行为变更摘要见 README「v77 行为变更」。迁移链 0000–0041 空库全链与 0025 旧库升级演练通过（E 的 muse-integration 演练已按分段编号契约适配）；全量 39 个测试文件通过。注意：集成分支的 dining_tables 已扩展为 13 列，测试夹具写该表须用显式列名。VAT 开关默认关、岗位草案未启用、自助草稿禁售、订金没收规则未定——均保持关闭/草稿，待门店确认。未做真机（iPad/Telegram）验收，未部署，线上仍为 v76。

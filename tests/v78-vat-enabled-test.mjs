@@ -19,13 +19,13 @@ db.prepare('INSERT INTO restaurant_products(id,body,updated_at) VALUES (?,?,1)')
 db.exec("INSERT INTO dining_tables(id,area,capacity,enabled,code,dining_id) VALUES ('03','room',4,1,'code03','visit1')");
 db.prepare("INSERT INTO restaurant_coupons(code,discount_fils,minimum_fils,max_uses,expires_at,enabled,created_at,created_by) VALUES ('VAT10',1000,1,10,4102444800000,1,?,?)").run(Date.now(),'200');
 const seed=db.prepare("INSERT INTO staff_members(user_id,role,enabled,label,added_by,created_at,updated_at) VALUES (?,?,1,?,?,0,0)");
-seed.run('200','owner','Test owner','200');
+seed.run('200','manager','Test manager','200');
 const site='https://hupan-dining-vic.eth87666.chatgpt.site',env={DB,TELEGRAM_CHANNEL:'@HUPANDDUBAI'};
 const guest={id:'100',name:'TEST Guest',username:'testguest'};
 const admin={id:'200',name:'TEST Admin',username:'testadmin'};
 const ctx={SITE:site,json:(d,s=200)=>Response.json(d,{status:s}),bad:(code,s=400)=>Response.json({error:code},{status:s}),
  session:async r=>r.headers.get('X-Test-Identity')==='guest'?guest:null,
- staffSession:async r=>r.headers.get('X-Test-Identity')==='admin'?{...admin,role:'owner'}:null,
+ staffSession:async r=>r.headers.get('X-Test-Identity')==='admin'?{...admin,role:'manager'}:null, /* v78：VAT 开关归店长 */
  tg:async()=>({message_id:1})};
 async function req(path,who,body){
  const r=await operations(new Request(site+path,{method:body===undefined?'GET':'POST',headers:{'X-Test-Identity':who||'',origin:site,'content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})}),env,ctx);

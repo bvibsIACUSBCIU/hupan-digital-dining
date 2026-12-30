@@ -99,7 +99,7 @@ assert.ok(menu.some(x=>x.action==='sold_out'&&x.actor_role==='kitchen'),'厨房�
 
 db.exec("UPDATE restaurant_products SET body=json_set(body,'$.stock',NULL) WHERE id='test-dish'");
 // 营业设置：暂停开关 diff
-r=await call(launchApi,'/api/operations/launch/settings',owner,
+r=await call(launchApi,'/api/operations/launch/settings',manager,
  {live:true,paused:true,deliveryApproved:false,approved:true,opening:'12:00',closing:'23:00',slotMinutes:90,
   tables:[],deliveryFeeFils:5000,minDeliveryFils:0,deliveryArea:'',policyZh:'x',policyEn:'y',origin:null});
 assert.equal(r.status,200,r.text);
@@ -202,16 +202,16 @@ await mcall2('/api/marketing/delete',{id:draftB.j.id,confirm:true});
 assert.equal(imgStore.size,0,'草稿删除后引用图随之清理');
 
 // 知识保存/发布/删除
-const kctx={...ctx,staffSession:async()=>owner};
+const kctx={...ctx,staffSession:async()=>manager}; /* v78：知识保存/发布/删除为店长写操作 */
 const form=new FormData();form.set('title','TEST54 知识');form.set('category','brand');
 form.set('body','湖畔测试知识正文');form.set('revision','0');
 let resp=await knowledgeApi(new Request(SITE+'/api/operations/knowledge/save',
  {method:'POST',headers:{origin:SITE},body:form}),e,kctx);
 assert.equal(resp.status,200);
 const kid=(await resp.json()).id;
-r=await call(knowledgeApi,'/api/operations/knowledge/publish',owner,{id:kid,revision:1});
+r=await call(knowledgeApi,'/api/operations/knowledge/publish',manager,{id:kid,revision:1});
 assert.equal(r.status,200,r.text);
-r=await call(knowledgeApi,'/api/operations/knowledge/delete',owner,{id:kid,confirm:true});
+r=await call(knowledgeApi,'/api/operations/knowledge/delete',manager,{id:kid,confirm:true});
 assert.equal(r.status,200,r.text);
 assert.ok(rows("WHERE module='knowledge'").some(x=>x.action==='knowledge_publish'));
 assert.ok(rows("WHERE module='knowledge'").some(x=>x.action==='knowledge_delete'));
@@ -221,7 +221,7 @@ assert.ok(rows("WHERE module='knowledge'").some(x=>x.action==='knowledge_delete'
  const {createHash}=await import('node:crypto');
  const token='a'.repeat(64);
  db.prepare('INSERT INTO staff_sessions VALUES (?,?,?,?)')
-  .run(createHash('sha256').update(token).digest('hex'),'101',Date.now()+3600000,Date.now());
+  .run(createHash('sha256').update(token).digest('hex'),'102',Date.now()+3600000,Date.now()); /* v78：员工管理由店长会话执行（原老板会话） */
  const sctx={...ctx};
  const post=async(path,body)=>{
   const resp=await staffApi(new Request(SITE+path,{method:'POST',

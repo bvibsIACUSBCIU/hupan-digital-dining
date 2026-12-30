@@ -72,6 +72,9 @@ export async function knowledgeApi(r,e,ctx){
   return new Response(obj.body,{headers:{'content-type':'application/octet-stream','content-disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(d.file_name),'cache-control':'no-store','x-content-type-options':'nosniff'}})
  }
  if(p==='/api/operations/knowledge/save'&&method==='POST'){
+  /* v78：草稿保存是写操作——须 knowledge_publish（店长）或 knowledge_draft（营销）；
+     老板只有 'knowledge' 只读，不在此列。 */
+  if(!permitted(owner,'knowledge_publish')&&!permitted(owner,'knowledge_draft'))return ctx.bad('staff_permission_denied',403);
   if(Number(r.headers.get('content-length')||0)>maxFile+100000)return ctx.bad('file_too_large',413);
   let form;try{form=await r.formData()}catch{return ctx.bad('invalid_request',400)}
   let id=form.get('id')||'',title=text(form.get('title'),120),category=form.get('category'),raw=form.get('body'),body=typeof raw==='string'?raw.trim():'';

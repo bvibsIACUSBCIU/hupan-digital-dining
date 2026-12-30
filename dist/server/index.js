@@ -131,8 +131,8 @@ async function handler(r,e,execution){
    const cx=String(cb.data||'').match(/^hp_cx:([ar]):(order|reservation):([A-Za-z0-9-]{4,60})$/);
    if(cx&&cb.from?.id&&cb.message?.chat?.type==='private'&&cb.message.chat.id===cb.from.id){
     const member=e.DB?await e.DB.prepare('SELECT user_id AS id,role,label FROM staff_members WHERE user_id=? AND enabled=1').bind(String(cb.from.id)).first():null;
-    if(!member||!['owner','manager'].includes(member.role)){
-     await tg(e,'answerCallbackQuery',{callback_query_id:cb.id,text:'仅老板/店长可审批 / Owner or manager only',show_alert:true});
+    if(!member||member.role!=='manager'){
+     await tg(e,'answerCallbackQuery',{callback_query_id:cb.id,text:'仅店长可审批 / Manager only',show_alert:true});
      return json({ok:true});
     }
     const action=cx[1]==='a'?'cancel_approve':'cancel_reject';

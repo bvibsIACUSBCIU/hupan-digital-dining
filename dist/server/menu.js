@@ -83,7 +83,7 @@ export async function saveProduct(e,ctx,staff,raw){
   const old=prior?JSON.parse(prior.body):originals.get(product.id);
   const priceChanged=!!old&&old.priceFils!==product.priceFils;
   const oldPending=old?.pendingPriceFils??null;
-  const managerRole=staff.role==='owner'||staff.role==='manager';
+  const managerRole=staff.role==='manager'; /* v78：改价核定仅店长（老板只读） */
   // 厨房仅可售罄/恢复供应（改库存），其余字段与现行菜品不一致即拒绝。
   if(staff.role==='kitchen'){
     if(!old||priceChanged||product.name!==old.name||product.nameZh!==old.nameZh||product.active!==old.active||product.approved!==old.approved)

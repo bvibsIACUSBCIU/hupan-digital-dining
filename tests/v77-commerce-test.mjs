@@ -17,7 +17,7 @@ const guest={id:'100',name:'TEST Guest',username:'testguest'};
 const admin={id:'200',name:'TEST Admin',username:'testadmin'};
 const ctx={SITE:site,json:(d,s=200)=>Response.json(d,{status:s}),bad:(code,s=400)=>Response.json({error:code},{status:s}),
  session:async r=>r.headers.get('X-Test-Identity')==='guest'?guest:null,
- staffSession:async r=>r.headers.get('X-Test-Identity')==='admin'?{...admin,role:'owner'}:r.headers.get('X-Test-Identity')==='cashier'?{id:'202',role:'cashier'}:null,
+ staffSession:async r=>r.headers.get('X-Test-Identity')==='admin'?{...admin,role:'manager'} /* v78：定价/代录/财务操作者=店长 */:r.headers.get('X-Test-Identity')==='cashier'?{id:'202',role:'cashier'}:null,
  tg:async()=>({message_id:1})};
 async function req(path,who,body){
  const fn=path.startsWith('/api/operations/settlement')?settlementApi:path.startsWith('/api/operations/finance')?financeApi:operations;

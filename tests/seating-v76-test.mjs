@@ -140,8 +140,8 @@ try{
  await call(tablesApi,tRoot+'/policy','waiter',{tableId:'VIP-3',minimumFils:1},403);
  const v2=await call(tablesApi,tRoot+'/policy','manager',{tableId:'VIP-3',minimumFils:310000,depositFils:50000,collectable:true,activate:true});
  assert.equal(v2.version,2);
- await call(tablesApi,tRoot+'/policy','manager',{tableId:'VIP-3',minimumFils:310000,depositFils:50000,forfeiture:'refundable'},403);
- const v3=await call(tablesApi,tRoot+'/policy','owner',{tableId:'VIP-3',minimumFils:310000,depositFils:50000,collectable:true,forfeiture:'refundable',activate:true});
+ await call(tablesApi,tRoot+'/policy','owner',{tableId:'VIP-3',minimumFils:310000,depositFils:50000,forfeiture:'refundable'},403); /* v78：老板只读，偏离定版更不可 */
+ const v3=await call(tablesApi,tRoot+'/policy','manager',{tableId:'VIP-3',minimumFils:310000,depositFils:50000,collectable:true,forfeiture:'refundable',activate:true}); /* v78：没收口径偏离守卫改认店长 */
  assert.equal(v3.version,3);
  const policies=(await call(tablesApi,tRoot+'/policies','manager')).policies.filter(p=>p.tableId==='VIP-3');
  assert.equal(policies.length,3);

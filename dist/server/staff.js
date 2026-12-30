@@ -4,10 +4,14 @@ import {verifyWidget,issueTableGuest,revokeTableGuests,listTableGuests} from './
 import {logAudit,logDiff} from './audit.js';
 const channel=e=>/^@[a-zA-Z][a-zA-Z0-9_]{4,31}$/.test(e.TELEGRAM_CHANNEL||'')?e.TELEGRAM_CHANNEL:null;
 /* v77 (Agent C) 岗位体系：老板独立；店长为门店最高管理；副店长/主管/副主管/领班为
-   「配置草案」角色（DRAFT_ROLES）——权限集先按最小授权落地，门店正式确认前不自动套用到
-   任何存量员工（存量账号 review_state='legacy'，不自动升降权，只能由老板/店长人工指派）。
-   收银改为「独立授予」能力 cashier_collect：不属于任何角色的默认清单，由老板/店长按人授予，
-   与退款能力 refund 分离（收款≠退款）。营销能力 marketing 同样可按人委派。 */
+   岗位角色（DRAFT_ROLES）——其 ROLE_MATRIX 默认值自 v78 起为正式默认（Beta 2026-12-31），
+   存量账号 review_state='legacy' 仍不自动升降权，只能由店长人工指派。
+   收银改为「独立授予」能力 cashier_collect：不属于任何角色的默认清单，由店长按人授予，
+   与退款能力 refund 分离（收款≠退款）。营销能力 marketing 同样可按人委派。
+   v78 权限模型（Beta 2026-12-31 拍板，覆盖 v52「店长=老板全等」）：店长为系统最高权限
+   （全权 + 员工管理 + 按人增授/收回能力）；老板改为只看不管——仅只读能力集
+   （OWNER_VIEW），一切写操作由服务端拒绝（canWrite=false）。店长可在角色默认之上
+   按人增授（grants）或收回（revokes，迁移 0047）单项能力，收回立即生效。 */
 const ROLES=['manager','deputy_manager','supervisor','deputy_supervisor','lead','cashier_waiter','waiter','cashier','kitchen','marketing'];
 const STAFF_ROLES=['owner',...ROLES];
 export const DRAFT_ROLES=['deputy_manager','supervisor','deputy_supervisor','lead'];
@@ -43,15 +47,20 @@ function cookie(r,key){return (r.headers.get('cookie')||'').split(';').map(x=>x.
 function setCookie(key,value,age){return key+'='+value+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+age}
 const sessionCookie=(v,age)=>setCookie('hp_staff_session',v,age);
 export const STAFF_SESSION_SECONDS=12*3600;
-// v52 角色权限（Beta 2026-12-29 修订）：店长与老板功能全等（仅员工管理层级受限，见 staffApi）；
-// 收银/服务员/收银兼服务员原「查看」全部可编辑；硬边界：取消审批、员工管理、营业正式开关、
-// 退款/收款更正、营销与知识发布仅老板/店长（营销角色可发营销与知识草稿）；改价前线提交待审。
+// v78 角色权限（Beta 2026-12-31 定版）：店长全权且为最高权限；老板只读（OWNER_VIEW）；
+// 其余岗位沿用 C 的 ROLE_MATRIX 草案值作为正式默认，店长可按人增授/收回（见下）。
+// 硬边界：退款、取消审批、员工管理、设置（含 VAT 开关）、知识发布、改价核定仅店长；
+// 独立收银授权 cashier_collect 可由店长授予服务员/主管等岗位（与 refund 分离）。
 const FULL=['operations','manage_orders','manage_reservations','financial_view','refund','alerts','marketing','staff','menu','settings','crm','loyalty','knowledge','knowledge_publish','cancel_approve','reports'];
+/* 老板只读集：运营总览、财务报表、审计（另由 auditApi 角色门把关）、通知、CRM、
+   会员与券（只读端点）、菜单查看、知识库查看。凡写端点复用了其中某个能力作门
+   （收款登记、券管理、知识草稿保存、桌客凭证），都在各写路径另加 canWrite/专属能力校验。 */
+const OWNER_VIEW=['operations','financial_view','alerts','reports','crm','loyalty','menu_view','knowledge'];
 const FRONTLINE=['operations','manage_orders','manage_reservations','financial_view','alerts','menu','crm','loyalty'];
 export const rolePermissions={
- owner:FULL,
+ owner:OWNER_VIEW,
  manager:FULL,
- /* 草案角色：高风险审批（refund/cancel_approve/staff/settings/knowledge_publish）一律不给，待门店确认。 */
+ /* 新岗位正式默认：高风险审批（refund/cancel_approve/staff/settings/knowledge_publish）一律不给。 */
  deputy_manager:['operations','manage_orders','manage_reservations','financial_view','alerts','marketing','menu','crm','loyalty','knowledge','reports'],
  supervisor:[...FRONTLINE,'reports'],
  deputy_supervisor:FRONTLINE,
@@ -64,11 +73,20 @@ export const rolePermissions={
 };
 export const ALL_CAPABILITIES=[...new Set([...Object.values(rolePermissions).flat(),...GRANTABLE_CAPABILITIES])];
 export const isManagerRole=role=>role==='owner'||role==='manager';
+/* v78：老板只看不管的统一写门。写路径凡以只读能力（financial_view/operations/
+   loyalty 等）作入口门的，必须叠加 canWrite，老板一律 false；纯读端点不加。 */
+export const canWrite=staff=>!!staff&&staff.role!=='owner';
 export const parseGrants=raw=>{try{const g=JSON.parse(raw||'[]');return Array.isArray(g)?[...new Set(g.filter(x=>GRANTABLE_CAPABILITIES.includes(x)))]:[]}catch{return[]}};
+/* 可收回能力：任一已知能力都可由店长按人收回（在默认权限之上做减法）；
+   收回存 staff_access_profiles.revokes_json（迁移 0047），与 grants 相反、不落日志外字段。 */
+export const REVOKABLE_CAPABILITIES=ALL_CAPABILITIES;
+export const parseRevokes=raw=>{try{const g=JSON.parse(raw||'[]');return Array.isArray(g)?[...new Set(g.filter(x=>ALL_CAPABILITIES.includes(x)))]:[]}catch{return[]}};
 export const parseScope=raw=>{try{const s=JSON.parse(raw||'{}')||{};const list=k=>Array.isArray(s[k])?[...new Set(s[k].filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim().slice(0,40)))].slice(0,60):[];
  return {areas:list('areas'),tables:list('tables')}}catch{return {areas:[],tables:[]}}};
 export const effectiveCapabilities=staff=>{if(!staff)return[];const base=rolePermissions[staff.role]||[];
- return [...new Set([...base,...(Array.isArray(staff.grants)?staff.grants:parseGrants(staff.grants_json))])]};
+ const granted=Array.isArray(staff.grants)?staff.grants:parseGrants(staff.grants_json);
+ const revoked=Array.isArray(staff.revokes)?staff.revokes:parseRevokes(staff.revokes_json);
+ return [...new Set([...base,...granted])].filter(c=>!revoked.includes(c))};
 /* 未知能力默认拒绝：不在 ALL_CAPABILITIES 内、或角色与授予均未包含 → false。前端隐藏不算权限。 */
 export const permitted=(staff,permission)=>!!staff&&ALL_CAPABILITIES.includes(permission)&&effectiveCapabilities(staff).includes(permission);
 /* ---- 三类主体统一授权契约 allowed(actor, capability, scope)（A/B/D 接线入口） ----
@@ -126,7 +144,10 @@ export async function ensureAccessSchema(e){
  if(!e?.DB||accessEnsured.has(e.DB))return;
  await e.DB.prepare(`CREATE TABLE IF NOT EXISTS staff_access_profiles (user_id TEXT PRIMARY KEY NOT NULL,
   grants_json TEXT NOT NULL DEFAULT '[]', scope_json TEXT NOT NULL DEFAULT '{}', station TEXT NOT NULL DEFAULT '',
-  review_state TEXT NOT NULL DEFAULT 'legacy', updated_at INTEGER NOT NULL DEFAULT 0)`).run();
+  review_state TEXT NOT NULL DEFAULT 'legacy', updated_at INTEGER NOT NULL DEFAULT 0,
+  revokes_json TEXT NOT NULL DEFAULT '[]')`).run();
+ /* 0047 之前的库补列（迁移 0047 同义；重复补列报错忽略）。 */
+ await e.DB.prepare(`ALTER TABLE staff_access_profiles ADD COLUMN revokes_json TEXT NOT NULL DEFAULT '[]'`).run().catch(()=>{});
  await e.DB.prepare(`CREATE TABLE IF NOT EXISTS table_guest_sessions (token_hash TEXT PRIMARY KEY NOT NULL,
   table_id TEXT NOT NULL, dining_id TEXT NOT NULL, issued_by TEXT NOT NULL, created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL, revoked_at INTEGER)`).run();
@@ -137,18 +158,18 @@ export async function ensureAccessSchema(e){
 }
 export async function staffAccessProfile(e,userId){
  await ensureAccessSchema(e).catch(()=>{});
- const p=await e.DB.prepare('SELECT grants_json,scope_json,station,review_state FROM staff_access_profiles WHERE user_id=?')
+ const p=await e.DB.prepare('SELECT grants_json,scope_json,station,review_state,revokes_json FROM staff_access_profiles WHERE user_id=?')
   .bind(String(userId)).first().catch(()=>null);
- return {grants:parseGrants(p?.grants_json),scope:parseScope(p?.scope_json),station:p?.station||'',
+ return {grants:parseGrants(p?.grants_json),revokes:parseRevokes(p?.revokes_json),scope:parseScope(p?.scope_json),station:p?.station||'',
   review_state:REVIEW_STATES.includes(p?.review_state)?p.review_state:'legacy',
-  grants_json:p?.grants_json||'[]',scope_json:p?.scope_json||'{}'};
+  grants_json:p?.grants_json||'[]',revokes_json:p?.revokes_json||'[]',scope_json:p?.scope_json||'{}'};
 }
 export async function staffSession(r,e){
  if(!e.DB)return null;const v=cookie(r,'hp_staff_session');if(!/^[0-9a-f]{64}$/.test(v))return null;
  const u=await e.DB.prepare("SELECT staff_members.user_id AS id,staff_members.role,staff_members.label,staff_members.telegram_name AS name,staff_members.telegram_username AS username FROM staff_sessions JOIN staff_members ON staff_members.user_id=staff_sessions.user_id WHERE token_hash=? AND expires_at>? AND enabled=1").bind(await hash(v),now()).first();
  if(!u||!STAFF_ROLES.includes(u.role))return null;
  const profile=await staffAccessProfile(e,u.id);
- return {...u,level:roleLevel(u.role),grants:profile.grants,scope:profile.scope,station:profile.station,review_state:profile.review_state};
+ return {...u,level:roleLevel(u.role),grants:profile.grants,revokes:profile.revokes,scope:profile.scope,station:profile.station,review_state:profile.review_state};
 }
 async function log(e,actor,action,target){
  await e.DB.prepare('INSERT INTO staff_access_log(id,actor,action,target,created_at) VALUES (?,?,?,?,?)').bind(crypto.randomUUID(),String(actor),action,String(target),now()).run();
@@ -205,7 +226,8 @@ export async function staffApi(r,e,ctx){
   const tableId=clean(x.tableId,40);
   if(!tableId)return bad('invalid_request');
   if(x.action==='revoke'){
-   if(!permitted(staff,'operations')&&!permitted(staff,'manage_orders'))return bad('staff_permission_denied',403);
+   /* v78：桌客凭证发行/撤销是写操作，只认 manage_orders（老板的 operations 为只读，不含写）。 */
+   if(!permitted(staff,'manage_orders'))return bad('staff_permission_denied',403);
    const t=await e.DB.prepare('SELECT area FROM dining_tables WHERE id=?').bind(tableId).first().catch(()=>null);
    if(!t)return bad('not_found',404);
    if(!scopeAllows(staff,{area:t.area,tableId}))return bad('staff_scope_denied',403);
@@ -213,7 +235,7 @@ export async function staffApi(r,e,ctx){
    await log(e,staff.id,'table_guest_revoke',tableId+' x'+n);
    return json({ok:true,revoked:n});
   }
-  if(!permitted(staff,'operations')&&!permitted(staff,'manage_orders'))return bad('staff_permission_denied',403);
+  if(!permitted(staff,'manage_orders'))return bad('staff_permission_denied',403);
   const t=await e.DB.prepare('SELECT area FROM dining_tables WHERE id=?').bind(tableId).first().catch(()=>null);
   if(!t)return bad('not_found',404);
   if(!scopeAllows(staff,{area:t.area,tableId}))return bad('staff_scope_denied',403);
@@ -229,15 +251,20 @@ export async function staffApi(r,e,ctx){
   if(!tableId)return bad('invalid_request');
   return json({sessions:await listTableGuests(e,tableId)});
  }
- if(!permitted(staff,'staff'))return bad('staff_permission_denied',403);
+ /* v78：员工管理写操作仅 'staff' 能力（店长）；老板只读——可查看矩阵/名单/预览/档口
+    映射，一切 POST 在此拒绝。未知路径仍回 404，不因权限门变成 403。 */
+ const canManageStaff=permitted(staff,'staff');
+ if(!['/api/staff/matrix','/api/staff/migration-preview','/api/staff/station-map','/api/staff/members','/api/staff/disable'].includes(p))return bad('not_found',404);
+ if(r.method==='GET'&&!(canManageStaff||staff.role==='owner'))return bad('staff_permission_denied',403);
+ if(r.method!=='GET'&&!canManageStaff)return bad('staff_permission_denied',403);
  if(p==='/api/staff/matrix'&&r.method==='GET')
-  return json({roles:ROLE_MATRIX,grantable:GRANTABLE_CAPABILITIES,stations:KITCHEN_STATIONS,reviewStates:REVIEW_STATES});
+  return json({roles:ROLE_MATRIX,grantable:GRANTABLE_CAPABILITIES,revokable:REVOKABLE_CAPABILITIES,stations:KITCHEN_STATIONS,reviewStates:REVIEW_STATES});
  if(p==='/api/staff/migration-preview'&&r.method==='GET'){
   /* 存量账号迁移预览（只读）：列出每位员工在新岗位体系中的位置与待审核状态，不做任何升降权。 */
   const x=await e.DB.prepare(`SELECT m.user_id,m.role,m.enabled,m.label,m.created_at,
-   p.grants_json,p.scope_json,p.station,COALESCE(p.review_state,'legacy') AS review_state
+   p.grants_json,p.revokes_json,p.scope_json,p.station,COALESCE(p.review_state,'legacy') AS review_state
    FROM staff_members m LEFT JOIN staff_access_profiles p ON p.user_id=m.user_id ORDER BY m.created_at`).all();
-  const members=(x.results||[]).map(m=>({...m,grants:parseGrants(m.grants_json),scope:parseScope(m.scope_json),
+  const members=(x.results||[]).map(m=>({...m,grants:parseGrants(m.grants_json),revokes:parseRevokes(m.revokes_json),scope:parseScope(m.scope_json),
    level:roleLevel(m.role),draftRole:DRAFT_ROLES.includes(m.role),
    note:m.review_state==='legacy'?'存量账号：权限保持现状，待老板审核确认（不自动升降权）':'已进入新体系审核流程'}));
   return json({members,summary:{total:members.length,legacy:members.filter(m=>m.review_state==='legacy').length,
@@ -259,10 +286,10 @@ export async function staffApi(r,e,ctx){
  }
  if(p==='/api/staff/members'&&r.method==='GET'){
   const x=await e.DB.prepare(`SELECT m.user_id,m.role,m.enabled,m.label,m.telegram_name,m.telegram_username,m.created_at,m.updated_at,
-   p.grants_json,p.scope_json,p.station,COALESCE(p.review_state,'legacy') AS review_state
+   p.grants_json,p.revokes_json,p.scope_json,p.station,COALESCE(p.review_state,'legacy') AS review_state
    FROM staff_members m LEFT JOIN staff_access_profiles p ON p.user_id=m.user_id ORDER BY m.created_at`).all();
   const logs=await e.DB.prepare('SELECT actor,action,target,created_at FROM staff_access_log ORDER BY created_at DESC LIMIT 100').all();
-  return json({members:(x.results||[]).map(m=>({...m,grants:parseGrants(m.grants_json),scope:parseScope(m.scope_json),level:roleLevel(m.role)})),logs:logs.results||[]})
+  return json({members:(x.results||[]).map(m=>({...m,grants:parseGrants(m.grants_json),revokes:parseRevokes(m.revokes_json),scope:parseScope(m.scope_json),level:roleLevel(m.role)})),logs:logs.results||[]})
  }
  if(p==='/api/staff/members'&&r.method==='POST'){
   let x;try{x=await r.json()}catch{return bad('invalid_request')}
@@ -270,28 +297,31 @@ export async function staffApi(r,e,ctx){
   if(!TELEGRAM_ID.test(id)||!Number.isSafeInteger(Number(id))||!STAFF_ROLES.includes(role)||!label||id===staff.id)return bad('invalid_staff');
   const existing=await e.DB.prepare('SELECT role,label,enabled FROM staff_members WHERE user_id=?').bind(id).first();
   const existingProfile=existing?await staffAccessProfile(e,id):null;
-  if(existing){existing.grants_json=existingProfile.grants_json;existing.scope_json=existingProfile.scope_json;
+  if(existing){existing.grants_json=existingProfile.grants_json;existing.revokes_json=existingProfile.revokes_json;existing.scope_json=existingProfile.scope_json;
    existing.station=existingProfile.station;existing.review_state=existingProfile.review_state}
-  // 层级守卫：非老板只能管理层级严格低于自己的账号（店长不可动老板/同级店长，与原规则等价并推广到新岗位）。
-  if(staff.role!=='owner'&&(roleLevel(role)>=roleLevel(staff.role)||(existing&&roleLevel(existing.role)>=roleLevel(staff.role))))return bad('staff_permission_denied',403);
-  /* 附加字段（独立授权/负责范围/档口/审核状态）：未提供 = 保持原值，绝不因普通改名/改角色而清空。
-     审核状态置 approved 仅老板可为；其余附加字段老板/店长可改（仍受层级守卫）。 */
-  const touchesAccess=['grants','scope','station','reviewState'].some(k=>x[k]!==undefined);
-  if(touchesAccess&&!isManagerRole(staff.role))return bad('staff_permission_denied',403);
+  // 层级守卫（v78）：员工管理由店长执行，且只能管理层级严格低于自己的账号
+  //（店长不可动老板/同级店长；老板只读，在上方写门已拒绝）。
+  if(staff.role!=='manager'||roleLevel(role)>=roleLevel(staff.role)||(existing&&roleLevel(existing.role)>=roleLevel(staff.role)))return bad('staff_permission_denied',403);
+  /* 附加字段（独立授权/收回/负责范围/档口/审核状态）：未提供 = 保持原值，绝不因普通改名/改角色而清空。
+     审核状态置 approved 仅店长可为；其余附加字段同由店长改（仍受层级守卫）。 */
+  const touchesAccess=['grants','revokes','scope','station','reviewState'].some(k=>x[k]!==undefined);
+  if(touchesAccess&&staff.role!=='manager')return bad('staff_permission_denied',403);
   if(x.reviewState!==undefined&&!REVIEW_STATES.includes(x.reviewState))return bad('invalid_staff');
-  if(x.reviewState==='approved'&&staff.role!=='owner')return bad('staff_permission_denied',403);
+  if(x.reviewState==='approved'&&staff.role!=='manager')return bad('staff_permission_denied',403);
   if(x.grants!==undefined&&(!Array.isArray(x.grants)||x.grants.some(g=>!GRANTABLE_CAPABILITIES.includes(g))))return bad('invalid_staff');
+  if(x.revokes!==undefined&&(!Array.isArray(x.revokes)||x.revokes.some(g=>!REVOKABLE_CAPABILITIES.includes(g))))return bad('invalid_staff');
   if(x.scope!==undefined&&(typeof x.scope!=='object'||x.scope===null||Array.isArray(x.scope)))return bad('invalid_staff');
   if(x.station!==undefined&&x.station!==''&&!STATION_IDS.includes(x.station))return bad('invalid_staff');
   const grants=x.grants!==undefined?[...new Set(x.grants)]:parseGrants(existing?.grants_json);
+  const revokes=x.revokes!==undefined?[...new Set(x.revokes)]:parseRevokes(existing?.revokes_json);
   const scope=x.scope!==undefined?parseScope(JSON.stringify(x.scope)):parseScope(existing?.scope_json);
   const station=x.station!==undefined?x.station:(existing?.station||'');
   const reviewState=x.reviewState!==undefined?x.reviewState:(existing?.review_state||'legacy');
   try{await e.DB.prepare('INSERT INTO staff_members(user_id,role,enabled,label,added_by,created_at,updated_at) VALUES (?,?,1,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET role=excluded.role,label=excluded.label,enabled=1,updated_at=excluded.updated_at').bind(id,role,label,staff.id,now(),now()).run()}catch(err){if(String(err).includes('last_owner'))return bad('last_owner',409);throw err}
-  await e.DB.prepare(`INSERT INTO staff_access_profiles(user_id,grants_json,scope_json,station,review_state,updated_at)
-   VALUES (?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET grants_json=excluded.grants_json,scope_json=excluded.scope_json,
+  await e.DB.prepare(`INSERT INTO staff_access_profiles(user_id,grants_json,revokes_json,scope_json,station,review_state,updated_at)
+   VALUES (?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET grants_json=excluded.grants_json,revokes_json=excluded.revokes_json,scope_json=excluded.scope_json,
    station=excluded.station,review_state=excluded.review_state,updated_at=excluded.updated_at`)
-   .bind(id,JSON.stringify(grants),JSON.stringify(scope),station,reviewState,now()).run();
+   .bind(id,JSON.stringify(grants),JSON.stringify(revokes),JSON.stringify(scope),station,reviewState,now()).run();
   // 角色变化后旧会话作废，员工必须重新登录。
   if(existing)await e.DB.prepare('DELETE FROM staff_sessions WHERE user_id=?').bind(id).run();
   await log(e,staff.id,existing?'staff_update':'staff_add',id+' '+role);
@@ -300,6 +330,7 @@ export async function staffApi(r,e,ctx){
     {field:'label',oldValue:existing?.label??null,newValue:label},
     {field:'enabled',oldValue:existing?.enabled??null,newValue:1},
     {field:'grants',oldValue:existing?parseGrants(existing.grants_json):null,newValue:grants},
+    {field:'revokes',oldValue:existing?parseRevokes(existing.revokes_json):null,newValue:revokes},
     {field:'station',oldValue:existing?.station??null,newValue:station},
     {field:'review_state',oldValue:existing?.review_state??null,newValue:reviewState}]);
   return json({ok:true})
@@ -309,7 +340,7 @@ export async function staffApi(r,e,ctx){
   const id=String(x.id||'');if(!TELEGRAM_ID.test(id)||id===staff.id)return bad('invalid_staff');
   const target=await e.DB.prepare('SELECT role,enabled,label FROM staff_members WHERE user_id=?').bind(id).first();
   if(!target||target.enabled!==1)return bad('not_found',404);
-  if(staff.role!=='owner'&&roleLevel(target.role)>=roleLevel(staff.role))return bad('staff_permission_denied',403);
+  if(staff.role!=='manager'||roleLevel(target.role)>=roleLevel(staff.role))return bad('staff_permission_denied',403);
   if(target.role==='owner'){const left=await e.DB.prepare("SELECT COUNT(*) AS n FROM staff_members WHERE role='owner' AND enabled=1 AND user_id<>?").bind(id).first();if(!left||left.n<1)return bad('last_owner',409)}
   let res;try{res=await e.DB.prepare('UPDATE staff_members SET enabled=0,updated_at=? WHERE user_id=? AND enabled=1').bind(now(),id).run()}catch(err){if(String(err).includes('last_owner'))return bad('last_owner',409);throw err}if(!res.meta?.changes)return bad('not_found',404);
   await e.DB.prepare('DELETE FROM staff_sessions WHERE user_id=?').bind(id).run();
