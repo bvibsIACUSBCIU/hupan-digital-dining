@@ -253,3 +253,6 @@ $('couponForm').onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries
   if(btn&&!btn.hidden)choosePanel(panel);
  });
 })();
+/* v70 语言切换：静态文案经统一 hpI18n（role-nav）交换并持久化；本页动态文案暂为中文。 */
+(()=>{const b=$('lang');if(!b)return;b.textContent=window.hpI18n?.lang==='en'?'中文':'EN';
+ b.onclick=()=>{const next=(window.hpI18n?.lang||'zh')==='zh'?'en':'zh';window.hpI18n?.set(next);b.textContent=next==='en'?'中文':'EN'};})();
