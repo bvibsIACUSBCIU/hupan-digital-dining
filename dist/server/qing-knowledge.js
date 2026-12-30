@@ -5,9 +5,14 @@ const fileTypes=/\.(pdf|docx|xlsx|txt|md|csv|json|png|jpg|jpeg|webp)$/i;
 const idValid=x=>typeof x==='string'&&/^[0-9a-f-]{36}$/.test(x);
 const maxBody=18000,maxFile=8*1024*1024;
 const text=(x,n)=>typeof x==='string'?x.trim().slice(0,n):'';
+// Structured allowlist of contacts the restaurant itself publishes for
+// guests (business reply 2026-12-30). Only these exact addresses may appear
+// in published knowledge; every other email stays blocked as private.
+export const publicEmails=new Set(['hupan@yingji.me']);
 // Check searchable text only. Original uploads stay private to the owner.
 export function publicationIssue(title,body){
- const s=(title+'\n'+body).normalize('NFKC').replace(/[\u200b-\u200d\ufeff]/g,'');
+ const raw=(title+'\n'+body).normalize('NFKC').replace(/[\u200b-\u200d\ufeff]/g,'');
+ const s=[...publicEmails].reduce((t,mail)=>t.split(mail).join(' '),raw);
  if(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/i.test(s))return 'private_email';
  // The two public restaurant lines also appear in the guest contact panel.
  const publicLines=new Set(['971585886266','97145761932']);
@@ -67,6 +72,9 @@ export async function knowledgeApi(r,e,ctx){
   return new Response(obj.body,{headers:{'content-type':'application/octet-stream','content-disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(d.file_name),'cache-control':'no-store','x-content-type-options':'nosniff'}})
  }
  if(p==='/api/operations/knowledge/save'&&method==='POST'){
+  /* v78：草稿保存是写操作——须 knowledge_publish（店长）或 knowledge_draft（营销）；
+     老板只有 'knowledge' 只读，不在此列。 */
+  if(!permitted(owner,'knowledge_publish')&&!permitted(owner,'knowledge_draft'))return ctx.bad('staff_permission_denied',403);
   if(Number(r.headers.get('content-length')||0)>maxFile+100000)return ctx.bad('file_too_large',413);
   let form;try{form=await r.formData()}catch{return ctx.bad('invalid_request',400)}
   let id=form.get('id')||'',title=text(form.get('title'),120),category=form.get('category'),raw=form.get('body'),body=typeof raw==='string'?raw.trim():'';

@@ -10,17 +10,17 @@ for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>
 for(const f of readdirSync(new URL('../dist/client',import.meta.url)).filter(x=>x.endsWith('.html'))){
   const src=read('dist/client/'+f);
   assert(!src.includes('v46'),f+' still references v45');
-  for(const m of src.matchAll(/\?v=(\d+)/g))assert.equal(m[1],'76',f+' has ?v='+m[1]);
+  for(const m of src.matchAll(/\?v=(\d+)/g))assert.equal(m[1],'78',f+' has ?v='+m[1]);
 }
 const index=read('dist/client/index.html');
-assert(index.includes('data-release="76"')&&index.includes('/v76/app.js?v=76')&&index.includes('/v76/dining.js?v=76'));
-assert(index.indexOf('confirm-modal.js')<index.indexOf('/v76/app.js'));
+assert(index.includes('data-release="78"')&&index.includes('/v78/app.js?v=78')&&index.includes('/v78/dining.js?v=78'));
+assert(index.indexOf('confirm-modal.js')<index.indexOf('/v78/app.js'));
 assert(read('dist/server/index.js').includes('versionedScript'),'worker serves versioned scripts');
 // v60 admin shell on every management page, legacy entries converged.
 for(const f of ['operations.html','tables.html','settlement.html','marketing.html','launch.html','audit.html','staff.html','reservations.html','staff-login.html']){
   const src=read('dist/client/'+f);
-  assert(src.includes('/admin.css?v=76'),f+' missing admin.css');
-  assert(src.includes('/role-nav.js?v=76'),f+' missing role shell');
+  assert(src.includes('/admin.css?v=78'),f+' missing admin.css');
+  assert(src.includes('/role-nav.js?v=78'),f+' missing role shell');
 }
 const shell=read('dist/client/role-nav.js');
 assert(shell.includes('hp-shell-nav')&&shell.includes('shortcutBlocked')&&shell.includes('pushLayer')&&shell.includes('aria-current'));
@@ -82,7 +82,9 @@ assert(read('dist/client/reservations.html').includes('/staff-login?next=reserva
 // v60 defect fixes: coupon checkout entry, marketing image delete, pending price keeps dish visible.
 const diningV60=read('dist/client/dining.js');
 assert(diningV60.includes('couponBox')&&diningV60.includes("commerce('coupon'")&&diningV60.includes("commerce('coupons'")&&diningV60.includes('coupon_code:couponDiscount()'),'checkout must offer coupon code + available coupons and send coupon_code');
-assert(diningV60.includes('expected_total_fils:cartTotal()-couponDiscount()'),'expected total must net the coupon discount');
+/* v78 更新（Beta 2026-12-31 启用 VAT）：期望总额改走 payableFils()——小计-优惠+VAT，
+   与服务端 computeTotals 同口径；原断言核对的「净优惠」语义已并入 payableFils。 */
+assert(diningV60.includes('expected_total_fils:payableFils()'),'expected total must use payableFils (subtotal - coupon discount + VAT)');
 assert(read('dist/server/loyalty.js').includes("/api/commerce/coupons"),'guest available-coupons endpoint');
 assert(read('dist/server/index.js').includes("'/api/commerce/coupons'"),'coupons route wired');
 const mktSrv=read('dist/server/marketing.js');

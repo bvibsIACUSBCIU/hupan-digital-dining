@@ -74,7 +74,7 @@ for(const role of ['kitchen','marketing']) {
   await post(trial,403,role);
 }
 assert.equal((await call('waiter')).status,200,'服务员可登记收款');
-assert.equal((await call('waiter',null,'/export')).status,403,'导出仅老板店长');
+assert.equal((await call('waiter',null,'/export')).status,403,'导出仅店长');
 assert.equal((await call('cashier',null,'/export')).status,403);
 assert.equal((await call('manager',null,'?day=2026-02-29')).status,400);
 const list=await report('trial',day,'cashier');
@@ -101,7 +101,7 @@ await post({...fix,reason:''},400,'manager');
 const fixed=await post(fix,200,'manager');
 assert.equal(fixed.settled,true);
 assert.equal(state('a').settled,1);
-await post(fix,409,'owner');
+await post(fix,409,'manager'); /* v78：更正/退款归店长 */
 const training=await report('trial');
 assert.equal(training.tickets[0].original_difference_fils,-1);
 assert.equal(training.total.received_fils,26000);
@@ -114,7 +114,7 @@ const exported=(await call('manager',null,'/export?mode=trial&day='+day)).data.t
 const receivedColumn=exported[0].split(',').indexOf('received_fils');
 assert.deepEqual(exported.slice(1).map(row=>row.split(',')[receivedColumn]).filter(n=>Number(n)>0),['26000']);
 run("UPDATE guest_orders SET status='completed' WHERE id IN ('a','b')");
-await post(refund(fixed.ticket_id,'trial'),200,'owner');
+await post(refund(fixed.ticket_id,'trial'),200,'manager');
 assert.equal(state('b').settled,0);
 assert.equal(first("SELECT payment_status FROM guest_orders WHERE id='a'").payment_status,'not_collected');
 assert.equal(count('actual_receipts'),1);
@@ -150,7 +150,7 @@ assert.throws(()=>run(`INSERT INTO actual_refunds SELECT 'split',id,amount_fils,
 const reverse=refund(sale.ticket_id);
 for(const role of ['cashier','cashier_waiter']) await post(reverse,403,role);
 await post({...reverse,amount_fils:18000},400,'manager');
-await post({...reverse,mode:'trial'},409,'owner');
+await post({...reverse,mode:'trial'},409,'manager');
 db.exec(`CREATE TRIGGER test_refund BEFORE INSERT ON actual_refunds WHEN
  NEW.receipt_id=(SELECT id FROM actual_receipts WHERE order_id='d')
  BEGIN SELECT RAISE(ABORT,'invalid refund'); END;`);
@@ -159,7 +159,7 @@ assert.equal(count('actual_refunds'),1);
 assert.equal(state('c').settled,1);
 db.exec('DROP TRIGGER test_refund');
 await post(reverse,200,'manager');
-await post(reverse,409,'owner');
+await post(reverse,409,'manager');
 assert.equal(first("SELECT count(*) n FROM guest_orders WHERE payment_status='refunded' AND id IN ('c','d')").n,2);
 assert.equal(first('SELECT count(*) n FROM loyalty_points WHERE reversed_at IS NOT NULL').n,2);
 assert.equal((await report('live')).total.net_fils,26000);
@@ -167,7 +167,7 @@ const next=await report('live',today);
 assert.equal(next.total.refunded_fils,26000);
 assert.equal(next.total.net_fils,-26000);
 assert.equal(next.channels.card.pos_net_fils,-2000);
-let csv=(await call('owner',null,'/export?mode=live&day='+today)).data;
+let csv=(await call('manager',null,'/export?mode=live&day='+today)).data;
 assert(csv.includes("'=TEST-REF"));
 order('cod',3000,'live','visit',day,'delivery');
 await post({...live,ticket_no:'COD',allocations:[line('cod',3000)],amount_fils:3000,pos_items:[],method:'cash'});
@@ -183,7 +183,7 @@ assert.equal(offset.total.difference_fils,0);
 assert.equal(offset.total.disputes,2);
 assert.equal(offset.balanced,false,'opposite differences cannot clear each other');
 await post({...live,action:'correct',replaces:opposite.ticket_id,reason:'checked wrong batch',
-  ticket_no:'over',allocations:[line('e',6000)],amount_fils:6000,pos_items:[]},409,'owner');
+  ticket_no:'over',allocations:[line('e',6000)],amount_fils:6000,pos_items:[]},409,'manager');
 assert.equal(state('f').ticket_id,opposite.ticket_id,'a failed correction keeps the original dispute');
 // Live mode never accepts writes to the historical training ledger.
 order('training-write',100,'trial','visit',today,'pickup');

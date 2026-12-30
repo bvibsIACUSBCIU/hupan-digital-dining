@@ -2,6 +2,7 @@ import {categories,menu2026} from './catalog.js';
 import {products,allProducts,visibleProducts,saveProduct,importMenu,menuHistory} from './menu.js';
 export {products,safeProduct} from './menu.js';
 import {permitted} from './staff.js';
+import {pricingConfig,defaultPricing} from './pricing.js';
 import {logAudit,logDiff} from './audit.js';
 import {queueAlert} from './notifications.js';
 const defaults={live:false,paused:false,deliveryApproved:false,origin:null,opening:'12:00',closing:'23:00',slotMinutes:90,tables:[],deliveryFeeFils:5000,minDeliveryFils:0,deliveryArea:'',policyZh:'',policyEn:'',approved:false};
@@ -15,7 +16,10 @@ export async function menuCatalog(e){
 }
 export async function publicCatalog(e){
  const {cfg,items}=await menuCatalog(e);
- return {live:cfg.live,paused:cfg.paused,locationEnabled:!!cfg.origin,deliveryLive:cfg.live&&cfg.deliveryApproved,slotMinutes:90,minDeliveryFils:cfg.minDeliveryFils,deliveryArea:cfg.deliveryArea,policyZh:cfg.policyZh,policyEn:cfg.policyEn,categories,items:items.map(({updatedAt,printed,pendingPriceFils,...item})=>item)};
+ /* 总控接线：只透出 VAT 配置供前端展示（如「结账另加 5% VAT」提示），
+    是否计税仍由服务端 pricingConfig 在下单时决定，此处不开税、不改价。 */
+ const pricing=await pricingConfig(e).catch(()=>defaultPricing);
+ return {live:cfg.live,paused:cfg.paused,locationEnabled:!!cfg.origin,deliveryLive:cfg.live&&cfg.deliveryApproved,slotMinutes:90,minDeliveryFils:cfg.minDeliveryFils,deliveryArea:cfg.deliveryArea,policyZh:cfg.policyZh,policyEn:cfg.policyEn,vatEnabled:pricing.vatEnabled===true,vatRateBps:pricing.vatRateBps,categories,items:items.map(({updatedAt,printed,pendingPriceFils,...item})=>item)};
 }
 export const printedCatalog={categories,items:menu2026.filter(item=>item.active&&item.priceFils!=null)};
 async function input(r,max=40000){try{const t=await r.text();return t.length<=max?JSON.parse(t):null}catch{return null}}

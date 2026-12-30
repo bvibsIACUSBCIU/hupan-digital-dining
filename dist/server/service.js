@@ -5,6 +5,7 @@ import {checkCoupon} from './loyalty.js';
 import {queueAlert,guestNotice} from './notifications.js';
 import {permitted} from './staff.js';
 import {logAudit} from './audit.js';
+import {pricingConfig,computeTotals,retotalWithFee,MANUAL_SOURCES,isPlatformSource} from './pricing.js';
 
 const text=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
 const dispatch=o=>JSON.parse(o.dispatch_json||'{}');
@@ -14,9 +15,9 @@ export const visibleOrder=openOrder;
 export async function ensureCancelTable(e){await e.DB.prepare("CREATE TABLE IF NOT EXISTS cancel_requests(entity_type TEXT NOT NULL,entity_id TEXT NOT NULL,requested_at INTEGER NOT NULL,reason TEXT,PRIMARY KEY(entity_type,entity_id))").run()}
 export async function cancelPending(e,type,id){await ensureCancelTable(e);return e.DB.prepare('SELECT requested_at FROM cancel_requests WHERE entity_type=? AND entity_id=?').bind(type,id).first()}
 export function guestOrder(o){
- const {id,status,fulfil,preferred_time,subtotal_fils,fee_fils,total_fils,payment_method,payment_status,created_at,updated_at,staff_note,mode,reservation_id,discount_fils,coupon_code,table_id,pickup_date,delivered_at,cancel_requested_at}=o;
+ const {id,status,fulfil,source,preferred_time,subtotal_fils,fee_fils,total_fils,payment_method,payment_status,created_at,updated_at,staff_note,mode,reservation_id,discount_fils,coupon_code,table_id,pickup_date,delivered_at,cancel_requested_at,vat_fils,vat_rate_bps,pricing_version,external_order_id}=o;
  const d=dispatch(o);
- return {id,status,cancel_requested_at:cancel_requested_at||null,fulfil,preferred_time,subtotal_fils,fee_fils,total_fils,payment_method,payment_status,created_at,updated_at,staff_note,mode,reservation_id,discount_fils,coupon_code,table_id,pickup_date,delivered_at,
+ return {id,status,source:source||null,cancel_requested_at:cancel_requested_at||null,fulfil,preferred_time,subtotal_fils,fee_fils,total_fils,vat_fils:vat_fils||0,vat_rate_bps:vat_rate_bps||0,pricing_version:pricing_version||'legacy',external_order_id:external_order_id||null,external_paid:!!o.external_paid,payment_method,payment_status,created_at,updated_at,staff_note,mode,reservation_id,discount_fils,coupon_code,table_id,pickup_date,delivered_at,
  items:JSON.parse(o.items_json),feePending:!!d.pending,confirmFee:!!d.confirmFee,enRoute:!!d.driver&&!delivered_at};
 }
 /* v53 收银一步化：POS 开单号自动生成 日期(MMDD)-桌号/渠道-序号，如 1229-03-01；
@@ -62,10 +63,19 @@ async function notify(e,ctx,o,event){
  event=map[event]||event;
  if(o.mode!=='live'||o.entered_by||!['reviewed','preparing','ready','completed','cancelled','cancel_approved','cancel_rejected','rejected','dispatch','deliver'].includes(event))return;
  const task=async()=>{
+  /* E-P2-01：桌客（iPad 共享设备）订单的 user_id 是合成 id（table_guest:<桌>:<餐次>），
+     不是 Telegram 数字 id，没有可达的顾客 chat。发送前先校验为纯数字 id：
+     非数字一律跳过发送，guest_notice 记中性 'skipped'，不再以 NaN chat_id
+     发起必失败的请求、也不误报 'failed'。 */
+  const chatId=/^[0-9]+$/.test(String(o.user_id??''))?Number(o.user_id):null;
+  if(chatId===null){
+   await e.DB.prepare('UPDATE guest_orders SET guest_notice=? WHERE id=? AND updated_at=?').bind('skipped',o.id,o.updated_at).run();
+   return;
+  }
   let ok=false;
   try{
    const notice=guestNotice('order',event,{...o,items:JSON.parse(o.items_json||'[]'),confirmFee:!!dispatch(o).confirmFee},ctx.SITE);
-   const sent=await ctx.tg(e,'sendMessage',{chat_id:Number(o.user_id),text:notice.text,reply_markup:notice.reply_markup});
+   const sent=await ctx.tg(e,'sendMessage',{chat_id:chatId,text:notice.text,reply_markup:notice.reply_markup});
    ok=!!sent?.message_id;
   }catch{}
   await e.DB.prepare('UPDATE guest_orders SET guest_notice=? WHERE id=? AND updated_at=?').bind(ok?'sent':'failed',o.id,o.updated_at).run();
@@ -86,7 +96,18 @@ export async function submit(e,ctx,user,x,helpers,manual){
  if(cfg.paused)return bad('paused',409);
  if(cfg.live&&f==='delivery'&&!cfg.deliveryApproved)return bad('delivery_not_available',409);
  if(!['pickup','delivery','dinein'].includes(f)||!(cfg.live?x.acceptLive===true:x.acceptTrial===true))return bad('invalid_order');
- if(x.pay!=='cash'&&!(f==='delivery'&&x.pay==='card'))return bad('invalid_payment_method');
+ /* 渠道代录（员工端）：履约 fulfil 与来源 source 分开记。平台来源必须带平台单号，
+    平台已支付单不重计税、不收本店配送费、不走本店收款（见下方 totals 与 record）。 */
+ const source=manual?(MANUAL_SOURCES.includes(x.source)?x.source:'phone'):meta(x).source;
+ const platform=isPlatformSource(source);
+ const externalId=manual?text(x.external_order_id,80):'';
+ const externalPaid=platform&&x.external_paid===true;
+ if(platform&&!externalId)return bad('external_order_id_required');
+ if(externalId){
+  const dup=await e.DB.prepare('SELECT * FROM guest_orders WHERE source=? AND external_order_id=?').bind(source,externalId).first();
+  if(dup)return json({order:guestOrder(dup),reused:true});
+ }
+ if(x.pay!=='cash'&&!(f==='delivery'&&x.pay==='card')&&!platform)return bad('invalid_payment_method');
  const dine=f==='dinein',delivery=f==='delivery',c=dine?{name:'',phone:''}:contact(x);
  if(manual&&dine)return bad('table_scan_required',409);
  const lines=quoteItems(x.items,available,f);
@@ -116,7 +137,7 @@ export async function submit(e,ctx,user,x,helpers,manual){
  }
  let fee=0,address='',details=null;
  if(delivery){
-  if(sub<cfg.minDeliveryFils)return bad('minimum_order',409);
+  if(!platform&&sub<cfg.minDeliveryFils)return bad('minimum_order',409);
   const a=x.address,parts=['area','building','floor','unit'].map(k=>text(a?.[k],90));
   if(!parts.every(Boolean))return bad('invalid_address');
   const q=deliveryQuote(a,sub,false,cfg.origin);
@@ -125,11 +146,19 @@ export async function submit(e,ctx,user,x,helpers,manual){
   address=parts.join(' · ');fee=q.feeFils??0;
   details=JSON.stringify({km:q.km??null,pending:q.feeFils==null});
  }
- if(x.expected_total_fils!==sub+fee-discount)return bad('stock_or_price_changed',409);
+ /* 平台单：配送费由平台收取，本店不加；运费待核标记对平台单不适用。 */
+ if(platform){fee=0;if(details){const d0=JSON.parse(details);d0.pending=false;d0.platform=true;details=JSON.stringify(d0)}}
+ /* 金额唯一口径：pricing.computeTotals 产出快照，服务端重算并校验前端期望总额。
+    平台已支付单的总额已在平台侧含税结清，本店不再叠加 VAT。 */
+ const totals=computeTotals({subtotalFils:sub,discountFils:discount,feeFils:fee},
+  externalPaid?{...(await pricingConfig(e)),vatEnabled:false}:await pricingConfig(e));
+ if(x.expected_total_fils!==totals.total_fils)return bad('stock_or_price_changed',409);
  const m=meta(x),id='HP-'+crypto.randomUUID().toUpperCase(),now=Date.now();
  const record={id,user_id:uid,client_key:x.key,telegram_name:manual?'':text(user.name,120),telegram_username:manual?'':text(user.username,64),
- contact_name:c.name,phone:c.phone,fulfil:f,address,preferred_time:time,notes:text(x.note,800),items_json:JSON.stringify(lines),subtotal_fils:sub,fee_fils:fee,total_fils:sub+fee-discount,payment_method:x.pay,
- source:manual?(x.source==='whatsapp'?'whatsapp':'phone'):m.source,campaign:m.campaign,session_id:m.sid,created_at:now,updated_at:now,mode,reservation_id:reservationId,discount_fils:discount,coupon_code:coupon,
+ contact_name:c.name,phone:c.phone,fulfil:f,address,preferred_time:time,notes:text(x.note,800),items_json:JSON.stringify(lines),subtotal_fils:totals.subtotal_fils,fee_fils:totals.fee_fils,total_fils:totals.total_fils,payment_method:x.pay,
+ vat_fils:totals.vat_fils,vat_rate_bps:totals.vat_rate_bps,pricing_version:totals.pricing_version,
+ external_order_id:externalId||null,external_paid:externalPaid?1:0,payment_status:externalPaid?'collected':'not_collected',
+ source,campaign:m.campaign,session_id:m.sid,created_at:now,updated_at:now,mode,reservation_id:reservationId,discount_fils:discount,coupon_code:coupon,
  dining_id:table?.dining_id??null,table_id:table?.id??null,pickup_date:dine?null:day,dispatch_json:details,service_day:serviceDay,entered_by:manual?user.id:null};
  const keys=Object.keys(record);
  const tableGuard=dine?' AND EXISTS (SELECT 1 FROM dining_tables WHERE code=? AND dining_id=? AND enabled=1)':'';
@@ -142,6 +171,11 @@ export async function submit(e,ctx,user,x,helpers,manual){
   await e.DB.prepare('INSERT INTO guest_orders('+keys.join(',')+') SELECT '+keys.map(()=>'?').join(',')+' WHERE NOT EXISTS (SELECT 1 FROM guest_orders WHERE user_id=? AND client_key=?)'+tableGuard+intakeGuard).bind(...Object.values(record),uid,x.key,...tableArgs,Number(cfg.live),Number(cfg.live&&delivery)).run();
  }catch(err){
   for(const name of ['table_closed','coupon_unavailable','stock_or_price_changed'])if(String(err).includes(name))return bad(name,409);
+  /* 并发代录同平台单号：唯一索引兜底，命中后回读既有单按复用返回。 */
+  if(externalId&&/UNIQUE/i.test(String(err))){
+   const dup=await e.DB.prepare('SELECT * FROM guest_orders WHERE source=? AND external_order_id=?').bind(source,externalId).first();
+   if(dup)return json({order:guestOrder(dup),reused:true});
+  }
   throw err;
  }
  const o=await lookup();
@@ -162,7 +196,7 @@ export async function changeOrder(e,ctx,user,x,guest=false){
  if(!x||typeof x.id!=='string')return bad('invalid_request');
  const o=await e.DB.prepare('SELECT * FROM guest_orders WHERE id=?'+(guest?' AND user_id=? AND '+openOrder:'')).bind(x.id,...(guest?[user.id]:[])).first();
  if(!o)return bad('not_found',404);
- const d=dispatch(o),action=x.status,manager=['owner','manager'].includes(user.role);
+ const d=dispatch(o),action=x.status,manager=user.role==='manager'; /* v78：审批/特权动作仅店长 */
  const set={updated_at:Math.max(Date.now(),o.updated_at+1),last_actor:guest?'guest':'staff:'+user.id,last_action:action};
  if(guest){
   /* G16 交叉状态：普通取消申请待审批期间订单冻结（报告 §2.4/§5.4 冻结规则）。
@@ -215,10 +249,11 @@ export async function changeOrder(e,ctx,user,x,guest=false){
     if(await serviceDate(e,o.pickup_date,x.time)!==o.service_day||ts(o.pickup_date,x.time)<Date.now())return bad('outside_hours',409);
     set.preferred_time=x.time;
    }
-   if(o.fulfil==='delivery'){
+   if(o.fulfil==='delivery'&&!isPlatformSource(o.source)){
     const q=deliveryQuote({km:x.km,creek:x.creek===true,city:x.city===true,area:'verified',building:'verified',floor:'verified',unit:'verified'},o.subtotal_fils,true);
     if(q?.feeFils==null)return bad('outside_delivery_area',409);
-    set.fee_fils=q.feeFils;set.total_fils=o.subtotal_fils-o.discount_fils+q.feeFils;
+    /* 总额按订单快照口径重算（VAT 税基不含配送费，vat_fils 保持快照值）。 */
+    const rt=retotalWithFee(o,q.feeFils);set.fee_fils=rt.fee_fils;set.total_fils=rt.total_fils;
     set.dispatch_json=JSON.stringify({km:q.km,creek:x.creek===true,city:x.city===true,confirmFee:!o.entered_by&&(d.pending||o.fee_fils!==q.feeFils)});
    }
   }else if(action==='preparing'){
@@ -232,15 +267,32 @@ export async function changeOrder(e,ctx,user,x,guest=false){
    }
   }else if(action==='dispatch'){
    if(o.fulfil!=='delivery'||d.driver||!text(x.driver,80))return bad('invalid_transition',409);
-   set.dispatch_json=JSON.stringify({...d,driver:text(x.driver,80),startedAt:set.updated_at});
+   /* 已配置司机名单时只能分派在册在岗司机（名单为空时维持自由填写）；存规范名。 */
+   let driverName=text(x.driver,80);
+   const activeDrivers=(await pricingConfig(e)).drivers.filter(d=>d.active);
+   if(activeDrivers.length){
+    const match=activeDrivers.find(d=>d.name===driverName||d.id===driverName);
+    if(!match)return bad('unknown_driver',409);
+    driverName=match.name;
+   }
+   set.dispatch_json=JSON.stringify({...d,driver:driverName,startedAt:set.updated_at});
   }else if(action==='deliver'){
    if(o.delivered_at||(o.fulfil==='delivery'&&(!d.driver||!text(x.proof,100))))return bad('invalid_transition',409);
-   if(o.fulfil==='pickup'&&text(x.orderNumber,60).toUpperCase()!==o.id)return bad('order_number_required',409);
+   if(o.fulfil==='pickup'){
+    /* 自提核验防误交餐：完整订单号，或下单手机号后 4 位（同号多单时先经
+       /api/operations/pickup-lookup 选单，再逐单核验后 4 位）。 */
+    const digits=s=>String(s||'').replace(/\D/g,'');
+    const pv=digits(x.phone_verify);
+    const byNumber=text(x.orderNumber,60).toUpperCase()===o.id;
+    const byPhone=pv.length>=4&&digits(o.phone).slice(-4)===pv.slice(-4);
+    if(!byNumber&&!byPhone)return bad('order_number_required',409);
+   }
    if(o.fulfil==='delivery')set.dispatch_json=JSON.stringify({...d,proof:text(x.proof,100)});
    set.delivered_at=set.updated_at;
   }else if(action==='completed'){
    if(!o.delivered_at)return bad('handover_required',409);
-   if(!await e.DB.prepare('SELECT 1 FROM settlement_order_state WHERE order_id=? AND settled=1').bind(o.id).first())return bad('payment_required',409);
+   /* 平台已支付单的款项在平台侧结清，无本店小票，不要求 settlement 已结。 */
+   if(!o.external_paid&&!await e.DB.prepare('SELECT 1 FROM settlement_order_state WHERE order_id=? AND settled=1').bind(o.id).first())return bad('payment_required',409);
   }
   if(!['dispatch','deliver','release'].includes(action))set.status=action;
   if(text(x.note,500))set.staff_note=text(x.note,500);
@@ -276,6 +328,8 @@ export async function reviewCollect(e,ctx,user,x,collectTicket){
  let o=await e.DB.prepare('SELECT * FROM guest_orders WHERE id=?').bind(x.id).first();
  if(!o)return bad('not_found',404);
  if(o.payment_method==='usdt')return bad('invalid_transition',409);
+ /* 平台已支付单不得再走本店收款，避免重复收款。 */
+ if(o.external_paid)return bad('external_paid',409);
  if(await cancelPending(e,'order',o.id))return bad('cancel_pending',409);
  const settled=await e.DB.prepare('SELECT 1 FROM settlement_order_state WHERE order_id=? AND settled=1').bind(o.id).first();
  if(settled)return json({ok:true,already:true,pos_ref:o.pos_ref,status:o.status,settled:true});

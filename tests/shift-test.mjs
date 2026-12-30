@@ -52,8 +52,8 @@ const config=()=>db.prepare("INSERT OR REPLACE INTO restaurant_settings VALUES (
 config();
 const product={id:'dish',name:'TEST',nameZh:'演练',priceFils:12000,group:'chinese',active:true,approved:true,dinein:true,delivery:true,pickup:true,stock:3};
 db.prepare('INSERT INTO restaurant_products(id,body,updated_at) VALUES (?,?,1)').run(product.id,JSON.stringify(product));
-db.exec("INSERT INTO dining_tables VALUES ('A','Hall',4,1,'test','round1');INSERT INTO staff_members(user_id,role,added_by,created_at,updated_at) VALUES('10','owner','test',1,1)");
-const item=()=>({items:[{id:'dish',qty:1}],acceptLive:true,key:crypto.randomUUID(),fulfil:'dinein',code:'test',diningId:'round1',pay:'cash',expected_total_fils:12000});
+db.exec("INSERT INTO dining_tables(id,area,capacity,enabled,code,dining_id) VALUES ('A','Hall',4,1,'test','round1');INSERT INTO staff_members(user_id,role,added_by,created_at,updated_at) VALUES('10','owner','test',1,1)");
+const item=()=>({items:[{id:'dish',qty:1}],acceptLive:true,key:crypto.randomUUID(),fulfil:'dinein',code:'test',diningId:'round1',pay:'cash',expected_total_fils:12600});
 const order=(uid,x)=>call('commerce/orders',uid,x);
 const status=(who,id,status,extra)=>call('operations/status',who,{type:'order',id,status,...extra});
 const rows=()=>db.prepare('SELECT * FROM guest_orders').all();
@@ -98,8 +98,8 @@ for(const id of ids){
 assert.ok(rows().filter(x=>x.status==='ready').every(x=>x.guest_notice==='failed'));
 const clear=()=>call('operations/tables/clear','a',{id:'A',version:0});
 assert.equal((await clear()).status,409);
-const receipt={mode:'live',action:'collect',service_day:day,method:'card',ticket_no:'T1',amount_fils:26000,
- allocations:ids.map(order_id=>({order_id,amount_fils:12000})),pos_items:[{amount_fils:2000,reason:'TEST extra'}]};
+const receipt={mode:'live',action:'collect',service_day:day,method:'card',ticket_no:'T1',amount_fils:27200,
+ allocations:ids.map(order_id=>({order_id,amount_fils:12600})),pos_items:[{amount_fils:2000,reason:'TEST extra'}]};
 assert.equal((await call('operations/settlement','a',{action:'refund',mode:'live',ticket_id:'x',reference:'y'})).status,403,'服务员不可退款');
 assert.equal((await call('operations/settlement','c',receipt)).settled,true);
 assert.equal((await call('operations/settlement','c',receipt)).status,409);

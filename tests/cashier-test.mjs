@@ -20,7 +20,7 @@ const ctx={SITE:'https://test.invalid',json:(d,s=200)=>Response.json(d,{status:s
 const cashier={id:'202',role:'cashier'},kitchen={id:'201',role:'kitchen'};
 const today=new Date(Date.now()+4*3600000).toISOString().slice(0,10);
 const mmdd=today.slice(5,7)+today.slice(8,10);
-db.exec(`INSERT INTO dining_tables VALUES ('03','room',4,1,'code03','visit1'),('04','room',4,1,'code04','visit2')`);
+db.exec(`INSERT INTO dining_tables(id,area,capacity,enabled,code,dining_id) VALUES ('03','room',4,1,'code03','visit1'),('04','room',4,1,'code04','visit2')`);
 let seq=0;
 function order(id,{fulfil='dinein',total=5800,status='submitted',dining='visit1',table='03',pos=null}={}){
   seq++;

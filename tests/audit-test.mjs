@@ -46,7 +46,7 @@ const today=new Date(Date.now()+4*3600000).toISOString().slice(0,10);
  assert.equal(legacy.length,3,'桌台/员工/菜单历史回填');
  assert.ok(legacy.every(r=>r.actor_role==='owner'),'回填带角色');
  // 触发器：订单插入/流转自动富化（角色/旧新状态/来源）
- db.exec(`INSERT INTO dining_tables VALUES ('03','room',4,1,'code03','visit1')`);
+ db.exec(`INSERT INTO dining_tables(id,area,capacity,enabled,code,dining_id) VALUES ('03','room',4,1,'code03','visit1')`);
  db.prepare(`INSERT INTO guest_orders(id,user_id,client_key,telegram_name,telegram_username,contact_name,phone,
   fulfil,address,preferred_time,notes,items_json,subtotal_fils,fee_fils,total_fils,payment_method,status,source,
   created_at,updated_at,mode,dining_id,table_id,service_day,last_actor,last_action)
@@ -70,7 +70,7 @@ const manager={id:'102',role:'manager',label:'店长乙'};
 const cashier={id:'103',role:'cashier',label:'收银丙'};
 db.exec(`INSERT INTO staff_members VALUES ('101','owner',1,'老板甲','','','101',1,1),
  ('102','manager',1,'店长乙','','','101',1,1),('103','cashier',1,'收银丙','','','101',1,1);
- INSERT INTO dining_tables VALUES ('03','room',4,1,'code03',NULL),('04','room',4,1,'code04',NULL);
+ INSERT INTO dining_tables(id,area,capacity,enabled,code,dining_id) VALUES ('03','room',4,1,'code03',NULL),('04','room',4,1,'code04',NULL);
  INSERT INTO restaurant_settings VALUES (1,'{"live":true,"paused":false,"approved":true,"opening":"12:00","closing":"23:00","slotMinutes":90,"tables":[],"deliveryFeeFils":5000,"minDeliveryFils":0,"policyZh":"x","policyEn":"y"}',1);`);
 const as=staff=>({...ctx,staffSession:async()=>staff});
 async function call(handler,path,staff,body,method){
@@ -99,7 +99,7 @@ assert.ok(menu.some(x=>x.action==='sold_out'&&x.actor_role==='kitchen'),'厨房�
 
 db.exec("UPDATE restaurant_products SET body=json_set(body,'$.stock',NULL) WHERE id='test-dish'");
 // 营业设置：暂停开关 diff
-r=await call(launchApi,'/api/operations/launch/settings',owner,
+r=await call(launchApi,'/api/operations/launch/settings',manager,
  {live:true,paused:true,deliveryApproved:false,approved:true,opening:'12:00',closing:'23:00',slotMinutes:90,
   tables:[],deliveryFeeFils:5000,minDeliveryFils:0,deliveryArea:'',policyZh:'x',policyEn:'y',origin:null});
 assert.equal(r.status,200,r.text);
@@ -202,16 +202,16 @@ await mcall2('/api/marketing/delete',{id:draftB.j.id,confirm:true});
 assert.equal(imgStore.size,0,'草稿删除后引用图随之清理');
 
 // 知识保存/发布/删除
-const kctx={...ctx,staffSession:async()=>owner};
+const kctx={...ctx,staffSession:async()=>manager}; /* v78：知识保存/发布/删除为店长写操作 */
 const form=new FormData();form.set('title','TEST54 知识');form.set('category','brand');
 form.set('body','湖畔测试知识正文');form.set('revision','0');
 let resp=await knowledgeApi(new Request(SITE+'/api/operations/knowledge/save',
  {method:'POST',headers:{origin:SITE},body:form}),e,kctx);
 assert.equal(resp.status,200);
 const kid=(await resp.json()).id;
-r=await call(knowledgeApi,'/api/operations/knowledge/publish',owner,{id:kid,revision:1});
+r=await call(knowledgeApi,'/api/operations/knowledge/publish',manager,{id:kid,revision:1});
 assert.equal(r.status,200,r.text);
-r=await call(knowledgeApi,'/api/operations/knowledge/delete',owner,{id:kid,confirm:true});
+r=await call(knowledgeApi,'/api/operations/knowledge/delete',manager,{id:kid,confirm:true});
 assert.equal(r.status,200,r.text);
 assert.ok(rows("WHERE module='knowledge'").some(x=>x.action==='knowledge_publish'));
 assert.ok(rows("WHERE module='knowledge'").some(x=>x.action==='knowledge_delete'));
@@ -221,7 +221,7 @@ assert.ok(rows("WHERE module='knowledge'").some(x=>x.action==='knowledge_delete'
  const {createHash}=await import('node:crypto');
  const token='a'.repeat(64);
  db.prepare('INSERT INTO staff_sessions VALUES (?,?,?,?)')
-  .run(createHash('sha256').update(token).digest('hex'),'101',Date.now()+3600000,Date.now());
+  .run(createHash('sha256').update(token).digest('hex'),'102',Date.now()+3600000,Date.now()); /* v78：员工管理由店长会话执行（原老板会话） */
  const sctx={...ctx};
  const post=async(path,body)=>{
   const resp=await staffApi(new Request(SITE+path,{method:'POST',

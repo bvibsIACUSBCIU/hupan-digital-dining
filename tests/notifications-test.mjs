@@ -33,7 +33,7 @@ for(const [id,role] of staff)
  db.prepare("INSERT INTO staff_members(user_id,role,enabled,label,added_by,created_at,updated_at) VALUES (?,?,1,?,'101',0,0)")
   .run(id,role,role);
 db.exec("INSERT INTO restaurant_settings VALUES (1,'{\"live\":true,\"paused\":false}',0)");
-db.exec("INSERT INTO dining_tables VALUES ('03','room',4,1,'code03','visit1')");
+db.exec("INSERT INTO dining_tables(id,area,capacity,enabled,code,dining_id) VALUES ('03','room',4,1,'code03','visit1')");
 const today=new Date(Date.now()+4*3600000).toISOString().slice(0,10);
 for(const [id,nameZh,priceFils] of [['d1','凉拌黄瓜',5800],['d2','鸡汤小笼包',5000]])
  db.prepare('INSERT INTO restaurant_products(id,body,updated_at) VALUES (?,?,1)')
@@ -183,7 +183,7 @@ const guest=guestNotice('order','ready',{id:'HP-N2',table_id:'03',fulfil:'dinein
 assert.match(guest.text,/^🔔 已备妥待上桌 \/ Ready to serve\n━+/,'顾客端新排版');
 assert.ok(EVENT_ROUTES.order.cancel_requested.must,'取消审批必达标记');
 
-/* 9. Webhook 回调审批：服务员无权，老板同意生效 */
+/* 9. Webhook 回调审批：服务员无权；v78 起老板只读不可审批，店长同意生效 */
 seedOrder('HP-N4','preparing');
 db.exec(`INSERT INTO cancel_requests VALUES ('order','HP-N4',${Date.now()},'')`);
 const fetchCalls=[];
@@ -197,7 +197,9 @@ const webhook=cb=>worker.fetch(new Request(SITE+'/api/telegram/webhook',{method:
 await webhook({id:'c1',data:'hp_cx:a:order:HP-N4',from:{id:104},message:{chat:{id:104,type:'private'},message_id:7}});
 assert.equal(db.prepare("SELECT status FROM guest_orders WHERE id='HP-N4'").get().status,'preparing','服务员回调不能审批');
 await webhook({id:'c2',data:'hp_cx:a:order:HP-N4',from:{id:101},message:{chat:{id:101,type:'private'},message_id:8}});
-assert.equal(db.prepare("SELECT status FROM guest_orders WHERE id='HP-N4'").get().status,'cancelled','老板回调同意取消生效');
+assert.equal(db.prepare("SELECT status FROM guest_orders WHERE id='HP-N4'").get().status,'preparing','老板回调不能审批（v78 只读）');
+await webhook({id:'c3',data:'hp_cx:a:order:HP-N4',from:{id:102},message:{chat:{id:102,type:'private'},message_id:9}});
+assert.equal(db.prepare("SELECT status FROM guest_orders WHERE id='HP-N4'").get().status,'cancelled','店长回调同意取消生效');
 assert.ok(fetchCalls.some(c=>c.url.endsWith('/answerCallbackQuery')),'回调有应答');
 
 console.log('PASS notifications: role routing, icon templates, merge-edit, must-deliver cancel, prefs/lang, callback approval, daily summaries.');

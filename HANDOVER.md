@@ -9,6 +9,25 @@
 
 ## 本次 AI 维护更新
 
+### 2026-12-31 首位老板/店长数据库播种（本地集成分支，未部署、未 push；Beta 2026-12-31 00:36 拍板）
+
+v78 权限模型下老板只读、店长负责员工管理，原「频道创建者认领老板」引导产生不了首位店长。Beta 定版：**正式部署时直接在数据库播种老板与店长两人**。实现：`tools/seed-initial-staff.mjs`（无新迁移；真实 Telegram ID 为部署参数，从环境变量/命令行读取 `OWNER_TG_ID/OWNER_NAME/MANAGER_TG_ID/MANAGER_NAME`，四参必填、缺参报错且不落库；不写死进任何迁移/代码）。支持 `--db <sqlite>` 直连本地库与 `--sql` 生成 SQL 供远程 D1 经 wrangler 执行两种模式。播种按 Telegram ID 幂等 upsert：两人 `review_state='approved'`，重跑不产生重复行、不覆盖已有 `grants/revokes/scope/station` 档案；库中已有其他老板时拒绝执行（防双老板），与 DB `last_owner` 触发器口径一致；认领逻辑保留但已播种老板后 `mayOpenStaff` 恒拒绝再认领。正式部署步骤（先迁移 → 跑播种 → 再开放使用）已写入 README「开发、测试与部署」。餐厅员工 Telegram ID 仍待餐厅提供（待提供信息清单），拿到后部署时填入参数即可。回归：`tests/v78-seed-initial-staff-test.mjs`（播种后老板读 200/写 403、店长全权可建员工、幂等、缺参不落库、认领不产生第二老板、SQL 模式可执行）。
+
+### 2026-12-31 v78 四项拍板落地（本地集成分支，未部署、未 push；Beta 2026-12-31 00:07 拍板）
+
+1. **E-P2-01 修复**：`service.js` notify() 与 `schedule.js` 预约通知发送前校验 Telegram id 为纯数字；桌客合成 id 不再以 NaN chat_id 误发，`guest_notice` 记 `skipped`（原误报 `failed`）。回归：`tests/v78-table-guest-notice-test.mjs` + E 复现脚本验证零发送。
+2. **VAT 启用**：定价默认 `vatEnabled=true`、`vatRateBps=500`（菜单价不含税、结账另加、无服务费）。税基=小计−优惠（不含配送费）、half-up 舍入，沿用 `pricing.computeTotals`；关闭通道保留（店长经 `POST /api/operations/pricing`）。顾客端 `dining.js` 期望总额改走 `payableFils()`（与服务端同口径），结算页分行展示小计/优惠/VAT/配送费/应付总额，未启用时不显示 VAT 行；旧单 legacy 金额不变。回归：`tests/v78-vat-enabled-test.mjs`（堂食/自提/配送/优惠券四场景口径对齐）。
+3. **权限模型定版（覆盖 v52「店长=老板全等」与 C 草案）**：店长为系统最高权限（全权 + 员工管理 + 按人增授/收回）；新岗位（副店长/主管/副主管/领班）ROLE_MATRIX 草案值转为正式默认；老板改为只看不管——只读能力集 `operations/financial_view/alerts/reports/crm/loyalty/menu_view/knowledge`，一切写操作服务端 403（前端隐藏/置灰操作入口，员工页老板只读）。增减机制：`staff_access_profiles.revokes_json`（迁移 0047），effective=(默认 ∪ grants) − revokes，收回立即生效；高风险能力（退款、VAT 开关、订金没收口径偏离、改价核定、取消审批）仅店长；独立收银授权 `cashier_collect` 仍可由店长按人授予。回归：`tests/v78-permissions-test.mjs`（老板 17 个代表性写端点全 403、读端点全 200、增授/收回即时生效）。注意：新装库的「频道创建者认领老板」引导不变——首位店长须由既有店长指派或经数据库播种，老板账号本身不能再创建店长（引导口径已由 Beta 2026-12-31 00:36 定版为部署时数据库播种，见上节）。
+4. **订金没收定版**：「一旦支付，不可取消；顾客违约不退。」可收订金政策 `forfeiture` 由 `undefined` 定版为 `non_refundable`（迁移 0046：存量可收政策回填 + 预约确认快照列 `guest_reservations.policy_forfeiture`，旧快照不回写）；系统仍不自动扣款（订金线下/POS 登记）。顾客预约卡、员工端政策与预约视图均双语明示「订金一经支付不可取消、取消或未到店不予退还」。回归：`tests/v78-deposit-forfeiture-test.mjs`。
+
+迁移链新增 0046、0047（分段号 [46,99] 总控段，`tests/muse-integration-migrations.mjs` 审计已同步）。前端资源钉 v77→v78。全量 44 个测试文件通过。未部署、未 push，线上仍为 v76。
+
+### 2026-12-30 v77 五域并行开发集成（本地集成分支，未部署、未 push）
+
+五域分支（权限 C 0026 / 菜单品牌 D 0031 / 桌位预约 B 0036–0040 / 交易结算 A 0041 / QA E）已按 C→D→B→A→E 合入 `feat/muse-hupan-v76-integrate` 并完成总控接线：品牌档案路由、桌客凭证优先识别、收银门按 `cashier_collect` 分离（兼容 financial_view）、清台/换并桌显式撤销桌客凭证、公开目录透出 VAT 展示字段、顾客预约偏好区域。行为变更摘要见 README「v77 行为变更」。迁移链 0000–0041 空库全链与 0025 旧库升级演练通过（E 的 muse-integration 演练已按分段编号契约适配）；全量 39 个测试文件通过。注意：集成分支的 dining_tables 已扩展为 13 列，测试夹具写该表须用显式列名。VAT 开关默认关、岗位草案未启用、自助草稿禁售、订金没收规则未定——均保持关闭/草稿，待门店确认。未做真机（iPad/Telegram）验收，未部署，线上仍为 v76。
+
+## 历史维护更新
+
 以下审计主体保留接手时的历史基线。本次已将青瓷 AI 改为统一读取 `QING_AI_BASE_URL`，生产配置为 `https://modelflare.dev/v1`，供应商域名不再写死于运行时代码。小程序和机器人私聊共用该配置。
 
 已修复旧 Worker 兼容日期不支持 `redirect: "error"` 导致调用前失败的问题。改用 `manual`，跳转响应按失败处理，密钥不会随跳转发送。线上部署探针已获得真实回复及 4,109 tokens 用量，临时探针密钥随后删除。六组本地测试全部通过，新增配置地址、HTTPS 校验、禁止跳转和已登录聊天接口覆盖。未通过真实 Telegram 客户端复测完整会话，也未切换 live 或发送频道消息。

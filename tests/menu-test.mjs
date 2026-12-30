@@ -74,7 +74,7 @@ assert.deepEqual((await publicMenu()).items.map(p=>p.id),first.items.map(p=>p.id
 const stored=(await menuCatalog(env)).rows;
 assert.equal(stored.length,170);
 assert.ok(stored.every(p=>!p.approved));
-const save=async(p,changes={},status=200)=>call('product',{...p,expectedUpdatedAt:p.updatedAt,...changes},'owner',status);
+const save=async(p,changes={},status=200)=>call('product',{...p,expectedUpdatedAt:p.updatedAt,...changes},'manager',status); /* v78：改价核定仅店长 */
 const draft=stored.find(p=>p.id==='m26-002');
 await save(draft,{name:'Draft only',printed:true});
 assert.ok(!(await publicMenu()).items.some(p=>p.id===draft.id));
@@ -94,9 +94,9 @@ assert.equal(revised.approved,true,'老板改价直接生效免审');
 assert.ok((await publicMenu()).items.some(p=>p.id===product.id&&p.priceFils===12345));
 assert.equal((await call('menu-import',printed)).inserted,0);
 const custom={...product,id:'house-1',printed:true};
-await call('menu-import',{items:[custom,{...custom,id:'house-2',priceFils:0}]},'owner',400);
+await call('menu-import',{items:[custom,{...custom,id:'house-2',priceFils:0}]},'manager',400);
 assert.equal(db.prepare("SELECT count(*) n FROM restaurant_products WHERE id LIKE 'house-%'").get().n,0);
-await call('menu-import',{items:[custom,custom]},'owner',400);
+await call('menu-import',{items:[custom,custom]},'manager',400);
 assert.equal((await call('menu-import',{items:[custom]})).inserted,1);
 assert.ok(!(await publicMenu()).items.some(p=>p.id===custom.id));
 db.exec(`INSERT INTO restaurant_settings(id,body,updated_at) VALUES(1,'{"live":true}',0)`);
@@ -125,7 +125,7 @@ const {history}=await call('menu-history?id='+product.id);
 assert.deepEqual(history.map(h=>h.action),['inventory','inventory','edit','approve','price','approve','import']);
 assert.equal(history[0].actor,'system');
 assert.equal(history.at(-1).actor,'staff-manager');
-assert.equal(history[4].actor,'staff-owner');
+assert.equal(history[4].actor,'staff-manager');
 assert.equal(history[4].before.priceFils,38800);
 assert.equal(history[4].after.priceFils,12345);
 // v60: frontline price change is stored as a pending price; the dish stays

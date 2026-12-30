@@ -4,6 +4,7 @@ import {permitted} from './staff.js';
 import {queueAlert,guestNotice} from './notifications.js';
 import {ensureCancelTable,cancelPending} from './service.js';
 import {logAudit,logDiff} from './audit.js';
+import {ZONE_LABELS} from './seating-data.js';
 
 const DAY = 1440, STAY = 90, ROOT = '/api/operations/schedule';
 const clean = (x,n) => typeof x === 'string' ? x.trim().slice(0,n) : '';
@@ -68,7 +69,7 @@ export async function inService(e,date,time){
 
 async function changeHours(e,ctx,user,x){
   const {json,bad}=ctx;
-  if(!['owner','manager'].includes(user.role)) return bad('staff_permission_denied',403);
+  if(user.role!=='manager') return bad('staff_permission_denied',403); /* v78：营业时间仅店长可改 */
   const {date,opening,cutoff,closing}=x;
   if(!validDate(date)||date<dubaiNow().date) return bad('invalid_date');
   const days=await calendar(e,date);
@@ -105,18 +106,24 @@ async function changeHours(e,ctx,user,x){
 }
 
 const tables = async e => (await e.DB.prepare(
-  'SELECT id,area,capacity FROM dining_tables WHERE enabled=1 ORDER BY capacity,id').all()).results;
+  `SELECT t.id,t.area,t.capacity,t.floor,t.zone,t.table_type AS type,t.capacity_min AS capacityMin,
+   p.id AS policyId,p.version AS policyVersion,p.minimum_fils AS policyMinimum,p.deposit_fils AS policyDeposit,
+   p.forfeiture AS policyForfeiture
+   FROM dining_tables t LEFT JOIN seating_policies p ON p.id=t.policy_id
+   WHERE t.enabled=1 ORDER BY t.capacity,t.id`).all()).results;
 async function availability(e,ctx,url){
   const date=url.searchParams.get('date'), guests=Number(url.searchParams.get('guests'));
-  const result=await bookingAvailability(e,date,guests);
+  const result=await bookingAvailability(e,date,guests,url.searchParams.get('zone')||null);
   return result?ctx.json({live:result.live,slots:result.slots}):ctx.bad('invalid_request');
 }
 
 // Guest-facing summary. Never pass table identifiers, reservations or operator details to chat.
-export async function bookingAvailability(e,date,guests){
+export async function bookingAvailability(e,date,guests,zone=null){
   if(!validDate(date)||!party(guests))return null;
+  if(zone!==null&&!(zone in ZONE_LABELS))return null;
   const eligible=inWindow(date,dubaiNow().date);
-  const [cfg,days,seats]=await Promise.all([settings(e),calendar(e,date),tables(e)]);
+  const [cfg,days,allSeats]=await Promise.all([settings(e),calendar(e,date),tables(e)]);
+  const seats=zone?allSeats.filter(t=>t.zone===zone):allSeats;
   const busy=new Map();
   if(eligible){
     const rows=await e.DB.prepare(`SELECT date,time,table_id FROM guest_reservations
@@ -159,8 +166,13 @@ async function ensureReservationTg(e){
  tgEnsured.add(e.DB);
 }
 function customer(row){
-  const {id,date,time,guests,occasion,status,created_at,updated_at,staff_note,mode,table_id}=row;
+  const {id,date,time,guests,occasion,status,created_at,updated_at,staff_note,mode,table_id,
+    pref_zone,pref_table_id,expand_status,policy_id,policy_version,policy_forfeiture,deposit_fils,minimum_fils}=row;
   return {id,date,time,guests,occasion,status,created_at,updated_at,staff_note,mode,table_id,
+    pref_zone:pref_zone??null,pref_table_id:pref_table_id??null,expand_status:expand_status??'none',
+    policy_id:policy_id??null,policy_version:policy_version??null,
+    /* 订金快照：金额 + 没收口径随确认时政策一并冻结，顾客据此在付款前看到规则。 */
+    policy_forfeiture:policy_forfeiture??null,deposit_fils:deposit_fils??null,minimum_fils:minimum_fils??null,
     preorder:JSON.parse(row.preorder_json)};
 }
 async function event(e,type,id,state,actor,note,extra={}){
@@ -193,6 +205,19 @@ async function submit(e,ctx,user,x,manual){
   if(!inWindow(date,dubaiNow().date)) return bad('reservation_window',409);
   if(manual && (!['phone','whatsapp','walk_in','telegram','other'].includes(x.source)||
       !amount(x.minimum_fils)||!amount(x.deposit_fils))) return bad('invalid_reservation');
+  // Seating preferences are hints for the reviewer, never a hold: a zone must
+  // be a canonical zone and a preferred table must exist and be enabled.
+  const prefZone=x.pref_zone==null?null:x.pref_zone;
+  if(prefZone!==null&&!(prefZone in ZONE_LABELS)) return bad('invalid_reservation');
+  let prefTable=null;
+  if(x.pref_table_id!=null){
+    if(typeof x.pref_table_id!=='string'||!x.pref_table_id.trim()||x.pref_table_id.trim().length>24)
+      return bad('invalid_reservation');
+    prefTable=x.pref_table_id.trim();
+    const found=await e.DB.prepare('SELECT id FROM dining_tables WHERE enabled=1 AND id=?').bind(prefTable).first();
+    if(!found) return bad('invalid_reservation');
+  }
+  const expand=x.expand===true?'pending':'none';
   const [{cfg,items},days]=await Promise.all([menuCatalog(e),calendar(e,date)]);
   if(cfg.paused)return bad('paused',409);
   const mode=cfg.live?'live':'trial';
@@ -214,16 +239,17 @@ async function submit(e,ctx,user,x,manual){
   const tgUserId=manual?null:(user.id!=null?String(user.id):null);
   const values=[id,uid,x.key,manual?'':clean(user.name,120),tgUsername,name,phone,
     date,time,guests,occasion,budget,clean(x.note,800),source,campaign,sid,ts,ts,mode,JSON.stringify(preorder),
-    manual?user.id:null,manual?x.minimum_fils??null:null,manual?x.deposit_fils??null:null,service,tgUserId];
+    manual?user.id:null,manual?x.minimum_fils??null:null,manual?x.deposit_fils??null:null,service,tgUserId,
+    prefZone,prefTable,expand];
   const result=await e.DB.prepare(`INSERT INTO guest_reservations(
       id,user_id,client_key,telegram_name,telegram_username,contact_name,phone,date,time,guests,
       occasion,budget_fils,notes,source,campaign,session_id,created_at,updated_at,mode,preorder_json,
-      entered_by,minimum_fils,deposit_fils,service_day,tg_user_id)
+      entered_by,minimum_fils,deposit_fils,service_day,tg_user_id,pref_zone,pref_table_id,expand_status)
     SELECT ${values.map(()=>'?').join(',')} WHERE ${check.sql}
-      AND EXISTS(SELECT 1 FROM dining_tables WHERE enabled=1 AND capacity>=?)
+      AND (EXISTS(SELECT 1 FROM dining_tables WHERE enabled=1 AND capacity>=?) OR ?='pending')
       AND COALESCE((SELECT json_extract(body,'$.paused') FROM restaurant_settings WHERE id=1),0)=0
       AND COALESCE((SELECT json_extract(body,'$.live') FROM restaurant_settings WHERE id=1),0)=?
-    ON CONFLICT(user_id,client_key) DO NOTHING`).bind(...values,...check.args,guests,Number(cfg.live)).run();
+    ON CONFLICT(user_id,client_key) DO NOTHING`).bind(...values,...check.args,guests,expand,Number(cfg.live)).run();
   const row=await lookup();
   if(!row) return bad('slot_unavailable',409);
   if(!result.meta.changes) return json({reservation:customer(row),reused:true});
@@ -243,7 +269,7 @@ export async function changeReservation(e,ctx,user,x){
   if(!row) return bad('invalid_transition',409);
   const pendingCancel=await cancelPending(e,'reservation',row.id);
   if(['cancel_approve','cancel_reject'].includes(x.status)){
-    if(!['owner','manager'].includes(user.role)) return bad('staff_permission_denied',403);
+    if(user.role!=='manager') return bad('staff_permission_denied',403); /* v78：取消审批仅店长 */
     if(!pendingCancel) return bad('no_cancel_request',409);
     const note0=clean(x.note,500),ts0=Date.now(),notice0=row.mode==='live'&&!row.entered_by?'pending':null;
     const r0=await e.DB.prepare('UPDATE guest_reservations SET status=?,staff_note=?,updated_at=?,guest_notice=? WHERE id=? AND status=?')
@@ -252,8 +278,10 @@ export async function changeReservation(e,ctx,user,x){
     await e.DB.prepare("DELETE FROM cancel_requests WHERE entity_type='reservation' AND entity_id=?").bind(row.id).run();
     await event(e,'reservation',row.id,x.status,'staff:'+user.id,note0,{role:user.role,label:user.label,objectLabel:row.id+' · '+row.date+' '+row.time,oldValue:row.status,newValue:x.status==='cancel_approve'?'cancelled':row.status});
     await queueAlert(e,ctx,'reservation',row.id,x.status==='cancel_approve'?'cancel_approved':'cancel_rejected');
-    if(notice0){let sent=false;try{const n=guestNotice('reservation',x.status==='cancel_approve'?'cancel_approved':'cancel_rejected',{...row,staff_note:note0},ctx.SITE);const m=await ctx.tg(e,'sendMessage',{chat_id:Number(row.user_id),text:n.text,reply_markup:n.reply_markup});sent=!!m?.message_id}catch{}
-      await e.DB.prepare('UPDATE guest_reservations SET guest_notice=? WHERE id=?').bind(sent?'sent':'failed',row.id).run();}
+    if(notice0){/* 同 E-P2-01 口径：非 Telegram 数字 id（桌客合成 id）跳过发送并记 'skipped'，不以 NaN chat_id 误发/误报。 */
+      if(!/^[0-9]+$/.test(String(row.user_id??''))){await e.DB.prepare('UPDATE guest_reservations SET guest_notice=? WHERE id=?').bind('skipped',row.id).run()}
+      else{let sent=false;try{const n=guestNotice('reservation',x.status==='cancel_approve'?'cancel_approved':'cancel_rejected',{...row,staff_note:note0},ctx.SITE);const m=await ctx.tg(e,'sendMessage',{chat_id:Number(row.user_id),text:n.text,reply_markup:n.reply_markup});sent=!!m?.message_id}catch{}
+      await e.DB.prepare('UPDATE guest_reservations SET guest_notice=? WHERE id=?').bind(sent?'sent':'failed',row.id).run();}}
     const cur=await e.DB.prepare('SELECT * FROM guest_reservations WHERE id=?').bind(row.id).first();
     return json({ok:true,reservation:customer(cur)});
   }
@@ -268,23 +296,66 @@ export async function changeReservation(e,ctx,user,x){
     if(!amount(x.minimum_fils)||!amount(x.deposit_fils)||(x.table_id!=null && typeof x.table_id!=='string'))
       return bad('invalid_request');
     const chosen=x.table_id||null;
-    const {minimum_fils=row.minimum_fils,deposit_fils=row.deposit_fils}=x;
+    // Expansion (party larger than any single table) is decided by
+    // owner/manager only, alongside the review. Approval relaxes the
+    // capacity guard solely for the table the reviewer explicitly assigns;
+    // it never charges or forfeits a deposit.
+    let expandStatus=row.expand_status||'none';
+    if(x.expand!==undefined){
+      if(!['approved','rejected'].includes(x.expand)||expandStatus!=='pending') return bad('invalid_request');
+      if(user.role!=='manager') return bad('staff_permission_denied',403); /* v78：扩容审批仅店长 */
+      expandStatus=x.expand;
+      // Persist the decision on its own first: it must survive even when no
+      // seat can be assigned in this same request (e.g. rejection, or the
+      // approved table is busy), so the pending flag never gets stuck.
+      await e.DB.prepare(`UPDATE guest_reservations SET expand_status=?,updated_at=?
+        WHERE id=? AND status='submitted' AND expand_status='pending'`)
+        .bind(expandStatus,ts,row.id).run();
+    }
+    // Policy defaults: staff-entered amounts win, then amounts already on the
+    // booking, then the assigned table's active seating policy (snapshotted
+    // with its version so later policy edits never rewrite this booking).
+    const policy=chosen?await e.DB.prepare(`SELECT p.id,p.version,p.minimum_fils,p.deposit_fils,p.forfeiture
+      FROM seating_policies p JOIN dining_tables t ON t.policy_id=p.id WHERE t.id=?`).bind(chosen).first():null;
+    const minimum_fils=x.minimum_fils!==undefined?x.minimum_fils:(row.minimum_fils??policy?.minimum_fils??null);
+    const deposit_fils=x.deposit_fils!==undefined?x.deposit_fils:(row.deposit_fils??policy?.deposit_fils??null);
+    /* 没收口径随政策版本一起快照（v78 定版 non_refundable）；员工手填金额不改口径。 */
+    const policy_forfeiture=policy?.forfeiture??row.policy_forfeiture??null;
+    const expandOk=expandStatus==='approved'&&chosen?1:0;
     // One SQLite write chooses and locks the smallest suitable free table.
     // Absolute timestamps handle [start,start+90) across adjacent calendar dates.
     const result=await e.DB.prepare(`UPDATE guest_reservations SET status='reviewed',
-        table_id=seat.id,service_day=?,minimum_fils=?,deposit_fils=?,staff_note=?,updated_at=?,guest_notice=?
+        table_id=seat.id,service_day=?,minimum_fils=?,deposit_fils=?,staff_note=?,updated_at=?,guest_notice=?,
+        expand_status=?,policy_id=?,policy_version=?,policy_forfeiture=?
       FROM (SELECT t.id FROM dining_tables t
-        WHERE t.enabled=1 AND t.capacity>=? AND (? IS NULL OR t.id=?)
+        WHERE t.enabled=1 AND (?=1 OR t.capacity>=?) AND (? IS NULL OR t.id=?)
         AND NOT EXISTS (SELECT 1 FROM guest_reservations b
           WHERE b.mode=? AND b.table_id=t.id AND b.status IN ('reviewed','completed')
           AND b.date BETWEEN ? AND ?
           AND abs(unixepoch(b.date||' '||b.time)-unixepoch(?))<?)
-        ORDER BY t.capacity,t.id LIMIT 1) seat
+        ORDER BY (CASE WHEN ? IS NOT NULL AND t.id=? THEN 0 ELSE 1 END),
+          (CASE WHEN ? IS NOT NULL AND t.zone=? THEN 0 ELSE 1 END),
+          t.capacity,t.id LIMIT 1) seat
       WHERE guest_reservations.id=? AND status='submitted' AND ${check.sql}`)
-      .bind(service,minimum_fils,deposit_fils,note,ts,notice,
-        row.guests,chosen,chosen,row.mode,days[0].date,days[2].date,row.date+' '+row.time,STAY*60,
+      .bind(service,minimum_fils,deposit_fils,note,ts,notice,expandStatus,
+        policy?.id??row.policy_id??null,policy?.version??row.policy_version??null,policy_forfeiture,
+        expandOk,row.guests,chosen,chosen,row.mode,days[0].date,days[2].date,row.date+' '+row.time,STAY*60,
+        row.pref_table_id??null,row.pref_table_id??null,row.pref_zone??null,row.pref_zone??null,
         row.id,...check.args).run();
     if(!result.meta.changes) return bad('slot_unavailable',409);
+    if(!chosen){
+      // Auto-assigned: snapshot the assigned table's policy for any amount
+      // the reviewer left unset.
+      const cur=await e.DB.prepare('SELECT table_id,minimum_fils,deposit_fils,policy_forfeiture FROM guest_reservations WHERE id=?').bind(row.id).first();
+      if(cur?.table_id&&(cur.minimum_fils==null||cur.deposit_fils==null||cur.policy_forfeiture==null)){
+        const pol=await e.DB.prepare(`SELECT p.id,p.version,p.minimum_fils,p.deposit_fils,p.forfeiture
+          FROM seating_policies p JOIN dining_tables t ON t.policy_id=p.id WHERE t.id=?`).bind(cur.table_id).first();
+        if(pol)await e.DB.prepare(`UPDATE guest_reservations
+          SET minimum_fils=coalesce(minimum_fils,?),deposit_fils=coalesce(deposit_fils,?),
+          policy_id=?,policy_version=?,policy_forfeiture=coalesce(policy_forfeiture,?) WHERE id=?`)
+          .bind(pol.minimum_fils,pol.deposit_fils,pol.id,pol.version,pol.forfeiture,row.id).run();
+      }
+    }
   }else{
     const result=await e.DB.prepare(`UPDATE guest_reservations SET status=?,staff_note=?,updated_at=?,guest_notice=?
       WHERE id=? AND status=?`).bind(x.status,note,ts,notice,row.id,row.status).run();
@@ -293,6 +364,11 @@ export async function changeReservation(e,ctx,user,x){
   await event(e,'reservation',row.id,x.status,'staff:'+user.id,note,{role:user.role,label:user.label,objectLabel:row.id+' · '+row.date+' '+row.time+(x.status==='reviewed'&&x.table_id?' · '+x.table_id+'桌':''),oldValue:row.status,newValue:x.status});
   if(row.mode==='live'||['reviewed','completed'].includes(x.status)) await queueAlert(e,ctx,'reservation',row.id,x.status);
   if(notice){
+    /* 同 E-P2-01 口径：非 Telegram 数字 id（桌客合成 id）跳过发送并记 'skipped'。 */
+    if(!/^[0-9]+$/.test(String(row.user_id??''))){
+      await e.DB.prepare('UPDATE guest_reservations SET guest_notice=? WHERE id=? AND status=?')
+        .bind('skipped',row.id,x.status).run();
+    }else{
     let sent=false;
     try{
       const n=guestNotice('reservation',x.status,{...row,staff_note:note},ctx.SITE);
@@ -301,6 +377,7 @@ export async function changeReservation(e,ctx,user,x){
     }catch{ /* Keep the confirmation, and flag it for telephone follow-up. */ }
     await e.DB.prepare('UPDATE guest_reservations SET guest_notice=? WHERE id=? AND status=?')
       .bind(sent?'sent':'failed',row.id,x.status).run();
+    }
   }
   const current=await e.DB.prepare('SELECT * FROM guest_reservations WHERE id=?').bind(row.id).first();
   return json({ok:true,reservation:customer(current)});
@@ -314,6 +391,7 @@ async function overview(e,ctx,user,url){
     settings(e),tables(e),calendar(e,date),
     (await ensureCancelTable(e),e.DB.prepare(`SELECT id,date,time,guests,contact_name,phone,occasion,budget_fils,notes,status,staff_note,
         source,entered_by,mode,preorder_json,table_id,minimum_fils,deposit_fils,guest_notice,
+        pref_zone,pref_table_id,expand_status,policy_id,policy_version,policy_forfeiture,
         (SELECT requested_at FROM cancel_requests WHERE entity_type='reservation' AND entity_id=guest_reservations.id) AS cancel_requested_at
       FROM guest_reservations WHERE date=? ORDER BY time,id LIMIT 51 OFFSET ?`).bind(date,offset).all()),
     e.DB.prepare(`SELECT date,count(*) AS count FROM guest_reservations WHERE status='submitted'
@@ -321,7 +399,7 @@ async function overview(e,ctx,user,url){
   ]);
   const {opening,cutoff,closing,closed,revision}=days[1];
   return ctx.json({today,date,offset,more:rows.results.length>50,pending:pending.results,mode:cfg.live?'live':'trial',
-    canEditHours:['owner','manager'].includes(user.role),role:user.role,hours:{opening,cutoff,closing,closed,custom:!!revision,revision:revision||null},
+    canEditHours:user.role==='manager',role:user.role,hours:{opening,cutoff,closing,closed,custom:!!revision,revision:revision||null},
     tables:seats,reservations:rows.results.slice(0,50).map(({preorder_json,...row})=>({...row,preorder:JSON.parse(preorder_json)}))});
 }
 

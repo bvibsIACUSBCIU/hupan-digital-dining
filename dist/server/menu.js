@@ -8,6 +8,16 @@ const validId=id=>typeof id==='string'&&/^[a-z0-9-]{1,64}$/.test(id);
 const text=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
 const int=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
 const imageKey=v=>typeof v==='string'&&/^[a-f0-9-]{36}\.(jpg|png|webp)$/.test(v);
+const clock=v=>typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+// Optional sale window for time-boxed products (e.g. the weekend buffet).
+// Absent means unrestricted; a present but malformed window invalidates the
+// product so a broken window can never silently widen availability.
+function safeWindow(w){
+  if(w===undefined||w===null)return null;
+  if(typeof w!=='object'||!Array.isArray(w.days)||!w.days.length||w.days.length>7||
+     w.days.some(d=>!Number.isInteger(d)||d<0||d>6)||!clock(w.start)||!clock(w.end)||w.start>=w.end)return undefined;
+  return {days:[...new Set(w.days)].sort((a,b)=>a-b),start:w.start,end:w.end};
+}
 
 export function safeProduct(x){
   if(!validId(x?.id)||!text(x.name,120)||!text(x.nameZh,120)||
@@ -25,6 +35,9 @@ export function safeProduct(x){
   const image=imageKey(x.image)?x.image:'';
   const pendingPriceFils=x.pendingPriceFils===undefined?(base?.pendingPriceFils??null):x.pendingPriceFils;
   if(pendingPriceFils!==null&&!int(pendingPriceFils,1,10000000))return null;
+  const saleWindow=safeWindow(x.saleWindow===undefined?base?.saleWindow:x.saleWindow);
+  if(saleWindow===undefined)return null;
+  const perPerson=(x.perPerson===undefined?base?.perPerson:x.perPerson)===true;
   return {
     id:x.id,name:text(x.name,120),nameZh:text(x.nameZh,120),priceFils:x.priceFils,group:x.group,
     pendingPriceFils,
@@ -33,6 +46,8 @@ export function safeProduct(x){
     active:!pending&&x.active===true,dinein:canSell&&x.dinein===true,pickup:canSell&&x.pickup===true,
     delivery:canSell&&x.delivery===true,approved:!pending&&x.approved===true,
     tags:[...new Set(tags)],waitMinutes:wait?{min:wait.min,max:wait.max}:null,inquiry,
+    // Only present on products that opt in, so existing product shapes are unchanged.
+    ...(perPerson?{perPerson:true}:{}),...(saleWindow?{saleWindow}:{}),
     image,photo:image?'/api/commerce/product-image?key='+image:base?.photo||''
   };
 }
@@ -68,7 +83,7 @@ export async function saveProduct(e,ctx,staff,raw){
   const old=prior?JSON.parse(prior.body):originals.get(product.id);
   const priceChanged=!!old&&old.priceFils!==product.priceFils;
   const oldPending=old?.pendingPriceFils??null;
-  const managerRole=staff.role==='owner'||staff.role==='manager';
+  const managerRole=staff.role==='manager'; /* v78：改价核定仅店长（老板只读） */
   // 厨房仅可售罄/恢复供应（改库存），其余字段与现行菜品不一致即拒绝。
   if(staff.role==='kitchen'){
     if(!old||priceChanged||product.name!==old.name||product.nameZh!==old.nameZh||product.active!==old.active||product.approved!==old.approved)

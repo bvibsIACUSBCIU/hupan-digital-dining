@@ -8,8 +8,13 @@ import {knowledgeApi} from '../dist/server/qing-knowledge.js';
 import {tablesApi} from '../dist/server/tables.js';
 import {settlementApi} from '../dist/server/settlement.js';
 
-// v52 权限矩阵：店长=老板全等；前线可编辑；硬边界仅老板/店长。
-assert.deepEqual(rolePermissions.manager,rolePermissions.owner,'店长与老板权限全等');
+// v78 权限矩阵（Beta 2026-12-31 定版，覆盖 v52「店长=老板全等」）：店长全权且为最高
+// 权限；老板只看不管——只读能力集，不含任何写能力；前线可编辑；硬边界仅店长。
+assert.ok(rolePermissions.manager.includes('refund')&&rolePermissions.manager.includes('staff')&&rolePermissions.manager.includes('settings'),'店长全权');
+for(const p of ['refund','staff','settings','manage_orders','manage_reservations','cancel_approve','knowledge_publish','marketing','menu'])
+  assert.ok(!permitted({role:'owner'},p),'老板只读：无写能力 '+p);
+for(const p of ['operations','financial_view','reports','crm','loyalty','menu_view','knowledge','alerts'])
+  assert.ok(permitted({role:'owner'},p),'老板可查看 '+p);
 for(const role of ['cashier','waiter','cashier_waiter']){
   for(const p of ['manage_orders','manage_reservations','financial_view','menu','crm','loyalty'])
     assert.ok(permitted({role},p),role+' 可编辑 '+p);
@@ -111,7 +116,7 @@ assert.equal((await call(tablesApi,'/api/operations/tables','kitchen')).status,4
 assert.equal((await call(settlementApi,'/api/operations/settlement','waiter')).status,200);
 assert.equal((await call(settlementApi,'/api/operations/settlement/export','waiter')).status,403);
 assert.equal((await call(settlementApi,'/api/operations/settlement','waiter',
-  {action:'refund',mode:'trial',ticket_id:'x',reference:'y'})).status,403,'退款仅老板店长');
+  {action:'refund',mode:'trial',ticket_id:'x',reference:'y'})).status,403,'退款仅店长');
 
 // 员工管理层级：店长管下级，不可动老板/同级店长，也不可创建同级。
 const seed=db.prepare("INSERT INTO staff_members(user_id,role,enabled,label,added_by,created_at,updated_at) VALUES (?,?,1,?,'1',0,0)");
@@ -138,4 +143,4 @@ assert.equal(await staffCall('disable',{id:'1'}),403,'店长不可停用老板')
 assert.equal(await staffCall('disable',{id:'3'}),403,'店长不可停用同级');
 assert.equal(await staffCall('disable',{id:'5'}),200,'店长停用下级');
 
-console.log('PASS roles v52: manager=owner, frontline editable, hard boundaries, price approval tiers, kitchen sold-out, marketing draft/coupon, manager staff hierarchy.');
+console.log('PASS roles v78: manager supreme, owner read-only, frontline editable, hard boundaries, price approval tiers, kitchen sold-out, marketing draft/coupon, manager staff hierarchy.');

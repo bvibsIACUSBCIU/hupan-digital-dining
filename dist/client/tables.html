@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <title>湖畔 HU PAN · 桌台管理 / Tables</title><link rel="icon" type="image/png" sizes="32x32" href="/assets/logo.png"><link rel="icon" type="image/png" sizes="192x192" href="/assets/logo.png"><link rel="apple-touch-icon" sizes="180x180" href="/assets/logo.png">
-<link rel="stylesheet" href="/tables.css?v=76"><link rel="stylesheet" href="/admin.css?v=76">
-<script src="/confirm-modal.js?v=76"></script><script type="module" src="/tables.js?v=76"></script>
+<link rel="stylesheet" href="/tables.css?v=78"><link rel="stylesheet" href="/admin.css?v=78">
+<script src="/confirm-modal.js?v=78"></script><script type="module" src="/tables.js?v=78"></script>
 </head>
 <body>
 <header>
@@ -18,8 +18,15 @@
  <div class="row heading">
   <h1 data-zh="桌台管理" data-en="Tables">桌台管理</h1>
   <button id="refresh" data-zh="刷新" data-en="Refresh">刷新</button>
+  <button id="planToggle" data-zh="平面图" data-en="Floor plan">平面图</button>
+  <button id="import" hidden data-zh="导入座位图" data-en="Import seating">导入座位图</button>
   <button id="print" hidden data-zh="打印筛选桌码" data-en="Print filtered codes">打印筛选桌码</button>
+  <button id="import" hidden data-zh="导入座位图" data-en="Import seating">导入座位图</button>
   <button id="create" class="primary" hidden data-zh="新增餐桌" data-en="Add table">新增餐桌</button>
+  <span class="view-toggle" role="group" aria-label="视图">
+   <button id="viewList" aria-pressed="true" data-zh="列表" data-en="List">列表</button>
+   <button id="viewPlan" aria-pressed="false" data-zh="平面图" data-en="Floor plan">平面图</button>
+  </span>
  </div>
  <p id="status" role="status" aria-live="polite">正在读取桌台…</p>
  <a hidden id="login" target="_blank" rel="noopener" href="/staff-login?next=tables" data-zh="员工登录后，返回此页刷新" data-en="Sign in as staff, then return and refresh">员工登录后，返回此页刷新</a>
@@ -45,6 +52,14 @@
    <div id="grid"></div>
    <aside id="tableDetail" class="table-detail" hidden aria-label="桌台详情"></aside>
   </div>
+  <div id="planWrap" hidden>
+   <div class="row">
+    <div id="floorTabs" class="hp-tabs" role="group" aria-label="楼层"></div>
+    <span class="plan-legend"><i class="dot empty"></i><span data-zh="空桌" data-en="Empty">空桌</span><i class="dot open"></i><span data-zh="用餐中" data-en="Occupied">用餐中</span><i class="dot ready"></i><span data-zh="待上桌" data-en="To serve">待上桌</span><i class="dot clear"></i><span data-zh="待清台" data-en="To clear">待清台</span><i class="dot disabled"></i><span data-zh="停用" data-en="Disabled">停用</span></span>
+   </div>
+   <div id="planCanvas" class="plan-canvas"></div>
+   <div id="planUnplaced"></div>
+  </div>
  </section>
 </main>
 <dialog id="panel" aria-labelledby="title">
@@ -55,6 +70,28 @@
   <button id="confirm" class="primary"></button>
  </form>
 </dialog>
+<dialog id="importPanel" aria-labelledby="importTitle">
+ <div class="row"><h2 id="importTitle" data-zh="导入正式座位图（75 桌）" data-en="Import official seating (75 tables)">导入正式座位图（75 桌）</h2><button id="importClose" data-zh="关闭" data-en="Close">关闭</button></div>
+ <p data-zh="先预览：系统只报告新增/更新/重复/跳过/冲突，不改动数据。用餐中或已有确认预约的桌位不会被覆盖，旧桌码与历史保留。确认无误后再执行导入。" data-en="Preview first: nothing is written. Occupied tables or tables with confirmed bookings are never overwritten; existing codes and history are kept. Apply only after reviewing the preview.">先预览：系统只报告新增/更新/重复/跳过/冲突，不改动数据。用餐中或已有确认预约的桌位不会被覆盖，旧桌码与历史保留。确认无误后再执行导入。</p>
+ <p id="importResult" role="status" aria-live="polite"></p>
+ <div class="row">
+  <button id="importPreview" data-zh="预览（不写入）" data-en="Preview (dry run)">预览（不写入）</button>
+  <button id="importApply" class="primary" disabled data-zh="执行导入" data-en="Apply import">执行导入</button>
+ </div>
+</dialog>
+<dialog id="importPanel" aria-labelledby="importTitle">
+ <div class="row"><h2 id="importTitle" data-zh="导入座位图" data-en="Import seating">导入座位图</h2><button id="importClose" data-zh="关闭" data-en="Close">关闭</button></div>
+ <p data-zh="粘贴座位 CSV（列：table_id,floor,zone,type,capacity_min_or_standard,capacity_max,min_spend_aed,deposit_aed），或载入内置 75 桌标准数据。先预览再执行：在用或已有预约的桌台不会被覆盖，重复导入不会产生重复桌。" data-en="Paste seating CSV (columns: table_id,floor,zone,type,capacity_min_or_standard,capacity_max,min_spend_aed,deposit_aed), or load the built-in 75-table dataset. Preview before applying: tables in use or with bookings are never overwritten, and re-importing never duplicates tables.">粘贴座位 CSV（列：table_id,floor,zone,type,capacity_min_or_standard,capacity_max,min_spend_aed,deposit_aed），或载入内置 75 桌标准数据。先预览再执行：在用或已有预约的桌台不会被覆盖，重复导入不会产生重复桌。</p>
+ <textarea id="importCsv" rows="8" spellcheck="false"></textarea>
+ <label><span data-zh="或选择 CSV 文件" data-en="Or choose a CSV file">或选择 CSV 文件</span><input id="importFile" type="file" accept=".csv,text/csv"></label>
+ <div class="row">
+  <button id="importCanonical" data-zh="预览内置 75 桌" data-en="Preview built-in 75">预览内置 75 桌</button>
+  <button id="importDry" data-zh="预览（不写入）" data-en="Preview (dry run)">预览（不写入）</button>
+  <button id="importApply" class="primary" data-zh="执行导入" data-en="Run import">执行导入</button>
+ </div>
+ <p id="importError" role="alert"></p>
+ <div id="importResult"></div>
+</dialog>
 <div id="paper"></div>
-<script src="/role-nav.js?v=76"></script></body>
+<script src="/role-nav.js?v=78"></script></body>
 </html>

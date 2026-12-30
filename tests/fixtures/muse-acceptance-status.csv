@@ -1,0 +1,32 @@
+id,owner,phase1_status,evidence_or_reason
+A01,A,NOT_RUN,A domain not delivered yet (VAT is A P0); retest after A branch lands
+A02,A,PARTIAL,muse-integration-conservation proves settlement collection never rewrites order amounts; full write-path audit after A delivery
+A03,A,NOT_RUN,A domain not delivered yet
+A04,A,NOT_RUN,A domain not delivered yet
+A05,A,NOT_RUN,Refund mechanics covered by baseline settlement-test; POS merge/difference cross-check after A delivery
+A06,A,NOT_RUN,A domain not delivered yet
+A07,A,NOT_RUN,A/C domain not delivered yet
+A08,A,PARTIAL,Baseline g16-fee-cancel-cross + operations tests pass; concurrency retest after A delivery
+B01,B,PARTIAL,muse-integration-seating PASS: fixture reconciles 75 tables / 342-353 seats / zones / VIP+T59 vs business facts; import implementation is B delivery (NOT_RUN)
+B02,B,NOT_RUN,B domain not delivered yet
+B03,B,NOT_RUN,B domain not delivered yet (baseline schedule-test passes for existing rules)
+B04,B,NOT_RUN,B domain not delivered yet; fixture asserts T59 deposit stays empty/undecided
+B05,B,NOT_RUN,B domain not delivered yet
+C01,C,PARTIAL,Baseline roles/staff tests pass; muse-integration-conservation adds 401/403 settlement boundary checks; new capability model is C delivery
+C02,C,NOT_RUN,C domain not delivered yet
+C03,C,NOT_RUN,C domain not delivered yet
+C04,C,NOT_RUN,C domain not delivered yet
+C05,C,NOT_RUN,C domain not delivered yet (baseline notifications-test passes)
+C06,C,NOT_RUN,C domain not delivered yet
+D01,D,PARTIAL,Baseline menu/qing tests pass; D delivery retest pending
+D02,D,NOT_RUN,D domain not delivered yet
+D03,D,NOT_RUN,D domain not delivered yet
+D04,D,NOT_RUN,D domain not delivered yet
+D05,D,NOT_RUN,D domain not delivered yet
+E01,E,PARTIAL,Phase 1: baseline 30/30 rerun PASS + 3 new muse-integration files PASS (34/34 incl. fixture); completes after integration regression
+E02,E,PASS,muse-integration-migrations: empty-db full chain + 0025->latest upgrade drill conserve legacy rows; post-0025 migrations do not exist yet and drill auto-extends when 0026+ land
+E03,E,PARTIAL,Core dine-in order -> settlement collect -> report reconciliation proven in isolation; full POS-sim E2E after integration
+E04,E,NOT_RUN,Depends on A/B/C deliveries
+E05,E,PARTIAL,Cancel-freeze covered by baseline g16 test; reservation seat-in flow after B delivery
+E06,E,BLOCKED,No real iPad / iOS / Android Telegram WebView devices in this environment; browser or emulation is not a substitute per QA rules
+E07,E,PARTIAL,Baseline v75-bugfix-test + v76-lang-unify-test PASS (price x qty / finance mode / cross-page language); visual cache-version check after integration wiring

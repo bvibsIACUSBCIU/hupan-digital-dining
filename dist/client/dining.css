@@ -226,6 +226,7 @@ html,body{overflow-x:clip}
 .res-time.active{background:var(--brand);border-color:var(--brand);color:#fff}
 .res-time.full{opacity:.45;text-decoration:line-through;cursor:not-allowed}
 .res-time-select{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.res-zone-select{max-width:55%;padding:8px 10px;border:1px solid var(--line,#ddd);border-radius:10px;background:var(--card,#fff);color:inherit;font:inherit}
 .order-form .res-when{position:relative}
 /* v63 polish pass: hierarchy, touch feedback, motion and rendering quality */
 .menu-cats button{min-height:38px;font-weight:600;transition:background .15s ease,color .15s ease,border-color .15s ease}

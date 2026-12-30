@@ -3,15 +3,27 @@
    服务端权限为准，这里只按角色展示有权模块；保留 next/order/hash 深链原样。
    同时提供弹层栈（返回先关层、恢复焦点、滚动锁）、离线横幅、快捷键守卫、统一状态组件。 */
 (function(){
-  const HOMES={owner:'老板驾驶舱',manager:'店长指挥台',cashier:'收银台',waiter:'服务员桌台地图',
+  const HOMES={owner:'老板驾驶舱',manager:'店长指挥台',deputy_manager:'副店长指挥台',supervisor:'主管现场台',
+    deputy_supervisor:'副主管现场台',lead:'领班服务台',cashier:'收银台',waiter:'服务员桌台地图',
     cashier_waiter:'收银兼服务员双模式',kitchen:'厨房 KDS 出餐屏',marketing:'营销工作台'};
   const GROUPS={
-    owner:[['门店运营',[['经营概览','/operations','ops'],['桌台管理','/tables','tables'],['预约管理','/reservations','res'],['收银与日结','/settlement','settle'],['代录订单','/?staff=1&view=menu']]],
+    owner:[['门店运营',[['经营概览','/operations','ops'],['桌台管理','/tables','tables'],['预约管理','/reservations','res'],['收银与日结','/settlement','settle']]], /* v78：老板只读，无代录订单 */
       ['顾客与营销',[['营销内容','/marketing','mkt'],['青瓷知识','/operations#knowledge'],['CRM','/launch#crm'],['会员优惠','/launch#loyalty']]],
       ['门店管理',[['菜单管理','/launch#products'],['营业设置','/launch#settings'],['财务中心','/finance','fin'],['员工与权限','/staff'],['操作日志','/audit']]]],
     manager:[['门店运营',[['指挥台','/operations','ops'],['桌台管理','/tables','tables'],['预约管理','/reservations','res'],['收银与日结','/settlement','settle'],['代录订单','/?staff=1&view=menu']]],
       ['顾客与营销',[['营销内容','/marketing','mkt'],['青瓷知识','/operations#knowledge'],['CRM','/launch#crm'],['会员优惠','/launch#loyalty']]],
       ['门店管理',[['菜单管理','/launch#products'],['营业设置','/launch#settings'],['财务中心','/finance','fin'],['员工与权限','/staff'],['操作日志','/audit']]]],
+    deputy_manager:[['门店运营',[['指挥台','/operations','ops'],['桌台管理','/tables','tables'],['预约管理','/reservations','res'],['收银与日结','/settlement','settle'],['代录订单','/?staff=1&view=menu']]],
+      ['顾客与营销',[['营销内容','/marketing','mkt'],['青瓷知识','/operations#knowledge'],['CRM','/launch#crm'],['会员优惠','/launch#loyalty']]],
+      ['门店管理',[['菜单管理','/launch#products'],['操作日志','/audit']]]],
+    supervisor:[['门店服务',[['桌台地图','/tables','tables'],['订单核单','/operations','ops'],['预约','/reservations','res'],['代录订单','/?staff=1&view=menu']]],
+      ['收银与菜单',[['收款登记','/settlement','settle'],['菜单售罄/改价','/launch#products']]],
+      ['顾客服务',[['CRM','/launch#crm'],['会员优惠','/launch#loyalty']]]],
+    deputy_supervisor:[['门店服务',[['桌台地图','/tables','tables'],['订单核单','/operations','ops'],['预约','/reservations','res'],['代录订单','/?staff=1&view=menu']]],
+      ['收银与菜单',[['收款登记','/settlement','settle'],['菜单售罄/改价','/launch#products']]],
+      ['顾客服务',[['CRM','/launch#crm'],['会员优惠','/launch#loyalty']]]],
+    lead:[['门店服务',[['桌台地图','/tables','tables'],['订单核单','/operations','ops'],['预约','/reservations','res'],['代录订单','/?staff=1&view=menu']]],
+      ['菜单与顾客',[['菜单售罄/改价','/launch#products'],['CRM','/launch#crm'],['会员优惠','/launch#loyalty']]]],
     cashier:[['收银工作',[['收银台','/operations','ops'],['收款日结','/settlement','settle'],['代录订单','/?staff=1&view=menu']]],
       ['门店服务',[['桌台','/tables','tables'],['预约','/reservations','res'],['菜单售罄/改价','/launch#products']]],
       ['顾客服务',[['CRM','/launch#crm'],['会员优惠','/launch#loyalty']]]],
