@@ -12,7 +12,8 @@
 ### 2026-12-31 v84 青瓷订金问答 + 概览自动刷新（全功能测试续测轮；资源钉 83→84）
 
 - 青瓷订金问答（分支 feat/muse-qingci-deposit-fix @ 55b31d0）：订金退款/规则问法命中 v78 不可退政策（首句给口径），不再复读包间低消或误入订位；回归 tests/qing-deposit-intent-test.mjs。
-- 经营概览新单不刷新（F 项建议 1–4，总控批准；建议 5 厨房计数口径待 Beta 定）：operations-ui.js——①轮询/渲染守卫拆分（tick 无条件拉数，文本输入中只跳过列表重绘，计数/角标照更；details 与 select 焦点移出拦截）②visibilitychange/pageshow/focus 回前台补刷 ③api() 加 10 秒 AbortController 超时并由 finally 释放 loading 锁 ④hpQueue 由 localStorage 改 sessionStorage（待核计数本就独立于筛选，未动口径）；回归 tests/v84-overview-refresh-test.mjs。全量测试绿后合 main 上线。
+- 经营概览新单不刷新（F 项建议 1–4，总控批准；建议 5 厨房计数口径经 Beta 定版维持现状，见下条）：operations-ui.js——①轮询/渲染守卫拆分（tick 无条件拉数，文本输入中只跳过列表重绘，计数/角标照更；details 与 select 焦点移出拦截）②visibilitychange/pageshow/focus 回前台补刷 ③api() 加 10 秒 AbortController 超时并由 finally 释放 loading 锁 ④hpQueue 由 localStorage 改 sessionStorage（待核计数本就独立于筛选，未动口径）；回归 tests/v84-overview-refresh-test.mjs。全量测试绿后合 main 上线。
+- 厨房版概览计数口径（F 项建议 5，Beta 2026-12-31 04:11 定版）：维持现状——厨房角色的经营概览只看备餐批次，不附带全店待核计数。此为定版设计、不是缺陷，后续勿再按缺陷提出或顺手「修复」；如需变更，先经 Beta 重新拍板。F 项建议 5 到此关闭，修复二范围以建议 1–4 为限。
 
 ### 2026-12-31 v83 双端丝滑切换（Beta 2026-12-31 02:34 截图 + 02:37 录屏反馈；资源钉 82→83）
 
