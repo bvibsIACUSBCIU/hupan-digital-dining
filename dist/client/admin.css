@@ -44,7 +44,11 @@ body .hp-modal button{min-height:48px}
 body .hp-modal button.hp-primary{background:var(--hp-action)}
 body .hp-modal input,body .hp-modal select{font-size:16px;min-height:48px}
 /* ===== 岗位外壳导航 ===== */
-.hp-shell-nav{background:var(--hp-pine);color:#e7efe9;z-index:70}
+/* v79：侧栏容器显式直角矩形贴边。根因：settlement.css 的裸 nav 通用选择器（本为收银页内页签胶囊）
+   漏进 role-nav 注入的 <nav class="hp-shell-nav">，border-radius:999px+display:flex 把财务/收银页
+   侧栏压成大胶囊（Beta 2026-12-31 截图）。已双修：settlement.css 收敛为 .settle-tabs，
+   reservations.css 收敛为 header nav；此处再显式 border:0/border-radius:0 兜底。 */
+.hp-shell-nav{background:var(--hp-pine);color:#e7efe9;z-index:70;border:0;border-radius:0}
 .hp-shell-brand{display:flex;align-items:center;gap:10px;padding:18px 18px 14px;color:#fff;text-decoration:none}
 .hp-shell-brand img{width:38px;height:38px;border-radius:9px;background:#fff;object-fit:cover}
 .hp-shell-brand strong{font-family:Georgia,"Noto Serif SC",serif;letter-spacing:.08em;font-size:18px;display:block;line-height:1.2}
@@ -63,7 +67,7 @@ body.hp-shell .hp-legacy-nav{display:none!important}
  .hp-shell-more-btn,.hp-shell-sheet{display:none!important}
 }
 @media(max-width:860px){
- .hp-shell-nav{position:fixed;left:0;right:0;bottom:0;display:flex;align-items:stretch;padding:6px 6px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -2px 14px #0003}
+ .hp-shell-nav{position:fixed;left:0;right:0;bottom:0;display:flex;align-items:stretch;width:auto;flex-wrap:nowrap;border-radius:0;padding:6px 6px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -2px 14px #0003}
  .hp-shell-brand,.hp-shell-role,.hp-shell-group{display:none}
  .hp-shell-nav a.hp-shell-link{flex:1;flex-direction:column;justify-content:center;gap:2px;margin:0;padding:6px 2px;min-height:56px;font-size:12px;text-align:center;position:relative}
  .hp-shell-nav .hp-badge{position:absolute;top:2px;right:calc(50% - 24px);margin:0}
@@ -276,7 +280,7 @@ dialog::backdrop{background:rgb(18 35 30/.5);backdrop-filter:blur(2px)}
 
 /* ===== v64 结构对齐层：统一顶栏 / 手机深绿 App 顶栏 / 底栏选中浅绿统一 / KPI 窄屏 2×2 ===== */
 .hp-topbar{position:sticky;top:0;z-index:65;display:flex;align-items:center;gap:12px;flex-wrap:wrap;
- padding:10px 28px;background:rgb(245 244 236/.92);backdrop-filter:blur(6px);border-bottom:1px solid var(--hp-line)}
+ padding:10px 28px;background:rgb(245 244 236/.92);backdrop-filter:blur(6px);border-bottom:1px solid var(--hp-line);border-radius:0}
 .hp-topbar-store{font-size:14px;color:var(--hp-ink)}
 .hp-topbar-store strong{font-family:var(--hp-serif);letter-spacing:.06em;color:var(--hp-pine)}
 .hp-topbar-badge{background:var(--hp-warn-bg);color:var(--hp-warn);border:1px solid #e3cf8f;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700}

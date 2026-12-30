@@ -3,10 +3,10 @@
 :root{--ink:#123e34;--muted:#54675e;--gold:#886025;--line:#deded2;--paper:#fffefa;background:#f6f5ee;color:var(--ink);font:15px/1.55 system-ui,"PingFang SC",sans-serif}
 body,h1,h2,p{margin:0}
 header{background:#103c32;color:#fffefa;border-bottom:3px solid #ba9653}
-nav,main{width:min(1120px,92%);margin:auto}
-nav,.row,.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-nav,.heading{justify-content:space-between}
-nav{padding:18px 0}
+header nav,main{width:min(1120px,92%);margin:auto}
+header nav,.row,.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header nav,.heading{justify-content:space-between}
+header nav{padding:18px 0}
 a{color:inherit;text-underline-offset:4px}
 .brand{text-decoration:none;letter-spacing:3px;font:22px Georgia,serif}
 .brand span{color:#e6c790;font-size:16px}
@@ -68,7 +68,7 @@ fieldset:disabled{opacity:.5}
 }
 @media(max-width:440px){
   .grid{grid-template-columns:1fr}
-  nav a{font-size:13px}
+  header nav a{font-size:13px}
   .actions button{flex:1}
 }
 /* v61 质感：预约面板柔影、顶栏金线、状态胶囊、空态 */
