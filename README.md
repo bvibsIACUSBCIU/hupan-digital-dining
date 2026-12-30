@@ -117,6 +117,17 @@ tools/dev.sh
 - **前端版本**：入口 HTML 不缓存；每次前端发布必须 bump 脚本/样式引用版本号（如 `?v=57` → `?v=58`，全站 HTML 同步），否则 Telegram WebView 会吃缓存旧脚本。
 - **部署**：推送 GitHub `main` 触发 Cloudflare Workers Builds 自动部署到 `hupan.getlantis.ai`（根目录 `/`，无构建命令，部署命令 `npx wrangler deploy --config dist/server/wrangler.json --keep-vars`）。部署后确认线上资源版本号与新功能。
 - **数据库迁移**：与代码部署分开、需明确授权；新代码依赖新 schema 时先协调迁移再推代码。部分迁移运行时可幂等补齐（以各迁移说明为准）。
+- **首位老板/店长播种（正式部署必做）**：v78 起老板只读、店长负责员工管理，新装库不能再靠「频道创建者认领」产生店长。正式部署步骤：①先对目标库按序跑完迁移 → ②运行播种写入老板与店长两人 → ③再开放使用。播种命令（四个参数必填，真实 Telegram ID 为部署参数、切勿写死进代码或迁移）：
+  ```bash
+  # 本地/演练库（SQLite 文件）：
+  OWNER_TG_ID=<老板ID> OWNER_NAME=<老板名> MANAGER_TG_ID=<店长ID> MANAGER_NAME=<店长名> \
+    node tools/seed-initial-staff.mjs --db <sqlite 文件>
+  # 远程 D1：生成 SQL 后用 wrangler 执行（执行前先确认库中没有其他老板，见 SQL 文件头注释）：
+  OWNER_TG_ID=… OWNER_NAME=… MANAGER_TG_ID=… MANAGER_NAME=… \
+    node tools/seed-initial-staff.mjs --sql > seed.sql
+  tools/wrangler d1 execute <db> --remote --file seed.sql
+  ```
+  播种可重复执行（按 Telegram ID 幂等，不覆盖已有员工的授权档案）；两人 `review_state` 均为 `approved`。已播种老板后，频道创建者认领流程不会再产生第二个老板。餐厅员工 Telegram ID 仍待餐厅提供（见待提供信息清单），拿到后在部署时填入上述参数即可。
 - **回滚**：上线复测不通过时将 `main` 回退到上一稳定版本，在 `dev-muse` 修复后再合并。
 
 ### 环境变量与密钥
