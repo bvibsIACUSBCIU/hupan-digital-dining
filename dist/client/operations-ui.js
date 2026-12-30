@@ -19,7 +19,8 @@ const date=x=>new Intl.DateTimeFormat(lang==='zh'?'zh-CN':'en-AE',{timeZone:'Asi
 const allowed={submitted:['reviewed','rejected','cancelled'],reviewed:['preparing','completed','rejected','cancelled'],preparing:['ready','cancelled'],ready:['completed','cancelled'],completed:[],rejected:[],cancelled:[]};
 function toast(x){$('toast').textContent=x;$('toast').hidden=false;clearTimeout(window.timer);window.timer=setTimeout(()=>$('toast').hidden=true,4000)}
 function reason(k){return ({staff_login_required:t('请从独立员工登录入口验证。','Sign in through the staff portal.'),staff_permission_denied:t('当前员工角色无权使用此功能。','This staff role does not have permission.'),channel_admin_required:t('您没有湖畔频道发布管理员权限。','You do not have Hu Pan channel posting administration permission.'),start_bot_first:t('请先给湖畔机器人发送 /start，再开启通知。','Send /start to Hu Pan Bot before enabling alerts.'),payment_required:t('请先登记真实到店收款。','Record actual in-person payment first.'),refund_required:t('先登记已完成的退款。','Record actual refund first.'),slot_unavailable:t('该时段无符合人数的空桌。','No suitable table available.'),invalid_transition:t('状态已更新或无法进行此操作。请刷新。','This state changed or transition is unavailable. Refresh.')})[k]||t('请求未完成，请刷新重试。','Request incomplete. Refresh and try again.')}
-async function api(path,body){const r=await fetch('/api/operations/'+path,body===undefined?{}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error||'request_failed');return j}
+/* v84：fetch 加 10 秒超时——无超时时一次挂死请求会把 refresh 的 loading 锁永久占住，后续轮询全部静默失效。 */
+async function api(path,body){const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),10000);try{const r=await fetch('/api/operations/'+path,{...(body===undefined?{}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}),signal:ctl.signal});const j=await r.json();if(!r.ok)throw Error(j.error||'request_failed');return j}finally{clearTimeout(timer)}}
 function showOwnerView(){
  const owner=window.kbOwner===true,knowledge=owner&&location.hash==='#knowledge';
  $('ownerMenu').hidden=!window.kbManager;$('kbPanel').hidden=!knowledge;$('operationsOverview').hidden=knowledge||window.kbDraftOnly===true;
@@ -51,9 +52,19 @@ async function init(){try{
   if(hit)selectOrder(hit.id,{focus:false});
   else toast(t('深链订单不在本页（每页 50 单），已按单号筛选本页；可翻页或回 Bot 链接重进。','Linked order is not on this page (50 per page); filtered this page by ID.'))}
  $('status').textContent=t('已授权 · '+(staff.label||staff.name)+' · 迪拜时间','Authorized · '+(staff.label||staff.name)+' · Dubai time');
- setInterval(()=>{if(!document.hidden&&!document.querySelector('details[open],dialog[open]')&&!loading&&!document.activeElement?.matches('input,select,textarea'))refresh().catch(()=>{})},15000)
+ /* v84：轮询只受 hidden 约束；回前台（visibilitychange/pageshow/focus）立即补刷，不等下一个 15 秒 tick。 */
+ setInterval(()=>{if(!document.hidden)refresh().catch(()=>{})},15000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh().catch(()=>{})});
+ window.addEventListener('pageshow',()=>{if(!document.hidden)refresh().catch(()=>{})});
+ window.addEventListener('focus',()=>{if(!document.hidden)refresh().catch(()=>{})});
  }catch(e){$('authSkeleton').hidden=true;$('studio').hidden=true;$('locked').hidden=false;$('status').textContent=t('需要员工授权','Staff authorization required');$('reason').textContent=reason(e.message)}}
-async function refresh(first=false){if(loading)return;loading=true;try{data=await api('overview?offset='+offset);lastUpdatedAt=Date.now();draw();paintQueueState()}catch(e){if(first)throw e;paintQueueState(e)}finally{loading=false}}
+/* v84：拉取与渲染守卫拆分——原 15 秒轮询守卫过严（details 展开/弹窗/任意焦点/hidden 任一即静默跳过且无补刷），
+   新单常迟迟不出现。现：tick 只受 hidden 与 loading 约束无条件拉数；员工正在文本输入时只跳过列表重绘，
+   计数与角标（队列 chip、待核数、当班提醒）照常更新；details 与 select 焦点不再拦截。 */
+const typingActive=()=>{const a=document.activeElement;return !!a&&(a.tagName==='TEXTAREA'||(a.tagName==='INPUT'&&!['checkbox','radio','button','submit','file'].includes(a.type)))};
+async function refresh(first=false){if(loading)return;loading=true;try{data=await api('overview?offset='+offset);lastUpdatedAt=Date.now();
+ if(!first&&typingActive()){drawQueues();if(['owner','manager'].includes(data.role))drawMetrics();try{hpEnhance()}catch{}paintQueueState()}
+ else{draw();paintQueueState()}}catch(e){if(first)throw e;paintQueueState(e)}finally{loading=false}}
 /* 刷新失败保留快照并标时间；关键写操作前仍由服务端复核。 */
 function paintQueueState(error){
  let box=$('queueState');
@@ -929,7 +940,7 @@ function hpEnhance(){
   +(wait!=null?'<span class="'+(wait>=10?'alert':'')+'">'+t('最久等待 ','Longest wait ')+wait+t(' 分钟',' min')+'</span>':'<span>'+t('暂无待核新单','No new orders waiting')+'</span>')
   +'<button type="button" class="tertiary" id="hpSound">'+(localStorage.getItem('hpSound')==='1'?t('新单声音：开','New-order sound: on'):t('新单声音：关','New-order sound: off'))+'</button>'
   +'<span class="small">'+t('快捷键：/ 搜索 · 1-6 队列 · R 刷新','Keys: / search · 1-6 queues · R refresh')+'</span>';
- bar.querySelectorAll('[data-hp-queue]').forEach(b=>b.onclick=()=>{queue=b.dataset.hpQueue;$('statusFilter').value='';localStorage.setItem('hpQueue',queue);drawList()});
+ bar.querySelectorAll('[data-hp-queue]').forEach(b=>b.onclick=()=>{queue=b.dataset.hpQueue;$('statusFilter').value='';sessionStorage.setItem('hpQueue',queue);drawList()});
  bar.querySelector('#hpSound').onclick=()=>{const on=localStorage.getItem('hpSound')==='1';localStorage.setItem('hpSound',on?'0':'1');if(!on)hpBeep();hpEnhance()};
  let bulk=$('hpBulk');
  if(!bulk){bulk=document.createElement('div');bulk.id='hpBulk';bulk.className='hp-todo';$('list').before(bulk)}
@@ -952,10 +963,12 @@ document.addEventListener('keydown',e=>{
      ||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)||document.activeElement?.isContentEditable))return;
  if(e.key==='/'){e.preventDefault();$('search')?.focus();return}
  const queues=['submitted','guest','pos','preparing','ready','settle'];
- if(/^[1-6]$/.test(e.key)){queue=queues[Number(e.key)-1];$('statusFilter').value='';localStorage.setItem('hpQueue',queue);drawList()}
+ if(/^[1-6]$/.test(e.key)){queue=queues[Number(e.key)-1];$('statusFilter').value='';sessionStorage.setItem('hpQueue',queue);drawList()}
  else if(e.key.toLowerCase()==='r')refresh();
 });
-try{const saved=localStorage.getItem('hpQueue');if(saved)queue=saved}catch{}
+/* v84：队列筛选改 sessionStorage——原 localStorage 跨会话持久化，上一班留下的筛选会让下一班进页看不到待核单；
+   待核计数（drawMetrics 的 pendingCount、当班提醒 counts）本就独立于当前筛选计算，不受 queue 影响。 */
+try{const saved=sessionStorage.getItem('hpQueue');if(saved)queue=saved}catch{}
 
 
 /* v58 KDS 批量选择变化时刷新批量栏（成功/失败在 hpBulk 结果中区分）。 */
