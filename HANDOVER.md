@@ -9,6 +9,14 @@
 
 ## 本次 AI 维护更新
 
+### 2026-12-31 v82 顾客端干净路由（Beta 2026-12-31 02:29 要求；已合入 main，资源钉已 bump 81→82）
+
+- 路由映射：home `/`、menu `/menu`、reserve `/reserve`、青瓷（ai）`/qingci`、我的（member）`/account`、cart `/cart`、checkout `/checkout`、orders `/orders`；子状态复用主视图路径（detail→/menu、login→/account、order→/orders、tea→/reserve、sandbox→/checkout），子状态仍由 history.state 携带。
+- 服务端 `dist/server/index.js`：新增 `CUSTOMER_ROUTES` 集合，GET 命中即走 `guestApp`；`guestApp` 改为按根文档取资产（干净路径无对应静态文件）；机器人菜单按钮改干净路径（`SITE+'/menu?from=tg'` 等）。管理端独立页（/tables、/reservations 等）与顾客路由不重名、互不影响。
+- 前端 `dist/client/app.js`：新增 `PAGE_PATHS`/`PATH_PAGES`/`pageFromPath()`/`pageUrl()`；`pageHref` 改产干净路径（保留 table/from/campaign/staff 等查询参数、去掉 view 与 tgWebAppStartParam）；`go()` 未显式给 url 时按目标视图生成干净 URL（底部导航与页内跳转切换即同步地址栏，前进/后退沿用既有 popstate 状态恢复，并新增无状态首条目按路径定位的兜底）；启动定位先按 pathname、再回落 `?view=`，干净路径直达时 replace 不重复推条目；底部导航全项走 pageHref（菜单项不再用 `#hp-menu`，点击改走 openMenu 保持刷新目录口径）；`render()` 按视图设置 document.title（双语，如「预订 · HU PAN」）。
+- 兼容：旧 `?view=`、`#hp-menu`（首页 gallery 入口仍在用）、startapp 深链（home/menu/reserve/ai/member/tea 与活动 c_ 链接）、`?table=` 桌码、`/stafflogin`//staff-login 全部保留可用；营销活动链接（marketing.js）仍发 `?view=` 口径靠兼容层承接，未改。购物车/草稿为 sessionStorage+内存态，SPA 内切换不丢；直达 /menu 未绑桌时沿用现有绑桌逻辑。
+- 回归：新增 `tests/v82-customer-routes-test.mjs`（服务端七路由 200+目录注入、旧入口、管理端不被吞、前端静态口径）；全量 50/50 绿。**合并时必须同步 bump 资源钉 81→82**，否则 Telegram WebView 会缓存旧 app.js。
+
 ### 2026-12-31 v81 切页闪登录卡根本修复 + 侧栏滚动条隐藏 + 改名（Beta 2026-12-31 02:21/02:23/02:24）
 
 - 根因：会话为 cookie 制，各管理页各自 fetch `/api/staff/me` 独立验证、无共享引导无跨页缓存，role-nav 另再验一次才渲染侧栏；且 marketing/operations/staff 三页 `#locked` 登录卡在静态 HTML 默认可见（studio 默认 hidden），首绘必闪登录卡，marketing/staff 还要串行等第二个接口才隐藏。

@@ -48,11 +48,22 @@ close:'<path d="m6 6 12 12M18 6 6 18"/>'
 const icon=k=>'<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">'+(I[k]||I.spark)+'</svg>';
 const actionAttrs=action=>'data-action="'+E(JSON.stringify(Array.isArray(action)?action:[action]))+'"';
 const btn=(txt,action,kind='primary',wide=false)=>'<button type="button" class="btn '+kind+(wide?' wide':'')+'" '+actionAttrs(action)+'>'+txt+'</button>';
-function pageHref(page){
+/* 顾客端干净路由：每个视图一个可直达/可分享的路径。子状态视图复用所属
+   主视图路径（detail->/menu、login->/account、order->/orders、tea->/reserve、
+   sandbox->/checkout），具体子状态仍由 history.state 携带。旧 ?view= 与
+   #hp-menu 入口继续兼容（启动时解析、营销活动链接仍在用）。 */
+const PAGE_PATHS={home:'/',menu:'/menu',detail:'/menu',reserve:'/reserve',tea:'/reserve',ai:'/qingci',member:'/account',login:'/account',cart:'/cart',checkout:'/checkout',sandbox:'/checkout',orders:'/orders',order:'/orders'};
+const PATH_PAGES={'/menu':'menu','/reserve':'reserve','/qingci':'ai','/account':'member','/cart':'cart','/checkout':'checkout','/orders':'orders'};
+const pageFromPath=()=>PATH_PAGES[location.pathname.replace(/\/+$/,'')]||null;
+function pageUrl(page){
  const url=new URL(location.href);
+ url.pathname=PAGE_PATHS[page]||'/';
  url.searchParams.delete('tgWebAppStartParam');
- url.searchParams.set('view',page);
- return E(url.pathname+url.search);
+ url.searchParams.delete('view');
+ return url.pathname+url.search+url.hash;
+}
+function pageHref(page){
+ return E(pageUrl(page).split('#')[0]);
 }
 function basketLink(content,kind,label=''){
  return '<a class="'+kind+'" href="'+pageHref('cart')+'" data-basket'+(label?' aria-label="'+E(label)+'"':'')+'>'+content+'</a>';
@@ -70,18 +81,29 @@ function syncTelegramBackButton(){
  }catch{}
 }
 const pageScroll={};
-const go=(page,{replace=false,url=location.href}={})=>{
+const go=(page,{replace=false,url=null}={})=>{
+ const target=url??pageUrl(page);
  const changed=S.page!==page||history.state?.page!==page||history.state?.item!==S.item||(page==='order'&&history.state?.order!==focusedOrder);
  try{pageScroll[S.page]=appRoot.scrollTop||window.scrollY||0}catch{}
  S.page=page;
- if(changed||url!==location.href)try{if(!replace)navigationDepth++;history[replace?'replaceState':'pushState'](pageState(),'',url)}catch{}
+ if(changed||target!==location.href)try{if(!replace)navigationDepth++;history[replace?'replaceState':'pushState'](pageState(),'',target)}catch{}
  render();
  const restore=pageScroll[page]||0;
  try{appRoot.scrollTop=restore;window.scrollTo(0,restore)}catch{scrollPageTop()}
  trackPage(page);syncTelegramBackButton();if(page==='orders'||page==='order')loadMyActivity()
 };
 window.addEventListener('popstate',event=>{
- if(!event.state?.hupan)return;
+ if(!event.state?.hupan){
+  // 直达干净路由的首个历史条目没有 SPA 状态：按当前路径定位视图，不新推条目。
+  const derived=pageFromPath();
+  if(derived&&derived!==S.page){
+   S.page=derived;render();
+   const restore=pageScroll[derived]||0;
+   try{appRoot.scrollTop=restore;window.scrollTo(0,restore)}catch{scrollPageTop()}
+   syncTelegramBackButton();if(derived==='orders')loadMyActivity();
+  }
+  return;
+ }
  if(!tableCode){
   const url=new URL(location.href);
   if(url.searchParams.has('table')){url.searchParams.delete('table');history.replaceState(event.state,'',url)}
@@ -322,7 +344,7 @@ function initTelegram(){
  },{once:true});
 }
 async function startTelegram(){
- const params=new URLSearchParams(location.search),view=params.get('view');
+ const params=new URLSearchParams(location.search),view=pageFromPath()||params.get('view');
  if(location.hash===menuHash||view==='menu')openMenu('all',{replace:true,url:location.pathname+location.search+launchHash});
  else render();
  const depth=navigationDepth;
@@ -336,7 +358,7 @@ async function startTelegram(){
  const cid=campaign?.[1]||params.get('campaign');
  const dest=targets.includes(view)?view:tableCode?'menu':campaign?.[2]||(targets.includes(start)?start:'home');
  if(tableCode)S.fulfil='dinein';
- if(navigationDepth===depth&&S.page==='home'){if(dest==='tea')book('tea');else if(dest!=='home')go(dest);else render()}
+ if(navigationDepth===depth&&S.page==='home'){if(dest==='tea')book('tea');else if(dest!=='home')go(dest,{replace:!!pageFromPath()});else render()}
  syncTelegramBackButton();
  try{captureMeta(start,cid,params)}catch{}
  if(cid&&/^[0-9a-f-]{36}$/.test(cid))try{
@@ -386,13 +408,14 @@ function followTab(event){
  const target=event.currentTarget.dataset.page;
  event.preventDefault();
  if(target==='reserve')book('casual');
+ else if(target==='menu')openMenu('all');
  else go(target);
 }
 function drawNav(page){
  if(bar.lang!==S.lang){
   bar.lang=S.lang;
-  bar.innerHTML=nav.map(([key,glyph,en,zh])=>'<a href="'+(key==='menu'?menuHash:pageHref(key))+'" data-page="'+key+'">'+icon(glyph)+T(en,zh)+'</a>').join('');
-  for(const link of bar.children)if(link.dataset.page!=='menu')link.addEventListener('click',followTab);
+  bar.innerHTML=nav.map(([key,glyph,en,zh])=>'<a href="'+pageHref(key)+'" data-page="'+key+'">'+icon(glyph)+T(en,zh)+'</a>').join('');
+  for(const link of bar.children)link.addEventListener('click',followTab);
  }
  const active=['cart','checkout','detail'].includes(page)?'menu':['orders','order'].includes(page)?'member':page;
  for(const link of bar.children){
@@ -503,9 +526,11 @@ function setMarkup(node,html){
  if(node.lastMarkup===html)return false;
  node.innerHTML=html;node.lastMarkup=html;return true;
 }
+const PAGE_TITLES={home:'HU PAN 湖畔 | Dining by the Creek',menu:['Menu · HU PAN','菜单 · HU PAN'],detail:['Menu · HU PAN','菜单 · HU PAN'],cart:['Basket · HU PAN','购物车 · HU PAN'],checkout:['Checkout · HU PAN','结算 · HU PAN'],sandbox:['Checkout · HU PAN','结算 · HU PAN'],reserve:['Reserve · HU PAN','预订 · HU PAN'],tea:['Reserve · HU PAN','预订 · HU PAN'],ai:['Qingci · HU PAN','青瓷 · HU PAN'],member:['My Hu Pan · HU PAN','我的湖畔 · HU PAN'],login:['Sign in · HU PAN','登录 · HU PAN'],orders:['My orders · HU PAN','我的订单 · HU PAN'],order:['Order progress · HU PAN','订单进度 · HU PAN'],story:['Stories · HU PAN','湖畔故事 · HU PAN']};
 function render(){
  const page=S.page,lang=S.lang;
  document.documentElement.lang=lang==='zh'?'zh-CN':'en';
+ const title=PAGE_TITLES[page];document.title=Array.isArray(title)?T(title[0],title[1]):(title||PAGE_TITLES.home);
  updateNetworkStatus();
  const header=appRoot.querySelector('header'),main=appRoot.querySelector('main');
  setMarkup(header,'<button type="button" class="brand" '+actionAttrs(['go','home'])+'><img class="brand-logo" src="/assets/logo.png" alt="HU PAN 湖畔"><span class="brand-word"><b>HU PAN</b><small>DUBAI</small></span></button>'+
