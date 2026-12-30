@@ -348,9 +348,12 @@ function drawList(){
  if(data.kitchen&&list.length){
   const cards=[...$('list').children];
   const prep=list.filter(o=>o.status==='preparing'),ready=list.filter(o=>o.status==='ready');
-  const group=(title,rows)=>rows.length?'<h3 class="hp-kds-group">'+title+' <span class="hp-tag" data-tone="warn">'+rows.length+'</span></h3><div class="hp-kds-grid"></div>':'';
-  $('list').innerHTML=group(t('等待 / 备餐中（等待最久优先）','Waiting / preparing (longest first)'),prep)
-   +group(t('已备妥','Ready'),ready);
+  /* v68 KDS 专用分列看板：桌面左右双列（备餐中 | 已备妥），手机单列堆叠；大字卡片沿用 .hp-kds 样式。 */
+  const group=(title,rows)=>'<section class="hp-kds-col"><h3 class="hp-kds-group">'+title+' <span class="hp-tag" data-tone="warn">'+rows.length+'</span></h3>'
+   +(rows.length?'<div class="hp-kds-grid"></div>':'<p class="note hp-kds-empty">'+t('暂无','None')+'</p>')+'</section>';
+  $('list').innerHTML='<div class="hp-kds-board">'
+   +group(t('等待 / 备餐中（等待最久优先）','Waiting / preparing (longest first)'),prep)
+   +group(t('已备妥','Ready'),ready)+'</div>';
   const grids=$('list').querySelectorAll('.hp-kds-grid');
   let gi=0;
   if(prep.length){prep.forEach(o=>{const c=cards.find(x=>x.dataset.orderId===o.id);if(c)grids[gi].append(c)});gi++}

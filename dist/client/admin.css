@@ -131,6 +131,15 @@ button.hp-kpi{cursor:pointer;min-height:44px}
 .hp-mode-switch [aria-current=true]{background:var(--hp-gold);border-color:var(--hp-gold);color:var(--hp-pine)}
 /* 厨房 KDS：大字菜名/数量/备注，等待与备妥分组 */
 .hp-kds-group{margin:18px 0 8px;display:flex;align-items:center;gap:10px}
+.hp-kds-board{display:grid;grid-template-columns:1fr;gap:6px 18px}
+.hp-kds-col{min-width:0}
+.hp-kds-empty{padding:14px 4px}
+@media(min-width:1100px){
+ .hp-kds-board{grid-template-columns:1fr 1fr;align-items:start}
+ .hp-kds-col{background:var(--hp-panel,#fff);border:1px solid var(--hp-line);border-radius:16px;padding:6px 16px 16px;box-shadow:0 10px 28px rgba(23,52,40,.07)}
+ .hp-kds-col .hp-kds-group{position:sticky;top:0;font-size:19px}
+ .hp-kds .entry-select strong{font-size:29px}
+}
 .hp-kds-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:14px;align-items:start}
 .hp-kds .entry-card{margin:0}
 .hp-kds .lineitem{font-size:22px;line-height:1.45;padding:10px 0;border-bottom:1px solid var(--hp-line);display:flex;justify-content:space-between;gap:12px}
