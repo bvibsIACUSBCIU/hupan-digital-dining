@@ -109,9 +109,9 @@ assert.equal(r.j.effective['tea-refreshments'],'wok','覆盖优先于草案');
 assert.equal(r.j.effective['dim-sum'],'dimsum','草案映射仍在');
 
 /* ---------- 3. 公共 iPad 桌客凭证（C03/C04） ---------- */
-db.exec("INSERT INTO dining_tables VALUES ('01','Hall',4,1,'code01','dining-A')");
-db.exec("INSERT INTO dining_tables VALUES ('02','Hall',4,1,'code02','dining-B')");
-db.exec("INSERT INTO dining_tables VALUES ('03','Hall',4,1,'code03',NULL)");
+db.exec("INSERT INTO dining_tables(id,area,capacity,enabled,code,dining_id) VALUES ('01','Hall',4,1,'code01','dining-A')");
+db.exec("INSERT INTO dining_tables(id,area,capacity,enabled,code,dining_id) VALUES ('02','Hall',4,1,'code02','dining-B')");
+db.exec("INSERT INTO dining_tables(id,area,capacity,enabled,code,dining_id) VALUES ('03','Hall',4,1,'code03',NULL)");
 seedMember('400','kitchen','Cook');const kitchenCk=seedSession('400','d');
 r=await call('/api/staff/table-guest',kitchenCk,{tableId:'01'});
 assert.equal(r.status,403,'厨房无发行权限');
