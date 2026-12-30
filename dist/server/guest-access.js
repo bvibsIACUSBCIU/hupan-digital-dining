@@ -61,3 +61,49 @@ export async function revokeGuestSession(r,e){
 export async function pruneGuestSessions(e){
  if(!e.DB)return;try{await e.DB.prepare('DELETE FROM guest_sessions WHERE expires_at<?').bind(Date.now()-86400000).run()}catch{}
 }
+
+/* ---- 公共 iPad 桌客凭证（table_guest）：员工开台后发行，限本次用餐（dining_id）。
+   凭证只是「这一桌这一餐」的短期钥匙：不含顾客身份、不继承员工会话或上一桌数据；
+   清台（dining_id 变更/清空）、撤销或过期后立即失效。同一 dining 同时只保留一张有效凭证，
+   重新发行即作废旧凭证。A/B 通过 resolveTableGuest 消费，勿以桌号本身冒充身份。 ---- */
+export const TABLE_GUEST_MS=4*3600*1000;
+export const TABLE_GUEST_COOKIE='hp_table_guest';
+export async function issueTableGuest(e,{tableId,issuedBy,ttlMs=TABLE_GUEST_MS}={}){
+ if(!e?.DB)return null;
+ const t=await e.DB.prepare('SELECT id,dining_id FROM dining_tables WHERE id=? AND enabled=1').bind(String(tableId||'')).first().catch(()=>null);
+ if(!t?.dining_id)return null;
+ const ts=Date.now();
+ await e.DB.prepare('UPDATE table_guest_sessions SET revoked_at=? WHERE dining_id=? AND revoked_at IS NULL').bind(ts,t.dining_id).run();
+ const token=randomHex();
+ await e.DB.prepare('INSERT INTO table_guest_sessions(token_hash,table_id,dining_id,issued_by,created_at,expires_at) VALUES (?,?,?,?,?,?)')
+  .bind(await hashToken(token),t.id,t.dining_id,String(issuedBy||''),ts,ts+Math.max(60000,Number(ttlMs)||TABLE_GUEST_MS)).run();
+ return {token,table_id:t.id,dining_id:t.dining_id,expires_at:ts+Math.max(60000,Number(ttlMs)||TABLE_GUEST_MS)};
+}
+export async function resolveTableGuest(e,token){
+ if(!e?.DB||typeof token!=='string'||!/^[0-9a-f]{64}$/.test(token))return null;
+ const s=await e.DB.prepare('SELECT table_id,dining_id,expires_at FROM table_guest_sessions WHERE token_hash=? AND revoked_at IS NULL AND expires_at>?')
+  .bind(await hashToken(token),Date.now()).first().catch(()=>null);
+ if(!s)return null;
+ const t=await e.DB.prepare('SELECT dining_id,enabled FROM dining_tables WHERE id=?').bind(s.table_id).first().catch(()=>null);
+ if(!t||t.enabled!==1||t.dining_id!==s.dining_id)return null; /* 已清台/换餐/停用 → 失效 */
+ return {kind:'table_guest',table_id:s.table_id,dining_id:s.dining_id,expires_at:s.expires_at};
+}
+export async function tableGuestFromRequest(r,e){
+ const header=r.headers.get('x-hp-table-guest');
+ const token=header&&/^[0-9a-f]{64}$/.test(header)?header:sessionToken(r,TABLE_GUEST_COOKIE);
+ return token?resolveTableGuest(e,token):null;
+}
+export async function revokeTableGuests(e,{diningId,tableId}={}){
+ if(!e?.DB)return 0;
+ const where=diningId?'dining_id=?':tableId?'table_id=?':null;
+ if(!where)return 0;
+ const res=await e.DB.prepare('UPDATE table_guest_sessions SET revoked_at=? WHERE '+where+' AND revoked_at IS NULL')
+  .bind(Date.now(),String(diningId||tableId)).run().catch(()=>null);
+ return res?.meta?.changes||0;
+}
+export async function listTableGuests(e,tableId){
+ if(!e?.DB)return [];
+ const rows=await e.DB.prepare(`SELECT table_id,dining_id,issued_by,created_at,expires_at,revoked_at FROM table_guest_sessions
+  WHERE table_id=? ORDER BY created_at DESC LIMIT 20`).bind(String(tableId||'')).all().catch(()=>({results:[]}));
+ return (rows.results||[]).map(s=>({...s,active:!s.revoked_at&&s.expires_at>Date.now()}));
+}

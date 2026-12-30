@@ -9,7 +9,8 @@
    - 个人偏好：总开关 + 分类开关 + 语言（中/EN），网页通知区与 Bot /alerts 均可调；
      取消审批对老板/店长必达（不受总开关/分类影响）。
    - 通知不含顾客姓名/电话/地址；厨房通知不含金额。 */
-import {permitted} from './staff.js';
+import {permitted,ensureAccessSchema,STATION_DRAFT_MAP} from './staff.js';
+import {menu2026} from './catalog.js';
 const now=()=>Date.now();
 const SEP='━━━━━━━━━━';
 const aed=fils=>'AED '+(Number(fils||0)/100).toFixed(2);
@@ -30,6 +31,7 @@ export const EVENT_ROUTES={
  order:{
   submitted:{roles:['manager','cashier','cashier_waiter'],cat:'new_order',fresh:true},
   overdue:{roles:['manager'],cat:'ops',fresh:true},
+  overdue_escalated:{roles:['owner'],cat:'ops',fresh:true},
   reviewed:{roles:['cashier','cashier_waiter'],editOnly:['manager'],cat:'payment'},
   preparing:{roles:['kitchen'],editOnly:['manager','cashier','cashier_waiter'],cat:'kitchen'},
   ready:{roles:['waiter','cashier_waiter'],editOnly:['manager','kitchen'],cat:'service'},
@@ -49,6 +51,7 @@ export const EVENT_ROUTES={
  reservation:{
   submitted:{roles:['manager'],cat:'reservation',fresh:true},
   overdue:{roles:['manager'],cat:'ops',fresh:true},
+  overdue_escalated:{roles:['owner'],cat:'ops',fresh:true},
   reviewed:{editOnly:['manager','waiter','cashier_waiter'],cat:'reservation'},
   completed:{editOnly:['manager'],cat:'reservation'},
   cancelled:{editOnly:['manager','waiter','cashier_waiter'],cat:'reservation'},
@@ -124,6 +127,7 @@ const T={
 };
 const TITLES={
  order:{submitted:['🆕 新订单','🆕 New order'],overdue:['📋 待核超时','📋 Review overdue'],
+  overdue_escalated:['⏰ 待核超时升级','⏰ Review overdue · escalated'],
   reviewed:['📋 待录 POS','📋 Enter POS'],preparing:['🍳 待备餐','🍳 Preparing'],
   ready:['🔔 已备妥待上桌','🔔 Ready to serve'],dispatch:['🔔 配送中','🔔 On the way'],
   deliver:['🍽️ 已上桌','🍽️ Served'],collected:['💰 已收款','💰 Paid'],
@@ -133,6 +137,7 @@ const TITLES={
   accept_fee:['💰 运费已确认','💰 Fee confirmed'],decline_fee:['🚫 顾客拒绝运费 · 已撤单','🚫 Fee declined · cancelled'],
   sandbox_confirmed:['💰 USDT 模拟到账','💰 USDT sandbox confirmed']},
  reservation:{submitted:['📅 新预约','📅 New reservation'],overdue:['📅 预约待核超时','📅 Booking overdue'],
+  overdue_escalated:['⏰ 预约待核超时升级','⏰ Booking overdue · escalated'],
   reviewed:['✅ 预约确认','✅ Booking confirmed'],completed:['🎉 预约完成','🎉 Booking completed'],
   cancelled:['🚫 预约已取消','🚫 Booking cancelled'],rejected:['❌ 预约婉拒','❌ Booking declined'],
   cancel_requested:['🚫 预约取消申请 · 待审批','🚫 Booking cancellation · approval needed'],
@@ -292,22 +297,50 @@ async function loadContext(e,type,id,event,extra){
  return extra||{id};
 }
 
+/* ---- 厨房档口分发（Agent C / C06）：按 D 档口映射（草案 STATION_DRAFT_MAP + kitchen_station_map 覆盖）
+   把订单菜品分类归到档口，只推本档口厨房；未映射分类归「待分配」（station='' 的厨房）。
+   过滤后无人可达时回退全部厨房，事件不丢失。厨房只收到本档口任务，不含金额与顾客联系方式。 ---- */
+const GROUP_BY_ID=new Map(menu2026.map(p=>[p.id,p.group]));
+export async function kitchenStationsFor(e,items){
+ const overrides={};
+ try{const rows=await e.DB.prepare('SELECT category,station FROM kitchen_station_map').all();
+  for(const r of rows.results||[])overrides[r.category]=r.station}catch{}
+ const map={...STATION_DRAFT_MAP,...overrides};
+ const stations=new Set();let unassigned=false;
+ for(const item of Array.isArray(items)?items:[]){
+  const station=map[GROUP_BY_ID.get(item?.id)];
+  if(station)stations.add(station);else unassigned=true;
+ }
+ return {stations,unassigned};
+}
+async function filterKitchenByStation(e,list,data){
+ if(!data||!Array.isArray(data.items)||!list.some(r=>r.role==='kitchen'))return list;
+ const {stations,unassigned}=await kitchenStationsFor(e,data.items);
+ if(!stations.size&&!unassigned)return list;
+ const kept=list.filter(r=>r.role!=='kitchen'||stations.has(r.station)||(unassigned&&!r.station));
+ return kept.some(r=>r.role==='kitchen')?kept:list;
+}
+
 /* ---- 分发 ---- */
-async function recipientsFor(e,route){
+async function recipientsFor(e,route,data){
  await ensureNotifySchema(e);
- const rows=await e.DB.prepare(`SELECT m.user_id,m.role,s.subscribed,s.prefs_json FROM staff_members m
-  LEFT JOIN operation_staff s ON s.user_id=m.user_id WHERE m.enabled=1 LIMIT 100`).all();
- const all=(rows.results||[]).map(r=>({id:String(r.user_id),role:r.role,
+ await ensureAccessSchema(e).catch(()=>{});
+ const rows=await e.DB.prepare(`SELECT m.user_id,m.role,s.subscribed,s.prefs_json,p.station FROM staff_members m
+  LEFT JOIN operation_staff s ON s.user_id=m.user_id
+  LEFT JOIN staff_access_profiles p ON p.user_id=m.user_id WHERE m.enabled=1 LIMIT 100`).all();
+ const all=(rows.results||[]).map(r=>({id:String(r.user_id),role:r.role,station:r.station||'',
   prefs:{subscribed:r.subscribed==null?true:r.subscribed===1,...parsePrefs(r.prefs_json)}}));
  const pick=roles=>all.filter(r=>roles.includes(r.role)&&wants(r.prefs,route));
  let fresh=pick(route.roles||[]);
  /* 责任角色无人接收时兜底店长→老板（营销兜底老板），事件不丢失。 */
  if((route.roles||[]).length&&!fresh.length)
   fresh=pick(route.roles.includes('marketing')?['owner']:['manager','owner']);
+ fresh=await filterKitchenByStation(e,fresh,data);
  let editOnly=pick(route.editOnly||[]).filter(r=>!fresh.some(f=>f.id===r.id));
  /* 纯合并事件无人接收时兜底店长/老板（其原消息可能来自兜底新推）。 */
  if(!fresh.length&&!editOnly.length&&(route.editOnly||[]).length)
   editOnly=pick(['manager','owner']);
+ editOnly=await filterKitchenByStation(e,editOnly,data);
  return {fresh,editOnly};
 }
 
@@ -352,7 +385,7 @@ export async function queueAlert(e,ctx,type,id,event,extra){
  try{
   const data=await loadContext(e,type,id,event,extra);
   if(!data)return;
-  const {fresh,editOnly}=await recipientsFor(e,route);
+  const {fresh,editOnly}=await recipientsFor(e,route,data);
   const jobs=[...fresh.map(r=>deliver(e,ctx,r,type,id,event,route,data,false)),
               ...editOnly.map(r=>deliver(e,ctx,r,type,id,event,route,data,true))];
   if(jobs.length){const all=Promise.allSettled(jobs);if(ctx.waitUntil)ctx.waitUntil(all);else await all}
@@ -369,6 +402,17 @@ export async function overdueAlerts(e,ctx){
     AND n.entity_id=q.id AND n.event_state='overdue')
    ORDER BY created_at LIMIT 10`).bind(Date.now()-600000,type).all();
   for(const row of results)await queueAlert(e,ctx,type,row.id,'overdue');
+ }
+ /* 升级：已发 10 分钟超时提醒、再过 10 分钟仍未核单 → 升级老板（每单只升一次，靠日志去重）。 */
+ for(const [type,table] of [['order','guest_orders'],['reservation','guest_reservations']]){
+  const {results}=await e.DB.prepare(`SELECT id FROM ${table} AS q WHERE mode='live'
+   AND status='submitted' AND created_at<=?
+   AND EXISTS(SELECT 1 FROM staff_notification_log n WHERE n.entity_type=?
+    AND n.entity_id=q.id AND n.event_state='overdue')
+   AND NOT EXISTS(SELECT 1 FROM staff_notification_log n WHERE n.entity_type=?
+    AND n.entity_id=q.id AND n.event_state='overdue_escalated')
+   ORDER BY created_at LIMIT 10`).bind(Date.now()-1200000,type,type).all();
+  for(const row of results)await queueAlert(e,ctx,type,row.id,'overdue_escalated');
  }
  await dailySummaries(e,ctx).catch(()=>{});
 }
