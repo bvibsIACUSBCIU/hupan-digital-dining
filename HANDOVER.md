@@ -9,7 +9,7 @@
 
 ## 本次 AI 维护更新
 
-### 2026-12-31 v82 顾客端干净路由（Beta 2026-12-31 02:29 要求；分支 feat/muse-customer-routes，待总控合并 + 资源钉 81→82）
+### 2026-12-31 v82 顾客端干净路由（Beta 2026-12-31 02:29 要求；已合入 main，资源钉已 bump 81→82）
 
 - 路由映射：home `/`、menu `/menu`、reserve `/reserve`、青瓷（ai）`/qingci`、我的（member）`/account`、cart `/cart`、checkout `/checkout`、orders `/orders`；子状态复用主视图路径（detail→/menu、login→/account、order→/orders、tea→/reserve、sandbox→/checkout），子状态仍由 history.state 携带。
 - 服务端 `dist/server/index.js`：新增 `CUSTOMER_ROUTES` 集合，GET 命中即走 `guestApp`；`guestApp` 改为按根文档取资产（干净路径无对应静态文件）；机器人菜单按钮改干净路径（`SITE+'/menu?from=tg'` 等）。管理端独立页（/tables、/reservations 等）与顾客路由不重名、互不影响。
