@@ -4,10 +4,11 @@
   <meta charset="utf-8"><meta http-equiv="Cache-Control" content="no-store">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>财务中心 · Finance | HU PAN</title><link rel="icon" type="image/png" sizes="32x32" href="/assets/logo.png"><link rel="icon" type="image/png" sizes="192x192" href="/assets/logo.png"><link rel="apple-touch-icon" sizes="180x180" href="/assets/logo.png">
-  <link rel="stylesheet" href="/settlement.css?v=82"><link rel="stylesheet" href="/finance.css?v=82"><link rel="stylesheet" href="/admin.css?v=82">
-  <script src="/confirm-modal.js?v=82"></script><script defer src="/finance.js?v=82"></script>
-<script src="/auth-gate.js?v=82"></script></head>
+  <link rel="stylesheet" href="/settlement.css?v=83"><link rel="stylesheet" href="/finance.css?v=83"><link rel="stylesheet" href="/admin.css?v=83">
+  <script src="/confirm-modal.js?v=83"></script><script defer src="/finance.js?v=83"></script>
+<script src="/auth-gate.js?v=83"></script></head>
 <body>
+<script src="/role-nav.js?v=83"></script>
 <header><div class="wrap bar">
   <a class="brand hp-legacy-nav" href="/operations">湖畔 <span>HU PAN</span></a>
   <a class="hp-legacy-nav" href="/operations">员工后台 · Operations</a>
@@ -28,11 +29,11 @@
   </div>
   <p id="notice" role="status" aria-live="polite"></p>
   <a hidden id="login" href="/staff-login?next=finance" data-zh="去员工后台登录" data-en="Sign in to the staff portal">去员工后台登录</a>
-  <div id="book" hidden>
+  <div id="book">
     <p id="banner"></p>
     <section>
       <h2 data-zh="期间汇总 · AED" data-en="Period summary · AED">期间汇总 · AED</h2>
-      <div id="kpis" class="fin-kpis"></div>
+      <div id="kpis" class="fin-kpis"><div class="hp-spinbox" role="status" aria-label="Loading"><span class="hp-spinner"></span></div></div>
       <p class="muted" data-zh="只读汇总。净收 = 有效无差额小票 − 期间登记退款；差额票暂不计入实收，退款计入登记当日。仅覆盖已登记小票，全店班结请与收银机核对。" data-en="Read-only. Net = valid balanced receipts − refunds recorded in the period; difference tickets stay out of receipts; refunds count on the day recorded. Registered tickets only — reconcile the store close with the POS.">只读汇总。净收 = 有效无差额小票 − 期间登记退款；差额票暂不计入实收，退款计入登记当日。仅覆盖已登记小票，全店班结请与收银机核对。</p>
     </section>
     <section>
@@ -53,5 +54,5 @@
     </section>
   </div>
 </main>
-<script src="/role-nav.js?v=82"></script></body>
+</body>
 </html>

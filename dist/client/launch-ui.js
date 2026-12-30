@@ -167,7 +167,7 @@ $('historyPanel').ontoggle=async()=>{
   if(!$('historyPanel').open||!editing)return;
   const out=$('menuHistory'),selected=editing;
   const actions={import:'导入',create:'新增',inventory:'订单库存变动',approve:'核定',unapprove:'撤销核定',price:'改价',edit:'编辑'};
-  out.textContent='读取中…';
+  out.innerHTML=window.hpSpin?.html||'';
   try{
     const {history}=await api('menu-history?id='+encodeURIComponent(selected.id));
     if(editing!==selected)return;
@@ -200,10 +200,10 @@ function drawCRM(){
 }
 async function loadCRM(){try{const j=await api('crm');crmCache=j.customers||[];drawCRM()}catch(e){inform(message(e))}}
 $('crmQuery')?.addEventListener('input',drawCRM);
-(async()=>{try{if(window.hpAuth?.cached)$('launchContent').hidden=false;const r=await window.hpAuth.verify();if(r.status===401){location.replace('/staff-login?next=launch'+(location.hash?'&hash='+encodeURIComponent(location.hash.slice(1)):''));return}const j=r.body;role=j.staff?.role;const perms=j.permissions||[];
+(async()=>{try{if(window.hpAuth?.cached){$('launchContent').hidden=false;$('launchSpin').hidden=true}const r=await window.hpAuth.verify();if(r.status===401){location.replace('/staff-login?next=launch'+(location.hash?'&hash='+encodeURIComponent(location.hash.slice(1)):''));return}const j=r.body;role=j.staff?.role;const perms=j.permissions||[];
  const managerRole=['manager','owner'].includes(role),ownerView=role==='owner',frontline=['cashier','waiter','cashier_waiter'].includes(role);
- if(!managerRole&&!ownerView&&!frontline&&role!=='kitchen'&&role!=='marketing'){inform('该员工角色无权查看此页面。');return}
- $('launchContent').hidden=false;
+ if(!managerRole&&!ownerView&&!frontline&&role!=='kitchen'&&role!=='marketing'){$('launchSpin').hidden=true;inform('该员工角色无权查看此页面。');return}
+ $('launchContent').hidden=false;$('launchSpin').hidden=true;
  const visible={products:true,settings:managerRole,finance:managerRole||ownerView||frontline,crm:managerRole||ownerView||frontline,loyalty:managerRole||ownerView||frontline||role==='marketing'}; /* v80：老板/店长同级全权，营业设置两人均可 */
  for(const el of document.querySelectorAll('[data-panel]')){el.hidden=!visible[el.dataset.panel];el.onclick=()=>choosePanel(el.dataset.panel)}
  await loadSettings();

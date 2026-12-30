@@ -298,7 +298,7 @@ function render(){
 async function request(path,body){
   const r=await fetch(API+path,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});
   if(r.status===401||r.status===403){
-    $('book').hidden=true;
+    $('book').hidden=true;$('bookSpin').hidden=true;
     $('login').hidden=r.status!==401;
     throw Error(t('请登录并确认财务权限。','Sign in and check finance access.'));
   }
@@ -312,14 +312,15 @@ async function sync(body=null){
   busy=true;
   $('book').inert=true;
   $('day').disabled=$('mode').disabled=$('refresh').disabled=true;
-  notice(t('正在核对…','Checking…'));
+  /* v83：首次由 #bookSpin 静态转圈承接；已有账本时保留旧内容 + 状态行小转圈，
+     同步期间不再整本 hidden 闪空，也不再用文字「正在核对…」占位。 */
+  if(book){notice('');window.hpSpin?.show($('notice'),{inline:true})}
   try{
     let result=null;
     if(body){
       result=await request('',body);
       tab=result.status==='difference'?'issues':'history';
     }
-    $('book').hidden=true;
     book=await request($('day').value?'?'+query():'');
     $('day').value=book.service_day;
     $('mode').value=book.mode;
@@ -329,6 +330,7 @@ async function sync(body=null){
        切换营业日/账本后找到该批即可预选；登记提交后的 sync 不再预选。 */
     const preselected=!body&&preselectOrder&&!preselectDone?reset(null,preselectOrder):(reset(),null);
     render();
+    $('bookSpin').hidden=true;
     $('book').hidden=false;
     if(preselected){
       preselectDone=true;
@@ -345,6 +347,7 @@ async function sync(body=null){
     notice(err instanceof TypeError||!err.message?t('操作结果未确认，请刷新核对后再操作。','Result unknown. Refresh and verify before retrying.'):err.message,true);
   }finally{
     busy=false;
+    window.hpSpin?.hide($('notice'));
     $('book').inert=false;
     $('day').disabled=$('mode').disabled=$('refresh').disabled=false;
     if(book&&!$('book').hidden) preview();

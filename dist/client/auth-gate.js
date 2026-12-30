@@ -15,6 +15,7 @@
    → verify 401 → 页面显示登录提示，与改造前等价。 */
 (function () {
   var KEY = 'hpStaffAuthV1';
+  var DKEY = 'hpDataCacheV1'; /* v83 业务列表缓存（hpCache），声明前置供 clear() 引用 */
   var TTL = 10 * 60 * 1000;
   function read() {
     try {
@@ -31,9 +32,15 @@
       }));
     } catch (e) {}
   }
-  function clear() { try { sessionStorage.removeItem(KEY); } catch (e) {} }
+  function clear() {
+    try { sessionStorage.removeItem(KEY); } catch (e) {}
+    try { sessionStorage.removeItem(DKEY); } catch (e) {} /* 退出登录连带清业务数据缓存 */
+  }
 
   if (location.pathname === '/staff-login') clear();
+  /* v83：管理页（加载本脚本且非登录页）首绘即标记外壳站点，admin.css 据此
+     在外壳注入前就隐藏旧顶栏（.hp-legacy-nav），消除切页时顶栏闪现/按钮漂移。 */
+  else document.documentElement.classList.add('hp-shell-site');
 
   var cached = read();
   if (cached) document.documentElement.classList.add('hp-preverified');
@@ -66,4 +73,72 @@
     clear: clear             // 退出登录时调用（登录页加载时亦自动清理）
   };
   verify();
+
+  /* ===== v83 统一加载指示 hpSpin（Beta：切页只许转圈承接，不许文字占位/空白页） =====
+     show(el,{delay,overlay,inline,small})：delay 默认 150ms，极快返回不闪；
+     overlay 模式把 spinner 浮在数据区上（旧内容保留），inline 模式是状态行内小转圈。
+     hide(el) 必须与 show 成对（wrap 已代办）。同一元素同时只挂一个。 */
+  function spinState(el) { return el.__hpSpin || (el.__hpSpin = { timer: null, box: null }); }
+  function spinShow(el, opts) {
+    if (!el) return;
+    opts = opts || {};
+    var st = spinState(el);
+    if (st.box && !st.box.isConnected) st.box = null;
+    if (st.box || st.timer) return;
+    var make = function () {
+      st.timer = null;
+      if (st.box) return;
+      var box = document.createElement('div');
+      box.className = 'hp-spinbox' + (opts.overlay ? ' hp-spin-overlay' : '') + (opts.inline ? ' hp-spin-inline' : '');
+      box.setAttribute('role', 'status');
+      box.setAttribute('aria-label', 'Loading');
+      var ring = document.createElement('span');
+      ring.className = 'hp-spinner' + (opts.small || opts.inline ? ' hp-spinner-sm' : '');
+      box.appendChild(ring);
+      if (opts.overlay) el.classList.add('hp-spin-host');
+      el.appendChild(box);
+      st.box = box;
+    };
+    var delay = opts.delay == null ? 150 : opts.delay;
+    if (delay <= 0) make(); else st.timer = setTimeout(make, delay);
+  }
+  function spinHide(el) {
+    if (!el || !el.__hpSpin) return;
+    var st = el.__hpSpin;
+    if (st.timer) { clearTimeout(st.timer); st.timer = null; }
+    if (st.box) { st.box.remove(); st.box = null; }
+  }
+  window.hpSpin = {
+    html: '<div class="hp-spinbox" role="status" aria-label="Loading"><span class="hp-spinner"></span></div>',
+    show: spinShow,
+    hide: spinHide,
+    wrap: function (el, promise, opts) {
+      spinShow(el, opts);
+      return Promise.resolve(promise).then(
+        function (v) { spinHide(el); return v; },
+        function (e) { spinHide(el); throw e; });
+    }
+  };
+
+  /* ===== v83 业务列表短时缓存 hpCache（stale-while-revalidate） =====
+     进页先用上次数据秒开、后台刷新替换，二次进入近乎瞬时。只存业务列表数据
+     （预约/桌台/财务聚合），绝不存权限判定；sessionStorage 随标签页会话消亡，
+     退出登录经 clear() 连带清除。默认 TTL 60 秒。 */
+  function cacheReadAll() {
+    try { return JSON.parse(sessionStorage.getItem(DKEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+  window.hpCache = {
+    get: function (key) {
+      var v = cacheReadAll()[key];
+      if (v && (Date.now() - v.at) < (v.ttl || 60000)) return v.data;
+      return null;
+    },
+    set: function (key, data, ttl) {
+      try {
+        var m = cacheReadAll();
+        m[key] = { at: Date.now(), ttl: ttl || 60000, data: data };
+        sessionStorage.setItem(DKEY, JSON.stringify(m));
+      } catch (e) {}
+    }
+  };
 })();

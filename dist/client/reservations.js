@@ -147,24 +147,37 @@ function render(){
       :h.opening+' – '+label(h.closing)+'\n截单 · Cutoff  '+label(h.cutoff));
   $('edit').hidden=!data.canEditHours||data.date<data.today;
 }
-async function load(date='',offset=0,notice=''){
+async function load(date='',offset=0,notice='',bust=false){
   const token=++version;
-  $('message').textContent=L('正在加载','Loading…');
+  /* v83 丝滑口径：首屏外壳/工具栏静态先行、列表区由 HTML 内置 spinner 承接；
+     已有数据时只在状态行挂小转圈（150ms 阈值，见 hpSpin），不再整页文字「正在加载」。
+     SWR：同日期/页码 60 秒内的 hpCache 先渲染秒开，后台回来的服务端结果再替换；
+     写操作保存后与手动刷新传 bust=true，跳过缓存渲染，避免旧状态闪现。 */
+  const cacheKey='res:'+date+':'+offset;
+  if(!bust){
+    const cached=window.hpCache?.get(cacheKey);
+    if(cached){data=cached;render()}
+  }
+  if(data) window.hpSpin?.show($('message'),{inline:true});
   $('board').inert=true;
   try{
     const x=await api('?'+new URLSearchParams({date,offset}));
     if(token!==version) return;
     data=x;
+    window.hpCache?.set(cacheKey,x);
     render();
     $('message').textContent=notice;
   }catch(e){
     if(token!==version) return;
     if(data) $('date').value=data.date;
+    else $('list').replaceChildren(node('p',error(e),'empty'));
     $('message').textContent=(notice?notice+' · ':'')+error(e);
-  }finally{if(token===version) $('board').inert=false}
+  }finally{
+    if(token===version){$('board').inert=false;window.hpSpin?.hide($('message'))}
+  }
 }
 $('date').onchange=()=>load($('date').value);
-$('refresh').onclick=()=>load(data.date,data.offset);
+$('refresh').onclick=()=>load(data.date,data.offset,'',true);
 $('today').onclick=()=>load();
 $('previous').onclick=()=>load(data.date,data.offset-50);
 $('next').onclick=()=>load(data.date,data.offset+50);
@@ -194,7 +207,7 @@ async function openReview(r,status){
   if(status==='reviewed'){
     /* 分配桌位前重查冲突：先拉最新当日数据，再用最新桌位/状态打开。 */
     $('message').textContent='分配前重新核对余位与冲突…';
-    await load(data.date,data.offset);
+    await load(data.date,data.offset,'',true);
     const fresh=data.reservations.find(x=>x.id===r.id);
     if(!fresh||fresh.status!=='submitted'||fresh.cancel_requested_at){
       $('message').textContent='该预约状态已变化（可能已确认/取消/申请取消），请按最新列表处理。';
@@ -255,7 +268,7 @@ async function save(id,suffix,body,date=data.date){
   try{
     await api('/'+suffix,body);
     dialog.close();
-    await load(date,id==='manual'?0:data.offset,id==='manual'?L('已代录，待确认','Request saved, pending confirmation'):L('已保存','Saved'));
+    await load(date,id==='manual'?0:data.offset,id==='manual'?L('已代录，待确认','Request saved, pending confirmation'):L('已保存','Saved'),true);
   }catch(e){
     (dialog.open?dialog.querySelector('[role=alert]'):$('message')).textContent=error(e);
   }finally{

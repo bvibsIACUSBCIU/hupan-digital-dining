@@ -30,7 +30,8 @@
       +'</td><td>'+esc(SOURCE[r.source]||r.source)+'</td><td>'+esc(r.result)+'</td></tr>';
   }
   async function load(reset){
-    if(reset){offset=0;$('auditRows').innerHTML=''}
+    /* v83：筛选外壳静态先行，表格区用品牌 spinner 承接，不再整段空白等待。 */
+    if(reset){offset=0;$('auditRows').innerHTML='<tr><td colspan="9">'+(window.hpSpin?.html||'')+'</td></tr>'}
     const p=params();p.set('limit','100');p.set('offset',String(offset));
     const r=await fetch('/api/operations/audit?'+p);
     if(r.status===401){$('auditStatus').innerHTML='请先<a href="/staff-login?next=audit">员工登录</a>。';return}

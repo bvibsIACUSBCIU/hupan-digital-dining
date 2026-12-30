@@ -421,7 +421,7 @@ async function initialize() {
     $('authSkeleton').hidden = true;
     $('locked').hidden = true;
     $('studio').hidden = false;
-    await refresh(); await loadImages();
+    await Promise.all([refresh(), loadImages()]); /* v83：活动与图片并行拉取，不再串行等待 */
     try{const local=JSON.parse(sessionStorage.getItem('hpMkDraft')||'null');
       if(local&&(local.title||local.body)){
         editingId=local.editingId||null;

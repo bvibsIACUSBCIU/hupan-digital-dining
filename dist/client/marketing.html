@@ -5,9 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex,nofollow">
   <title>HU PAN · 营销中心</title><link rel="icon" type="image/png" sizes="32x32" href="/assets/logo.png"><link rel="icon" type="image/png" sizes="192x192" href="/assets/logo.png"><link rel="apple-touch-icon" sizes="180x180" href="/assets/logo.png">
-  <link rel="stylesheet" href="/marketing.css?v=82"><link rel="stylesheet" href="/admin.css?v=82">
-<script src="/auth-gate.js?v=82"></script></head>
+  <link rel="stylesheet" href="/marketing.css?v=83"><link rel="stylesheet" href="/admin.css?v=83">
+<script src="/auth-gate.js?v=83"></script></head>
 <body>
+<script src="/role-nav.js?v=83"></script>
   <header class="topbar">
     <a href="/" class="mark hp-legacy-nav" aria-label="HU PAN 湖畔"><img class="mark-logo" src="/assets/logo.png" alt="HU PAN 湖畔">HU PAN <span>湖畔</span></a>
     <span class="topbar-label hp-legacy-nav">MARKETING STUDIO</span>
@@ -25,12 +26,12 @@
       <div class="intro-heading">
         <div>
           <h1 id="pageTitle" data-zh="营销工作台" data-en="Marketing workspace">营销工作台</h1>
-          <p id="status" class="status-line" role="status">正在验证员工身份…</p>
+          <p id="status" class="status-line" role="status"></p>
         </div>
       </div>
     </section>
 
-    <div id="authSkeleton" class="hp-auth-skeleton" role="status"><img class="hp-auth-mark" src="/assets/logo.png" alt=""><div class="hp-auth-bar"></div><p data-zh="正在加载工作台…" data-en="Loading workspace…">正在加载工作台…</p></div>
+    <div id="authSkeleton" class="hp-auth-skeleton" role="status"><img class="hp-auth-mark" src="/assets/logo.png" alt=""><span class="hp-spinner" aria-hidden="true"></span></div>
     <section id="locked" class="panel locked-panel" hidden>
       <div class="section-kicker" data-zh="员工工作区" data-en="Staff workspace">员工工作区</div>
       <p id="reason">请从独立员工后台登录。</p>
@@ -42,7 +43,7 @@
         <div class="channel-copy">
           <div class="section-kicker" data-zh="发布渠道" data-en="Publishing channel">发布渠道</div>
           <h2 id="channelTitle">HU PAN</h2>
-          <p id="channelSummary" role="status">正在读取频道状态…</p>
+          <p id="channelSummary" role="status"></p>
         </div>
         <div class="channel-capabilities" aria-label="频道功能">
           <span id="postCapability" class="capability">频道发帖</span>
@@ -173,7 +174,7 @@
           <label class="filter-field" for="statusFilter"><span data-zh="状态" data-en="Status">状态</span><select id="statusFilter"><option value="all" data-zh="全部状态" data-en="All statuses">全部状态</option><option value="draft" data-zh="草稿" data-en="Draft">草稿</option><option value="published" data-zh="已发布" data-en="Published">已发布</option><option value="sending" data-zh="发布中" data-en="Sending">发布中</option><option value="review" data-zh="待核实" data-en="Review required">待核实</option></select></label>
           <p id="resultCount" class="result-count" aria-live="polite"></p>
         </div>
-        <div id="campaigns" class="campaign-list" aria-live="polite"></div>
+        <div id="campaigns" class="campaign-list" aria-live="polite"><div class="hp-spinbox" role="status" aria-label="Loading"><span class="hp-spinner"></span></div></div>
       </section>
       <p class="page-note" data-zh="访问量是活动链接页面访问次数，可能重复或被自动请求影响，不代表独立顾客、订单或成交。" data-en="Visits count campaign-link page loads. Repeated or automated requests can affect the total. They do not represent unique guests, orders or sales.">访问量是活动链接页面访问次数，可能重复或被自动请求影响，不代表独立顾客、订单或成交。</p>
     </div>
@@ -191,6 +192,6 @@
   <div id="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src="/confirm-modal.js?v=82"></script><script src="/marketing-ui.js?v=82"></script>
-<script src="/role-nav.js?v=82"></script></body>
+  <script src="/confirm-modal.js?v=83"></script><script src="/marketing-ui.js?v=83"></script>
+</body>
 </html>

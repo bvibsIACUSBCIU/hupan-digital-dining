@@ -36,3 +36,11 @@ body{background:#e3e5e5;color:#202b32}.shell{max-width:1240px;background:var(--c
 .review-dialog{width:min(92vw,480px);padding:0;border:0;background:transparent}.review-dialog::backdrop{background:#14231f99}.review-form{display:grid;gap:15px;padding:25px;background:var(--paper);border:1px solid var(--line);box-shadow:0 18px 50px #14231f3d}.review-form h2{font-size:30px}.review-form fieldset{margin:0;padding:0;border:0}.review-form legend{font-weight:650;margin-bottom:8px}.review-stars{display:flex;gap:7px}.review-stars label{position:relative;display:grid;justify-items:center;gap:2px;cursor:pointer;color:#9a9b92}.review-stars input{position:absolute;opacity:0;width:1px;height:1px}.review-stars span{font-size:29px;line-height:1}.review-stars em{font-size:11px;font-style:normal}.review-stars label:has(input:checked),.review-stars label:has(input:focus-visible){color:#ad7b38}.review-close{position:absolute;top:11px;right:14px;font-size:26px;line-height:1;min-height:34px;padding:0}.review-form textarea{min-height:100px;margin-top:6px}
 
 .member-logo{height:54px;width:auto;display:block;margin-bottom:10px}
+
+/* v83 顾客端统一品牌转圈（与管理端同款口径：深绿+金弧、居中承接，禁止文字版加载占位） */
+.hp-spinner{width:34px;height:34px;display:inline-block;flex:none;border-radius:50%;border:3px solid #d8d5c8;border-top-color:#b08d4f;border-right-color:var(--green);animation:hp-spin .8s linear infinite}
+.hp-spinner-sm{width:16px;height:16px;border-width:2px;vertical-align:-3px}
+.hp-spinbox{display:flex;align-items:center;justify-content:center;padding:36px 16px}
+.hp-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#app-startup{display:flex;justify-content:center;padding:64px 16px}
+@media(prefers-reduced-motion:reduce){.hp-spinner{animation-duration:1.8s}}
