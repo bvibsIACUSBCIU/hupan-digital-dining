@@ -6,6 +6,7 @@ import {alertEnabled,queueAlert,staffPrefs,savePrefs,NOTIFY_CATEGORIES,CATEGORY_
 import {catalog} from './catalog.js';
 import {permitted} from './staff.js';
 import {logAudit} from './audit.js';
+import {pricingConfig,savePricingConfig,sanitizePricing} from './pricing.js';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const idOk=x=>typeof x==='string'&&UUID.test(x);
 const str=(x,max)=>typeof x==='string'?x.trim().slice(0,max):'';
@@ -152,6 +153,51 @@ export async function operations(r,e,ctx){
   const x=await body(r);
   if(x?.type!=='order')return bad('use_schedule',409);
   return changeOrder(e,ctx,user,x);
+ }
+ /* v77 自提选单：按手机号找待取自提单（同号多单时员工先选单，再逐单核验后 4 位交餐）。 */
+ if(p==='/api/operations/pickup-lookup'&&r.method==='GET'){
+  if(!canManageOrders)return bad('staff_permission_denied',403);
+  const digits=(new URL(r.url).searchParams.get('phone')||'').replace(/\D/g,'');
+  if(digits.length<6)return bad('invalid_phone');
+  const rows=await e.DB.prepare("SELECT id,contact_name,phone,items_json,total_fils,status,preferred_time,pickup_date,mode FROM guest_orders WHERE fulfil='pickup' AND status IN ('preparing','ready') AND delivered_at IS NULL ORDER BY created_at DESC LIMIT 200").all();
+  const hits=(rows.results||[]).filter(o=>{const d=String(o.phone||'').replace(/\D/g,'');return d.endsWith(digits)||digits.endsWith(d)}).slice(0,20)
+   .map(o=>({id:o.id,contact_name:o.contact_name,phone:o.phone,total_fils:o.total_fils,status:o.status,preferred_time:o.preferred_time,pickup_date:o.pickup_date,mode:o.mode,items:JSON.parse(o.items_json||'[]').map(({name,nameZh,qty})=>({name,nameZh,qty}))}));
+  return json({orders:hits});
+ }
+ /* v77 司机名单配置：存 commerce_settings（pricing.drivers），分派时校验在册在岗。 */
+ if(p==='/api/operations/drivers'){
+  const cfg=await pricingConfig(e);
+  if(r.method==='GET'){
+   if(!canManageOrders)return bad('staff_permission_denied',403);
+   return json({drivers:cfg.drivers});
+  }
+  if(r.method==='POST'){
+   if(!permitted(user,'settings'))return bad('staff_permission_denied',403);
+   const x=await body(r),next=sanitizePricing({drivers:x?.drivers},cfg);
+   if(!next)return bad('invalid_drivers');
+   await savePricingConfig(e,next);
+   await logAudit(e,{staff:user,module:'settings',entityType:'settings',entityId:'pricing',objectLabel:'司机名单',action:'drivers',field:'drivers',oldValue:cfg.drivers.map(d=>d.name).join(','),newValue:next.drivers.map(d=>d.name).join(',')});
+   return json({ok:true,drivers:next.drivers});
+  }
+ }
+ /* v77 报价设置：VAT 开关/税率（餐厅已确认 5%、不收服务费；启用属经营决定，
+    限 settings 权限）。外币自动换算在汇率确认前明确拒绝开启。 */
+ if(p==='/api/operations/pricing'){
+  const cfg=await pricingConfig(e);
+  if(r.method==='GET'){
+   if(!permitted(user,'financial_view')&&!permitted(user,'settings'))return bad('staff_permission_denied',403);
+   return json({pricing:cfg});
+  }
+  if(r.method==='POST'){
+   if(!permitted(user,'settings'))return bad('staff_permission_denied',403);
+   const x=await body(r);
+   if(x?.fxAutoConvert===true)return bad('fx_auto_convert_unavailable',409);
+   const next=sanitizePricing(x||{},cfg);
+   if(!next)return bad('invalid_pricing');
+   await savePricingConfig(e,next);
+   await logAudit(e,{staff:user,module:'settings',entityType:'settings',entityId:'pricing',objectLabel:'报价设置',action:'pricing',field:'vat',oldValue:cfg.vatEnabled?String(cfg.vatRateBps):'off',newValue:next.vatEnabled?String(next.vatRateBps):'off'});
+   return json({ok:true,pricing:next});
+  }
  }
  if(p==='/api/operations/notifications'&&r.method==='GET'){
   if(!permitted(user,'alerts'))return bad('staff_permission_denied',403);
