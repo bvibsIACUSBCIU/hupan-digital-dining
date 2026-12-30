@@ -30,4 +30,6 @@ assert(typeof dining==='string'&&dining.includes('function resSeg'),'resSeg func
 const stripped=css.replace(/\/\*[\s\S]*?\*\//g,'');
 let depth=0;for(const ch of stripped){if(ch==='{')depth++;else if(ch==='}')depth--}
 assert.equal(depth,0,'dining.css brace depth must be 0');
+// --brand/--card/--muted 必须有定义：订位步进器 + 钮等用 var(--brand)，曾因无定义而白底白字不可见。
+assert(css.includes('--brand:var(--hp-action)')&&css.includes('--card:var(--hp-surface)')&&css.includes('--muted:var(--hp-secondary)'),'legacy var aliases missing');
 console.log('v71 stepper + reserve ok');
