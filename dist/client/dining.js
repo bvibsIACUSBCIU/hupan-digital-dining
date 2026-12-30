@@ -42,6 +42,33 @@ const cartTotal=()=>cartLines().reduce((s,l)=>s+(menu.find(d=>d.id===l.id)?.pric
    服务端恒为待核（fee=0），故期望总额不含配送费；员工核费后按快照税率重算。
    服务端未启用 VAT（vatEnabled=false）时 vatFilsFor 恒 0，页面不显示 VAT 行。 */
 const vatFilsFor=base=>{const b=Math.max(0,Math.round(base)||0);return launchCfg.vatEnabled?Math.floor((b*(launchCfg.vatRateBps||0)+5000)/10000):0};
+/* v86 配送费预估（Beta 2026-12-31 拍板）：配送结账页按顾客自选的区域与
+   距离档位即时预估运费与含运费预估总额，页面明示「预估，以员工核实为准」。
+   费率与服务端 deliveryQuote 的员工核定口径逐项一致：区域为云溪港且菜品
+   小计满 300 AED 免运；市内（云溪港/市内其他区域，配送范围 20km 内）满
+   500 AED 免运；否则 ≤15km 为 50 AED、15–20km 为 100 AED。预估基数为
+   优惠前菜品小计（与服务端核单 quote 的 subtotal 口径一致）。
+   预估仅作展示：提交时服务端仍按运费待核入账（expected_total 不含运费），
+   员工按实际距离核定后经顾客同意/不同意环节确认最终总额，原流程不变。 */
+const deliveryEstimateFils=(subtotalFils,zone,band)=>{
+ const free=(zone==='creek'&&subtotalFils>=30000)||(zone!=='other'&&subtotalFils>=50000);
+ return free?0:band==='gt15'?10000:5000;
+};
+function deliveryEstimateBox(d){
+ const zone=d.est_zone||'city',band=d.est_band||'le15',est=deliveryEstimateFils(cartTotal(),zone,band);
+ const opt=(name,value,label)=>'<option value="'+value+'" '+((name==='est_zone'?zone:band)===value?'selected':'')+'>'+label+'</option>';
+ return '<fieldset class="delivery-fields estimate-fields"><legend>'+T('Delivery fee estimate · staff verification prevails','运费预估 · 以员工核实为准')+'</legend>'+
+ '<label>'+T('Delivery area','配送区域')+'<select name="est_zone">'+
+ opt('est_zone','creek',T('Dubai Creek Harbour','迪拜云溪港'))+
+ opt('est_zone','city',T('Other Dubai city area','迪拜市内其他区域'))+
+ opt('est_zone','other',T('Other eligible area','其他可配送区域'))+'</select></label>'+
+ '<label>'+T('Distance','距离档位')+'<select name="est_band">'+
+ opt('est_band','le15',T('Within 15 km','15 公里内'))+
+ opt('est_band','gt15',T('15–20 km','15–20 公里'))+'</select></label>'+
+ '<div class="row"><span>'+T('Estimated delivery fee','预估运费')+'</span><strong>'+(est?amount(est):T('Free delivery','免运费'))+'</strong></div>'+
+ '<div class="row"><span>'+T('Estimated total incl. delivery','预估总额（含运费）')+'</span><strong>'+amount(payableFils()+est)+'</strong></div>'+
+ '<p class="small">'+T('Estimate only. Staff verify the actual distance when reviewing your order, and you confirm the final total before preparation.','此为预估：员工核单时按实际距离核定，最终总额经您同意后才开始备餐。')+'</p></fieldset>';
+}
 const payableFils=()=>{const base=cartTotal()-couponDiscount();return base+vatFilsFor(base)};
 const vatLabel=()=>'VAT '+((launchCfg.vatRateBps||0)/100)+'%';
 const warning=()=>!catalogReady||referenceCatalog()?'':launchCfg.paused?'<p class="notice">'+T('Requests are paused. Please contact the restaurant.','新申请已暂停，请联系餐厅。')+'</p>':liveMode()?'':'<p class="notice">'+T('Trial only. No food will be prepared and no payment taken.','试运营演练，不实际出餐或收款。')+'</p>';
@@ -627,6 +654,7 @@ function checkout(){
  ${field('floor',T('Floor','楼层'),'text','',d.floor)}${field('unit',T('Unit','房号'),'text','',d.unit)}</fieldset>
  <label>${T('Payment preference','付款偏好')}<select name="pay"><option value="cash">${T('Cash on delivery','货到付现金')}</option><option value="card" ${d.pay==='card'?'selected':''}>${T('Card on delivery','货到刷卡')}</option></select></label>`:''}
  ${delivery&&!manual&&launchCfg.locationEnabled?btn(d.coords?T('Location attached for calculation only','已附定位，仅用于算距'):T('Optional · use current location for distance only','可选 · 仅用当前位置估算距离'),'locateGuest','outline'):''}
+ ${delivery?deliveryEstimateBox(d):''}
  ${!manual&&liveMode()?couponBox(d):''}
  ${dine?'<div class="row pay-row"><span>'+T('Payment','付款方式')+'</span><strong>'+T('Pay at the restaurant','到店付款')+'</strong></div>':''}
  ${notesField(d)}${submitButton(T('Submit for staff review','提交给服务员核单'),d)}</form>`;
@@ -642,6 +670,7 @@ function bindRequestDraft(){
   if(!field.name)return;
   draft[field.name]=field.type==='checkbox'?field.checked:field.value;
   if(booking&&['date','guests'].includes(field.name))draft.time='';
+  if(order&&['est_zone','est_band'].includes(field.name))render();
  });
  if(booking){
   for(const name of ['date','guests'])form.elements[name].addEventListener('change',()=>checkAvailability());
@@ -821,6 +850,8 @@ async function sendRequest(event,booking){
  const draft={...commerceMeta,...fields,items:booking&&!x.preorder?[]:cartLines(),acceptTrial:!liveMode(),acceptLive:liveMode()};
  if(booking){Object.assign(draft,{guests:Number(x.guests),occasion:S.occasion});if(!draft.pref_zone)delete draft.pref_zone}
  else Object.assign(draft,{fulfil:S.fulfil,pay:x.pay||'cash',expected_total_fils:payableFils(),...(manual?{}:{coupon_code:couponDiscount()?couponState.code:undefined}),code:tableCode,diningId:table?.diningId,address:{...orderDraft.coords,area:x.area,building:x.building,floor:x.floor,unit:x.unit}});
+ /* v86：运费预估的区域/档位只是顾客端展示输入，不进提交载荷（服务端仍按待核口径入账）。 */
+ delete draft.est_zone;delete draft.est_band;
  try{
   // Remember only a digest and request key across a lost response/reload.
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify({...draft,sid:null}))))).join('-');
