@@ -2,6 +2,10 @@
 //  1. Empty database: full migration chain applies cleanly, core tables exist.
 //  2. Migration numbering audit: baseline 0000-0025 files are intact and
 //     contiguous; any new file must be >= 0026 (contract: append-only).
+//     Post-0025 numbers follow the frozen segment allocation (contract 02:
+//     gaps inside/between segments are allowed): C 0026-0030, D 0031-0035,
+//     B 0036-0040, A 0041-0045. Controller-reviewed at integration time:
+//     strict global contiguity was replaced by segment-ownership audit.
 //  3. Upgrade drill: build a database at the 0025 schema, seed sentinel
 //     "legacy" rows, then apply every later migration and prove the legacy
 //     rows and their money amounts survive byte-identical.
@@ -24,10 +28,22 @@ const BASELINE = [
 const files = migrationFiles();
 assert.deepEqual(files.slice(0, BASELINE.length), BASELINE,
   'baseline migrations 0000-0025 must not be renamed, removed or reordered');
-files.forEach((name, i) => {
-  assert.equal(name.slice(0, 4), String(i).padStart(4, '0'),
-    'migration numbering must stay contiguous: ' + name);
-});
+{
+  // Baseline stays contiguous (checked above). New files: strictly
+  // increasing, unique, >= 0026, and inside a reserved segment.
+  const SEGMENTS = [[26, 30], [31, 35], [36, 40], [41, 45]];
+  const seen = new Set();
+  let prev = 25;
+  for (const name of files.slice(BASELINE.length)) {
+    const n = Number(name.slice(0, 4));
+    assert.ok(n >= 26, 'new migration must be >= 0026: ' + name);
+    assert.ok(n > prev, 'migration numbering must strictly increase: ' + name);
+    assert.ok(!seen.has(n), 'duplicate migration number: ' + name);
+    assert.ok(SEGMENTS.some(([lo, hi]) => n >= lo && n <= hi),
+      'migration outside reserved segments: ' + name);
+    seen.add(n); prev = n;
+  }
+}
 
 // --- 1. empty database -------------------------------------------------------
 {
@@ -64,13 +80,22 @@ files.forEach((name, i) => {
     1700000000000,NULL,'qa legacy',0)`);
   // A trigger expands the ticket's allocations JSON into settlement_allocations.
   const before = first(db, 'SELECT * FROM guest_orders WHERE id=?', 'qa-legacy-order');
+  const colsBefore = new Set(Object.keys(before));
   const countsBefore = {
     orders: first(db, 'SELECT count(*) n FROM guest_orders').n,
     allocations: first(db, 'SELECT count(*) n FROM settlement_allocations').n
   };
   applyMigrations(db, {after: '0025'});
   const after = first(db, 'SELECT * FROM guest_orders WHERE id=?', 'qa-legacy-order');
-  assert.deepEqual(after, before, 'legacy order row must survive upgrade unchanged');
+  // Every column that existed at 0025 must survive byte-identical. Columns
+  // added by later migrations may only appear with their documented legacy
+  // defaults (0041: pricing_version 'legacy', no external order linkage).
+  const projected = Object.fromEntries(Object.entries(after).filter(([k]) => colsBefore.has(k)));
+  assert.deepEqual({...projected}, {...before}, 'legacy order row must survive upgrade unchanged');
+  const added = Object.keys(after).filter(k => !colsBefore.has(k));
+  if (added.includes('pricing_version')) assert.equal(after.pricing_version, 'legacy');
+  if (added.includes('external_order_id')) assert.equal(after.external_order_id, null);
+  if (added.includes('external_paid')) assert.equal(after.external_paid, 0);
   assert.equal(first(db, 'SELECT count(*) n FROM guest_orders').n, countsBefore.orders);
   assert.equal(first(db, 'SELECT count(*) n FROM settlement_allocations').n, countsBefore.allocations);
   assert.equal(first(db, "SELECT amount_fils FROM settlement_allocations WHERE order_id='qa-legacy-order'").amount_fils, 10000);

@@ -35,7 +35,7 @@ const report = async (mode, role = 'manager') =>
   (await call(role, null, '?day=' + day + '&mode=' + mode)).data;
 
 // Dine-in orders require an enabled dining table (trigger require_open_table).
-run(db, "INSERT INTO dining_tables VALUES ('visit','room',4,1,'qa-c1','visit')");
+run(db, "INSERT INTO dining_tables(id,area,capacity,enabled,code,dining_id) VALUES ('visit','room',4,1,'qa-c1','visit')");
 // A live-mode order can only be inserted while the live flag is on (guard in
 // 0009); seed it first, then close live so the trial ledger is the working one.
 run(db, "INSERT INTO restaurant_settings VALUES (1,'{\"live\":true}',1)");
