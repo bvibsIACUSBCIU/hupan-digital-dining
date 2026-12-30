@@ -275,8 +275,10 @@ export async function changeReservation(e,ctx,user,x){
     await e.DB.prepare("DELETE FROM cancel_requests WHERE entity_type='reservation' AND entity_id=?").bind(row.id).run();
     await event(e,'reservation',row.id,x.status,'staff:'+user.id,note0,{role:user.role,label:user.label,objectLabel:row.id+' · '+row.date+' '+row.time,oldValue:row.status,newValue:x.status==='cancel_approve'?'cancelled':row.status});
     await queueAlert(e,ctx,'reservation',row.id,x.status==='cancel_approve'?'cancel_approved':'cancel_rejected');
-    if(notice0){let sent=false;try{const n=guestNotice('reservation',x.status==='cancel_approve'?'cancel_approved':'cancel_rejected',{...row,staff_note:note0},ctx.SITE);const m=await ctx.tg(e,'sendMessage',{chat_id:Number(row.user_id),text:n.text,reply_markup:n.reply_markup});sent=!!m?.message_id}catch{}
-      await e.DB.prepare('UPDATE guest_reservations SET guest_notice=? WHERE id=?').bind(sent?'sent':'failed',row.id).run();}
+    if(notice0){/* 同 E-P2-01 口径：非 Telegram 数字 id（桌客合成 id）跳过发送并记 'skipped'，不以 NaN chat_id 误发/误报。 */
+      if(!/^[0-9]+$/.test(String(row.user_id??''))){await e.DB.prepare('UPDATE guest_reservations SET guest_notice=? WHERE id=?').bind('skipped',row.id).run()}
+      else{let sent=false;try{const n=guestNotice('reservation',x.status==='cancel_approve'?'cancel_approved':'cancel_rejected',{...row,staff_note:note0},ctx.SITE);const m=await ctx.tg(e,'sendMessage',{chat_id:Number(row.user_id),text:n.text,reply_markup:n.reply_markup});sent=!!m?.message_id}catch{}
+      await e.DB.prepare('UPDATE guest_reservations SET guest_notice=? WHERE id=?').bind(sent?'sent':'failed',row.id).run();}}
     const cur=await e.DB.prepare('SELECT * FROM guest_reservations WHERE id=?').bind(row.id).first();
     return json({ok:true,reservation:customer(cur)});
   }
@@ -357,6 +359,11 @@ export async function changeReservation(e,ctx,user,x){
   await event(e,'reservation',row.id,x.status,'staff:'+user.id,note,{role:user.role,label:user.label,objectLabel:row.id+' · '+row.date+' '+row.time+(x.status==='reviewed'&&x.table_id?' · '+x.table_id+'桌':''),oldValue:row.status,newValue:x.status});
   if(row.mode==='live'||['reviewed','completed'].includes(x.status)) await queueAlert(e,ctx,'reservation',row.id,x.status);
   if(notice){
+    /* 同 E-P2-01 口径：非 Telegram 数字 id（桌客合成 id）跳过发送并记 'skipped'。 */
+    if(!/^[0-9]+$/.test(String(row.user_id??''))){
+      await e.DB.prepare('UPDATE guest_reservations SET guest_notice=? WHERE id=? AND status=?')
+        .bind('skipped',row.id,x.status).run();
+    }else{
     let sent=false;
     try{
       const n=guestNotice('reservation',x.status,{...row,staff_note:note},ctx.SITE);
@@ -365,6 +372,7 @@ export async function changeReservation(e,ctx,user,x){
     }catch{ /* Keep the confirmation, and flag it for telephone follow-up. */ }
     await e.DB.prepare('UPDATE guest_reservations SET guest_notice=? WHERE id=? AND status=?')
       .bind(sent?'sent':'failed',row.id,x.status).run();
+    }
   }
   const current=await e.DB.prepare('SELECT * FROM guest_reservations WHERE id=?').bind(row.id).first();
   return json({ok:true,reservation:customer(current)});

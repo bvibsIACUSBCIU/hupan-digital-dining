@@ -63,10 +63,19 @@ async function notify(e,ctx,o,event){
  event=map[event]||event;
  if(o.mode!=='live'||o.entered_by||!['reviewed','preparing','ready','completed','cancelled','cancel_approved','cancel_rejected','rejected','dispatch','deliver'].includes(event))return;
  const task=async()=>{
+  /* E-P2-01：桌客（iPad 共享设备）订单的 user_id 是合成 id（table_guest:<桌>:<餐次>），
+     不是 Telegram 数字 id，没有可达的顾客 chat。发送前先校验为纯数字 id：
+     非数字一律跳过发送，guest_notice 记中性 'skipped'，不再以 NaN chat_id
+     发起必失败的请求、也不误报 'failed'。 */
+  const chatId=/^[0-9]+$/.test(String(o.user_id??''))?Number(o.user_id):null;
+  if(chatId===null){
+   await e.DB.prepare('UPDATE guest_orders SET guest_notice=? WHERE id=? AND updated_at=?').bind('skipped',o.id,o.updated_at).run();
+   return;
+  }
   let ok=false;
   try{
    const notice=guestNotice('order',event,{...o,items:JSON.parse(o.items_json||'[]'),confirmFee:!!dispatch(o).confirmFee},ctx.SITE);
-   const sent=await ctx.tg(e,'sendMessage',{chat_id:Number(o.user_id),text:notice.text,reply_markup:notice.reply_markup});
+   const sent=await ctx.tg(e,'sendMessage',{chat_id:chatId,text:notice.text,reply_markup:notice.reply_markup});
    ok=!!sent?.message_id;
   }catch{}
   await e.DB.prepare('UPDATE guest_orders SET guest_notice=? WHERE id=? AND updated_at=?').bind(ok?'sent':'failed',o.id,o.updated_at).run();
