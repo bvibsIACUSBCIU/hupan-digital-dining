@@ -237,3 +237,52 @@ export async function settlementApi(r,e,ctx) {
     throw err;
   }
 }
+
+/* v69 财务中心只读聚合：按账本+日期范围复用单日 report() 口径汇总，
+   附退款台账与期间 CSV。仅 financial_view 可读，导出与退款明细限老板/店长。 */
+const FIN = '/api/operations/finance';
+function addTotals(dst,src){for(const k of Object.keys(dst))dst[k]+=Number(src?.[k]||0)}
+function finCsv(data){
+  const field=v=>{if(typeof v==='number')return String(v);let s=String(v??'');
+    if(/^\s*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
+  const rows=[['mode','day','type','method','net_fils','received_fils','refunded_fils','difference_fils','open_fils','ticket_no','reference','actor','timestamp_ms'].join(',')];
+  for(const d of data.days)rows.push([data.mode,d.day,'summary','',d.total.net_fils,d.total.received_fils,d.total.refunded_fils,d.total.difference_fils,d.total.open_fils,'','','',''].map(field).join(','));
+  for(const [k,c] of Object.entries(data.channels))rows.push([data.mode,'','channel',k,c.net_fils,c.received_fils,c.refunded_fils,c.difference_fils,'','','','',''].map(field).join(','));
+  for(const x of data.refunds)rows.push([data.mode,x.refund_day,'refund',x.method,0,0,x.amount_fils,0,'',x.ticket_no,x.reference,x.actor,x.refunded_at].map(field).join(','));
+  return new Response('\uFEFF'+rows.join('\r\n')+'\r\n',{headers:{'content-type':'text/csv; charset=utf-8','cache-control':'no-store',
+    'content-disposition':`attachment; filename="finance-${data.mode}-${data.from}-${data.to}.csv"`}});
+}
+export async function financeApi(r,e,ctx){
+  const {bad,json}=ctx,url=new URL(r.url),path=url.pathname;
+  if(!e.DB)return bad('database_unavailable',503);
+  const staff=await ctx.staffSession(r,e);
+  if(!staff)return bad('staff_login_required',401);
+  if(!permitted(staff,'financial_view'))return bad('staff_permission_denied',403);
+  const manager=permitted(staff,'refund');
+  if(path!==FIN&&path!==FIN+'/export')return bad('not_found',404);
+  if(path===FIN+'/export'&&!manager)return bad('staff_permission_denied',403);
+  if(r.method!=='GET')return bad('method_not_allowed',405);
+  const live=(await settings(e)).live===true,today=dubaiDay(Date.now());
+  const mode=url.searchParams.get('mode')??(live?'live':'trial');
+  const to=url.searchParams.get('to')??today;
+  const from=url.searchParams.get('from')??dubaiDay(Date.parse(today)-6*86400000);
+  if(!['trial','live'].includes(mode)||!validDay(from)||!validDay(to)||from>to)return bad('invalid_request');
+  const span=Math.round((Date.parse(to)-Date.parse(from))/86400000)+1;
+  if(span>62)return bad('range_too_large');
+  const days=[],refunds=[],total=totals(),channels={cash:totals(),card:totals(),other:totals()};
+  let balanced=true;
+  for(let i=0;i<span;i++){
+    const day=dubaiDay(Date.parse(from)+i*86400000);
+    const data=await report(e.DB,mode,day,true);
+    days.push({day,total:data.total,balanced:data.balanced});
+    if(!data.balanced)balanced=false;
+    addTotals(total,data.total);
+    for(const k of Object.keys(channels))addTotals(channels[k],data.channels[k]);
+    if(manager)for(const t of data.tickets)if(t.refund_day===day)
+      refunds.push({ticket_no:t.ticket_no,terminal:t.terminal,method:t.method,amount_fils:t.amount_fils,
+        refund_day:t.refund_day,reference:t.refund_reference,actor:t.refund_actor,refunded_at:t.refunded_at});
+  }
+  refunds.sort((a,b)=>b.refunded_at-a.refunded_at);
+  const out={mode,from,to,live,today,manager,days,total,channels,balanced,refunds};
+  return path===FIN?json(out):finCsv(out);
+}

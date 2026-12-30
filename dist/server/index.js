@@ -5,7 +5,7 @@ import {changeReservation} from './schedule.js';
 import {deliveryApi} from './delivery.js';
 import {tablesApi} from './tables.js';
 import {scheduleApi} from './schedule.js';
-import {settlementApi} from './settlement.js';
+import {settlementApi,financeApi} from './settlement.js';
 import {loyaltyApi} from './loyalty.js';
 import {launchApi,printedCatalog,publicCatalog} from './launch.js';
 import {knowledgeApi} from './qing-knowledge.js';
@@ -66,6 +66,7 @@ async function handler(r,e,execution){
  const service={json,bad,session,staffSession,SITE,tg,waitUntil:execution?.waitUntil?.bind(execution)};
  if(p.startsWith('/api/operations/audit'))return auditApi(r,e,service);
  if(p.startsWith('/api/operations/settlement'))return settlementApi(r,e,service);
+ if(p.startsWith('/api/operations/finance'))return financeApi(r,e,service);
  if(p.startsWith('/api/operations/tables')||p==='/api/commerce/table')return tablesApi(r,e,service);
  if(p.startsWith('/api/operations/schedule')||['/api/commerce/availability','/api/commerce/reservations'].includes(p))return scheduleApi(r,e,service);
  if(['/api/commerce/demo-invoice','/api/commerce/demo-confirm','/api/commerce/delivery-quote'].includes(p))return deliveryApi(r,e,service);

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8"><meta http-equiv="Cache-Control" content="no-store">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>财务中心 · Finance | HU PAN</title><link rel="icon" type="image/png" sizes="32x32" href="/assets/logo.png"><link rel="icon" type="image/png" sizes="192x192" href="/assets/logo.png"><link rel="apple-touch-icon" sizes="180x180" href="/assets/logo.png">
+  <link rel="stylesheet" href="/settlement.css?v=69"><link rel="stylesheet" href="/finance.css?v=69"><link rel="stylesheet" href="/admin.css?v=69">
+  <script src="/confirm-modal.js?v=69"></script><script defer src="/finance.js?v=69"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+  <a class="brand hp-legacy-nav" href="/operations">湖畔 <span>HU PAN</span></a>
+  <a class="hp-legacy-nav" href="/operations">员工后台 · Operations</a>
+  <button type="button" class="quiet" id="lang">English</button>
+</div></header>
+<main class="wrap">
+  <div class="bar heading">
+    <h1 data-en="Finance centre">财务中心</h1>
+    <div class="controls">
+      <label><span data-en="From · Dubai">起 · 迪拜</span><input id="from" type="date" required></label>
+      <label><span data-en="To · Dubai">止 · 迪拜</span><input id="to" type="date" required></label>
+      <label><span data-en="Ledger">账本</span><select id="mode">
+        <option value="trial" data-en="Training">试运营演练</option><option value="live" data-en="Live">正式账本</option>
+      </select></label>
+      <button id="refresh" data-en="Refresh">刷新</button>
+      <a id="download" class="button" download data-en="Export CSV">导出 CSV</a>
+    </div>
+  </div>
+  <p id="notice" role="status" aria-live="polite"></p>
+  <a hidden id="login" href="/staff-login?next=finance" data-en="Sign in to the staff portal">去员工后台登录</a>
+  <div id="book" hidden>
+    <p id="banner"></p>
+    <section>
+      <h2 data-en="Period summary · AED">期间汇总 · AED</h2>
+      <div id="kpis" class="fin-kpis"></div>
+      <p class="muted" data-en="Read-only. Net = valid balanced receipts − refunds recorded in the period; difference tickets stay out of receipts; refunds count on the day recorded. Registered tickets only — reconcile the store close with the POS.">只读汇总。净收 = 有效无差额小票 − 期间登记退款；差额票暂不计入实收，退款计入登记当日。仅覆盖已登记小票，全店班结请与收银机核对。</p>
+    </section>
+    <section>
+      <h2 data-en="By payment method · AED">按支付方式 · AED</h2>
+      <div id="channels"></div>
+    </section>
+    <section>
+      <h2 data-en="By service day · AED">按营业日 · AED</h2>
+      <div id="days"></div>
+    </section>
+    <section id="refundSection">
+      <h2 data-en="Refund ledger">退款台账</h2>
+      <div id="refunds"></div>
+    </section>
+  </div>
+</main>
+<script src="/role-nav.js?v=69"></script></body>
+</html>
