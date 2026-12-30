@@ -293,6 +293,7 @@ function render(){
     }
   }
   selectTab(!book.manager&&tab==='report'?'register':tab);
+  if(book.manager)loadFx();
 }
 async function request(path,body){
   const r=await fetch(API+path,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});
@@ -382,6 +383,55 @@ $('register').onsubmit=async event=>{
 $('back').onclick=()=>$('refund').close('cancel');
 $('refund').onclose=()=>{
   if($('refund').returnValue==='confirm') sync({action:'refund',mode:book.mode,ticket_id:refundId,reference:$('reference').value.trim()});
+};
+/* v77 外币实收：只登记原币与小票号，汇率未定不自动换算；列表随营业日/账本刷新。 */
+function rateMicro(value){
+  const v=String(value||'').trim();if(!v)return null;
+  if(!/^\d{1,6}(\.\d{1,6})?$/.test(v))return undefined;
+  const [w,f='']=v.split('.');const n=Number(w)*1000000+Number(f.padEnd(6,'0'));
+  return n>0?n:null;
+}
+async function loadFx(){
+  const box=$('fxList');if(!box||!book)return;
+  try{
+    const r=await fetch(API+'/fx?'+query(),{cache:'no-store'});
+    const body=await r.json().catch(()=>null);
+    box.replaceChildren();
+    if(!r.ok||!body)return;
+    if(!body.receipts.length){box.append(el('p',t('当日暂无外币实收登记。','No FX receipts recorded for this day.'),'muted'));return}
+    for(const x of body.receipts){
+      const line=el('p','', 'muted');
+      line.textContent=x.ticket_no+' · '+x.currency+' '+(x.amount_minor/100).toFixed(2)
+        +(x.rate_micro!=null?' @ '+(x.rate_micro/1000000):'')
+        +(x.aed_fils!=null?' = AED '+money(x.aed_fils):'')
+        +(x.difference_fils!=null?' · '+t('差额 AED ','Diff AED ')+money(x.difference_fils):'')
+        +(x.note?' · '+x.note:'');
+      box.append(line);
+    }
+  }catch{}
+}
+$('fxSave').onclick=async()=>{
+  if(busy)return;
+  const amount=fils($('fxAmount').value);
+  const aedV=$('fxAed').value.trim()?fils($('fxAed').value):null;
+  const expV=$('fxExpected').value.trim()?fils($('fxExpected').value):null;
+  const rate=rateMicro($('fxRate').value);
+  if(!posCodeOk($('fxTicket').value)||!amount||rate===undefined
+     ||($('fxAed').value.trim()&&!aedV)||($('fxExpected').value.trim()&&!expV)){
+    notice(t('请核对外币小票号、金额与汇率格式。','Check the FX receipt number, amount and rate format.'),true);return;
+  }
+  const x={action:'register',mode:book.mode,ticket_no:$('fxTicket').value.trim().toUpperCase(),
+    currency:$('fxCurrency').value,amount_minor:amount,rate_micro:rate,aed_fils:aedV,expected_fils:expV,
+    note:$('fxNote').value.trim()};
+  if(!await hpConfirm(t('登记外币实收 ','Record FX receipt ')+x.currency+' '+($('fxAmount').value)+' · '+x.ticket_no+'?',{confirmText:t('确认登记','Record')}))return;
+  try{
+    const r=await fetch(API+'/fx',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(x)});
+    const body=await r.json().catch(()=>null);
+    if(!r.ok)throw Error(body?.error||r.status);
+    notice(t('外币实收已登记。','FX receipt recorded.'));
+    $('fxTicket').value='';$('fxAmount').value='';$('fxAed').value='';$('fxExpected').value='';$('fxNote').value='';
+    loadFx();
+  }catch(err){notice(t('登记失败：','Failed: ')+err.message,true)}
 };
 sync();
 

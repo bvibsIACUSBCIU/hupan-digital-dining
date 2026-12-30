@@ -28,6 +28,9 @@ function render(){
    [t('未结批次金额','Open batches'),T.open_fils],[t('小票数','Tickets'),null]].forEach(([label,v])=>{
     kpis.append(kpi(label,v===null?String(T.count):'AED '+money(v)));
   });
+  /* v77：期间 VAT 合计与外币实收 AED 合计（员工录入值），有数据时才展示。 */
+  if(data.vat_fils)kpis.append(kpi(t('其中 VAT','of which VAT'),'AED '+money(data.vat_fils)));
+  if(data.fx_aed_fils)kpis.append(kpi(t('外币实收 · AED 值','FX receipts · AED value'),'AED '+money(data.fx_aed_fils)));
   if(!data.balanced)notice(t('期间内存在差额票或未结批次，汇总未完全核平，请到收银与日结逐日核对。','Difference tickets or open batches exist in this period; reconcile day by day in Settlement.'),true);
   const chRows=Object.entries(data.channels).filter(([,c])=>c.count||c.received_fils||c.refunded_fils)
     .map(([k,c])=>[paidBy(k),String(c.count),money(c.received_fils),money(c.refunded_fils),money(c.net_fils)]);
@@ -39,8 +42,16 @@ function render(){
     const rf=data.refunds.map(x=>[x.refund_day,x.ticket_no+' · '+x.terminal,paidBy(x.method),money(x.amount_fils),x.reference||'—']);
     $('refunds').replaceChildren(table([t('退款日','Refund day'),t('小票','Ticket'),t('方式','Method'),t('金额 · AED','Amount · AED'),t('凭据/原因','Reference')],rf,t('期间内暂无退款登记。','No refunds recorded in this period.')));
     $('download').hidden=false;
+    const fx=data.fx||[];
+    $('fxSection').hidden=!fx.length;
+    if(fx.length){
+      const fxRows=fx.map(x=>[x.service_day,x.ticket_no,x.currency+' '+(x.amount_minor/100).toFixed(2),
+        x.rate_micro!=null?String(x.rate_micro/1000000):'—',x.aed_fils!=null?money(x.aed_fils):'—',
+        x.difference_fils!=null?money(x.difference_fils):'—',x.note||'—']);
+      $('fx').replaceChildren(table([t('登记日','Day'),t('小票','Ticket'),t('原币金额','Original'),t('汇率','Rate'),t('AED 值','AED value'),t('差额 · AED','Difference · AED'),t('备注','Note')],fxRows,''));
+    }
   }else{
-    $('refundSection').hidden=true;$('download').hidden=true;
+    $('refundSection').hidden=true;$('download').hidden=true;$('fxSection').hidden=true;
   }
   const q=new URLSearchParams({mode:$('mode').value,from:$('from').value,to:$('to').value});
   $('download').href=API+'/export?'+q;

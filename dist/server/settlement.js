@@ -206,6 +206,38 @@ function csv(data) {
   });
 }
 
+/* v77 外币实收登记：只登记员工录入的币种/原币金额/汇率/AED 值/小票号，
+   系统不自动换算（汇率未定，pricing.fxAutoConvert 恒关）。差额仅在员工同时
+   录入 AED 值与应收额时计算。登记日按迪拜当日，与退款记账口径一致。 */
+const FX = ROOT+'/fx';
+async function fxList(db,mode,day,json) {
+  const rows=await db.prepare('SELECT id,ticket_no,currency,amount_minor,rate_micro,aed_fils,expected_fils,difference_fils,actor,note,created_at FROM fx_receipts WHERE mode=? AND service_day=? ORDER BY created_at DESC').bind(mode,day).all();
+  return json({mode,service_day:day,receipts:rows.results||[]});
+}
+async function fxRegister(db,staff,x,ctx,now,live) {
+  const {bad,json}=ctx;
+  if (!own(x,['action','mode','ticket_no','currency','amount_minor','rate_micro','aed_fils','expected_fils','note'])
+      || x.action!=='register' || !['live','trial'].includes(x.mode)) return bad('invalid_fx_receipt');
+  if (x.mode==='trial' && live) return bad('settlement_conflict',409);
+  if (x.mode==='live' && !live) return bad('live_disabled',409);
+  const ticket=posCode(x.ticket_no), currency=typeof x.currency==='string'?x.currency.trim().toUpperCase():'';
+  if (!ticket || !/^[A-Z]{3}$/.test(currency) || currency==='AED') return bad('invalid_fx_receipt');
+  if (!fils(x.amount_minor)) return bad('invalid_fx_receipt');
+  const rate=x.rate_micro??null, aedVal=x.aed_fils??null, expected=x.expected_fils??null;
+  if (rate!==null && !(Number.isSafeInteger(rate) && rate>0 && rate<=1000000000000)) return bad('invalid_fx_receipt');
+  if ((aedVal!==null && !fils(aedVal)) || (expected!==null && !fils(expected))) return bad('invalid_fx_receipt');
+  const difference=(aedVal!==null && expected!==null)?aedVal-expected:null;
+  const id=crypto.randomUUID(), day=dubaiDay(now);
+  await db.prepare(`INSERT INTO fx_receipts(id,mode,service_day,ticket_no,currency,amount_minor,rate_micro,aed_fils,expected_fils,difference_fils,actor,note,created_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .bind(id,x.mode,day,ticket,currency,x.amount_minor,rate,aedVal,expected,difference,staff.id,text(x.note??''),now).run();
+  await logAudit({DB:db},{staff,module:'settlement',entityType:'fx_receipt',entityId:id,
+   objectLabel:ticket+' · '+currency,action:'fx_receipt',field:'amount',
+   oldValue:null,newValue:currency+' '+(x.amount_minor/100).toFixed(2)+(aedVal!==null?' = AED '+aed(aedVal):''),
+   note:day+' '+(difference!==null?'diff '+aed(difference):'no AED value recorded')});
+  return json({ok:true,id,service_day:day,difference_fils:difference});
+}
+
 export async function settlementApi(r,e,ctx) {
   const {bad,json}=ctx, url=new URL(r.url), path=url.pathname;
   if (!e.DB) return bad('database_unavailable',503);
@@ -214,9 +246,21 @@ export async function settlementApi(r,e,ctx) {
   if (!staff) return bad('staff_login_required',401);
   if (!permitted(staff,'financial_view')) return bad('staff_permission_denied',403);
   const manager=permitted(staff,'refund');
-  if (path!==ROOT && path!==ROOT+'/export') return bad('not_found',404);
+  if (path!==ROOT && path!==ROOT+'/export' && path!==FX) return bad('not_found',404);
   if (path===ROOT+'/export' && !manager) return bad('staff_permission_denied',403);
   const live=(await settings(e)).live===true, now=Date.now();
+  if (path===FX) {
+    if (r.method==='GET') {
+      const mode=url.searchParams.get('mode')??(live?'live':'trial');
+      const day=url.searchParams.get('day')??dubaiDay(now);
+      if (!validDay(day) || !['trial','live'].includes(mode)) return bad('invalid_request');
+      return fxList(e.DB,mode,day,json);
+    }
+    if (r.method!=='POST') return bad('method_not_allowed',405);
+    const x=await r.json().catch(()=>null);
+    if (!x) return bad('invalid_fx_receipt');
+    return fxRegister(e.DB,staff,x,ctx,now,live);
+  }
   if (r.method==='GET') {
     const mode=url.searchParams.get('mode')??(live?'live':'trial');
     const day=url.searchParams.get('day')??dubaiDay(now);
@@ -270,11 +314,18 @@ export async function financeApi(r,e,ctx){
   const span=Math.round((Date.parse(to)-Date.parse(from))/86400000)+1;
   if(span>62)return bad('range_too_large');
   const days=[],refunds=[],total=totals(),channels={cash:totals(),card:totals(),other:totals()};
-  let balanced=true;
+  let balanced=true,vatTotal=0;
   for(let i=0;i<span;i++){
     const day=dubaiDay(Date.parse(from)+i*86400000);
     const data=await report(e.DB,mode,day,true);
-    days.push({day,total:data.total,balanced:data.balanced});
+    /* 当日 VAT 合计（订单快照 vat_fils 之和，口径与 report 的营业日表达式一致）。 */
+    const vat=await e.DB.prepare(`SELECT COALESCE(SUM(vat_fils),0) AS vat FROM guest_orders
+      WHERE mode=? AND status NOT IN ('cancelled','rejected')
+      AND (service_day=? OR (nullif(service_day,'') IS NULL AND
+        coalesce(nullif(pickup_date,''),date(created_at/1000,'unixepoch','+4 hours'))=?))`).bind(mode,day,day).first();
+    const vatFils=Number(vat?.vat)||0;
+    vatTotal+=vatFils;
+    days.push({day,total:data.total,balanced:data.balanced,vat_fils:vatFils});
     if(!data.balanced)balanced=false;
     addTotals(total,data.total);
     for(const k of Object.keys(channels))addTotals(channels[k],data.channels[k]);
@@ -283,6 +334,11 @@ export async function financeApi(r,e,ctx){
         refund_day:t.refund_day,reference:t.refund_reference,actor:t.refund_actor,refunded_at:t.refunded_at});
   }
   refunds.sort((a,b)=>b.refunded_at-a.refunded_at);
-  const out={mode,from,to,live,today,manager,days,total,channels,balanced,refunds};
+  /* 期间外币实收登记（明细限老板/店长，与退款台账同级；AED 合计为员工录入值之和）。 */
+  const fxRows=await e.DB.prepare('SELECT id,service_day,ticket_no,currency,amount_minor,rate_micro,aed_fils,expected_fils,difference_fils,actor,note,created_at FROM fx_receipts WHERE mode=? AND service_day>=? AND service_day<=? ORDER BY created_at DESC').bind(mode,from,to).all();
+  const fxAll=fxRows.results||[];
+  const fxAed=fxAll.reduce((s,x)=>s+(Number(x.aed_fils)||0),0);
+  const out={mode,from,to,live,today,manager,days,total,channels,balanced,refunds,vat_fils:vatTotal,
+    fx_aed_fils:fxAed,fx:manager?fxAll:[]};
   return path===FIN?json(out):finCsv(out);
 }

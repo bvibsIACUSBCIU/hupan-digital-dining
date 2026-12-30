@@ -77,6 +77,21 @@
       <div class="bar"><h2 data-zh="班结 · AED" data-en="Day close · AED">班结 · AED</h2><a id="download" class="button" download data-zh="导出 CSV" data-en="Export CSV">导出 CSV</a></div>
       <div id="totals"></div>
       <p class="muted" data-zh="仅覆盖登记小票和已录入的未结批次。差异票暂不计入实收，退款计入登记当日。全店班结请与收银机核对。" data-en="Covers registered tickets and open POS batches only. Disputes stay out of receipts. Refunds count on the day recorded. Check the POS close separately.">仅覆盖登记小票和已录入的未结批次。差异票暂不计入实收，退款计入登记当日。全店班结请与收银机核对。</p>
+      <div id="fxPanel">
+        <div class="bar"><h3 data-zh="外币实收登记" data-en="Foreign-currency receipts">外币实收登记</h3></div>
+        <p class="muted" data-zh="人民币、美元等外币只登记原币金额与小票号；汇率未定，系统不自动换算。AED 值按实际协商/折算结果录入；差额 = AED 值 − 应收。" data-en="CNY, USD and other currencies are recorded in the original amount with the receipt number only. No agreed rate yet, so the system never converts automatically. Enter the AED value as agreed; difference = AED value − expected.">人民币、美元等外币只登记原币金额与小票号；汇率未定，系统不自动换算。AED 值按实际协商/折算结果录入；差额 = AED 值 − 应收。</p>
+        <div class="pair">
+          <label><span data-zh="小票号" data-en="Receipt no.">小票号</span><input id="fxTicket" maxlength="48" autocomplete="off"></label>
+          <label><span data-zh="币种" data-en="Currency">币种</span><select id="fxCurrency"><option>CNY</option><option>USD</option><option>EUR</option><option>GBP</option><option>SAR</option><option>INR</option><option>PKR</option><option>RUB</option></select></label>
+          <label><span data-zh="原币金额" data-en="Original amount">原币金额</span><input id="fxAmount" inputmode="decimal" placeholder="0.00"></label>
+          <label><span data-zh="汇率 · 1 单位 = AED（可空）" data-en="Rate · 1 unit = AED (optional)">汇率 · 1 单位 = AED（可空）</span><input id="fxRate" inputmode="decimal" placeholder="—"></label>
+          <label><span data-zh="AED 值（可空）" data-en="AED value (optional)">AED 值（可空）</span><input id="fxAed" inputmode="decimal" placeholder="—"></label>
+          <label><span data-zh="应收 · AED（可空）" data-en="Expected · AED (optional)">应收 · AED（可空）</span><input id="fxExpected" inputmode="decimal" placeholder="—"></label>
+          <label><span data-zh="备注" data-en="Note">备注</span><input id="fxNote" maxlength="150"></label>
+        </div>
+        <button type="button" id="fxSave" class="wide" data-zh="登记外币实收" data-en="Record FX receipt">登记外币实收</button>
+        <div id="fxList"></div>
+      </div>
     </section>
   </div>
 </main>
