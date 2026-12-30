@@ -79,7 +79,7 @@ function draw(){
   const cap=r.capacityMin&&r.capacityMin!==r.capacity?r.capacityMin+'–'+r.capacity:r.capacity;
   let s=[r.floor?r.floor+(english?'F':'楼'):'',zone,type,t('容量 ','Capacity ')+cap].filter(Boolean).join(' · ');
   if(r.policy)s+=' · '+t('低消 ','Min ')+'AED '+((r.policy.minimumFils??0)/100).toFixed(0)
-   +(r.policy.depositFils?' · '+t('订金 ','Deposit ')+'AED '+(r.policy.depositFils/100).toFixed(0)+(r.policy.collectable?t('（可收）',' (collectable)'):t('（仅记录）',' (record only)')):'')
+   +(r.policy.depositFils?' · '+t('订金 ','Deposit ')+'AED '+(r.policy.depositFils/100).toFixed(0)+(r.policy.collectable?t('（可收）',' (collectable)'):t('（仅记录）',' (record only)'))+(r.policy.forfeiture==='non_refundable'?t(' · 订金支付后不可取消、不可退',' · Deposit is non-refundable once paid and cannot be cancelled back'):''):'')
    +' · '+t('政策 v','Policy v')+r.policy.version;
   return s
  };
@@ -262,7 +262,8 @@ function settings(r){
  if(canConfigure)policyForm(r)
 }
 /* v76 B 低消/订金政策：每次保存生成新版本，启用后才对新确认的预约生效；
-   订金只记录规则，系统不自动扣款或没收（没收界限待餐厅确认）。 */
+   订金只记录规则，系统不自动扣款。没收口径 v78 定版（Beta 2026-12-31）：
+   可收订金一经支付不可取消、顾客违约不退（non_refundable）。 */
 function policyForm(r){
  const filsInput=(label,value,disabled)=>{
   const el=node('input');Object.assign(el,{type:'number',min:0,step:'0.01',value:value??''});
@@ -274,6 +275,16 @@ function policyForm(r){
  const dep=filsInput(t('订金（AED，仅包厢）','Deposit (AED, private rooms only)'),r.policy?r.policy.depositFils/100:null,r.type!=='private_room');
  const collectWrap=node('label',t('允许员工线下收取订金','Staff may collect the deposit in person'));
  const collect=node('input');collect.type='checkbox';collect.checked=!!r.policy?.collectable;collectWrap.prepend(collect);fields.append(collectWrap);
+ /* v78 定版：订金没收口径。默认 non_refundable（支付后不可取消、不可退）。 */
+ const forfeitWrap=node('label',t('订金取消/没收口径','Deposit cancellation / forfeiture rule'));
+ const forfeit=node('select');
+ forfeit.add(new Option(t('支付后不可取消、不可退','Non-refundable once paid'),'non_refundable'));
+ forfeit.add(new Option(t('临时取消不退（界限另定）','Non-refundable on late cancellation'),'non_refundable_late_cancel'));
+ forfeit.add(new Option(t('可退','Refundable'),'refundable'));
+ forfeit.add(new Option(t('未定','Not decided'),'undefined'));
+ forfeit.value=r.policy?.forfeiture||'non_refundable';
+ forfeitWrap.append(forfeit);fields.append(forfeitWrap);
+ fields.append(node('p',t('定版规则：订金一经支付不可取消，顾客取消或未到店一律不退。收取前请向顾客说明。','Final rule: once paid, a deposit cannot be cancelled back; guest cancellation or no-show forfeits it in full. Explain this to the guest before collecting.')));
  const actWrap=node('label',t('保存后立即启用（新确认预约按此政策）','Activate now (applies to newly confirmed bookings)'));
  const act=node('input');act.type='checkbox';act.checked=true;actWrap.prepend(act);fields.append(actWrap);
  const save=node('button',t('保存政策','Save policy'),'primary');save.type='button';
@@ -282,7 +293,7 @@ function policyForm(r){
   try{
    const toFils=el=>el.value===''?null:Math.round(Number(el.value)*100);
    await api('/policy',{tableId:r.id,minimumFils:toFils(min),depositFils:toFils(dep),
-    collectable:collect.checked,activate:act.checked});
+    collectable:collect.checked,forfeiture:forfeit.value,activate:act.checked});
    panel.close();await refresh(r.id+' · '+t('政策已保存','Policy saved'));
   }catch(err){$('error').textContent=describe(err.message)}
   finally{busy=false;save.disabled=false}

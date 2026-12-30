@@ -196,11 +196,14 @@ function policyInsert(db,row,staff){
  const collectable=row.depositFils>0&&row.type==='private_room'?1:0;
  const note=row.note||'';
  const pid=crypto.randomUUID();
+ /* v78 定版（Beta 2026-12-31）：可收订金一经支付不可取消、顾客违约不退，
+    导入生成的可收订金政策 forfeiture 直接定版 'non_refundable'；无订金可收的桌保持 'undefined'。 */
+ const forfeiture=collectable?'non_refundable':'undefined';
  return [
   db.prepare(`INSERT INTO seating_policies(id,table_id,version,minimum_fils,deposit_fils,deposit_collectable,forfeiture,status,note,created_by,created_at)
-   SELECT ?,t.id,coalesce((SELECT max(version) FROM seating_policies WHERE table_id=t.id),0)+1,?,?,?,'undefined','active',?,?,?
+   SELECT ?,t.id,coalesce((SELECT max(version) FROM seating_policies WHERE table_id=t.id),0)+1,?,?,?,?, 'active',?,?,?
    FROM dining_tables t WHERE t.id=?
-   ON CONFLICT(table_id,version) DO NOTHING`).bind(pid,row.minimumFils,row.depositFils,collectable,
+   ON CONFLICT(table_id,version) DO NOTHING`).bind(pid,row.minimumFils,row.depositFils,collectable,forfeiture,
     note,String(staff.id),Date.now(),row.id),
   db.prepare(`UPDATE seating_policies SET status='retired' WHERE table_id=? AND id<>? AND status='active'`).bind(row.id,pid),
   db.prepare('UPDATE dining_tables SET policy_id=? WHERE id=?').bind(pid,row.id)
@@ -225,9 +228,13 @@ async function savePolicy(e,ctx,staff,x){
  if(depositFils>0&&table.table_type!=='private_room')return bad('deposit_not_allowed');
  const collectable=x.collectable===true;
  if(collectable&&!(depositFils>0))return bad('invalid_policy');
- const forfeiture=x.forfeiture??'undefined';
- if(!['undefined','non_refundable_late_cancel','refundable'].includes(forfeiture))return bad('invalid_policy');
- if(forfeiture!=='undefined'&&staff.role!=='owner')return bad('staff_permission_denied',403);
+ /* v78 定版（Beta 2026-12-31）：未显式指定时，可收订金默认 'non_refundable'
+    （一经支付不可取消、顾客违约不退）；无订金可收时保持 'undefined'。 */
+ const forfeiture=x.forfeiture??(collectable&&depositFils>0?'non_refundable':'undefined');
+ if(!['undefined','non_refundable_late_cancel','non_refundable','refundable'].includes(forfeiture))return bad('invalid_policy');
+ /* 守卫针对「偏离定版另定口径」：省略或接受定版 'non_refundable' 不算定义新口径；
+    显式改成其他口径（可退/临时取消不退/未定）才需要高权限角色。 */
+ if(x.forfeiture!==undefined&&forfeiture!=='non_refundable'&&staff.role!=='owner')return bad('staff_permission_denied',403);
  const activate=x.activate===true,status=activate?'active':'draft';
  const id=crypto.randomUUID();
  const [ins]=await db.batch([

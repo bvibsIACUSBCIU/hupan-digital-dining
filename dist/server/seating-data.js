@@ -50,10 +50,10 @@ export const SEATING_TABLES=[
  {id:'T59',floor:2,zone:'FF_HALL',type:'hall',capacityMin:12,capacityMax:15,posX:32.2,posY:34.7,minSpendAed:6000,depositAed:null,note:"Non-VIP deposit exception to confirm"},
  {id:'T90',floor:2,zone:'FF_BAR_COUNTER',type:'counter',capacityMin:4,capacityMax:4,posX:11.8,posY:56,minSpendAed:null,depositAed:null,note:""},
  {id:'T91',floor:2,zone:'FF_BAR_COUNTER',type:'counter',capacityMin:4,capacityMax:4,posX:29.3,posY:56,minSpendAed:null,depositAed:null,note:""},
- {id:'VIP-1',floor:2,zone:'FF_PRIVATE_ROOM',type:'private_room',capacityMin:12,capacityMax:16,posX:60.3,posY:16,minSpendAed:6000,depositAed:1000,note:"May collect; cancellation threshold undefined"},
- {id:'VIP-2',floor:2,zone:'FF_PRIVATE_ROOM',type:'private_room',capacityMin:6,capacityMax:8,posX:84.8,posY:16,minSpendAed:3000,depositAed:500,note:"Refund rules undefined"},
- {id:'VIP-3',floor:2,zone:'FF_PRIVATE_ROOM',type:'private_room',capacityMin:6,capacityMax:8,posX:60.3,posY:32,minSpendAed:3000,depositAed:500,note:"Refund rules undefined"},
- {id:'VIP-4',floor:2,zone:'FF_PRIVATE_ROOM',type:'private_room',capacityMin:4,capacityMax:4,posX:84.8,posY:32,minSpendAed:1500,depositAed:500,note:"Refund rules undefined"},
+ {id:'VIP-1',floor:2,zone:'FF_PRIVATE_ROOM',type:'private_room',capacityMin:12,capacityMax:16,posX:60.3,posY:16,minSpendAed:6000,depositAed:1000,note:"Deposit non-refundable once paid (finalized 2026-12-31)"},
+ {id:'VIP-2',floor:2,zone:'FF_PRIVATE_ROOM',type:'private_room',capacityMin:6,capacityMax:8,posX:84.8,posY:16,minSpendAed:3000,depositAed:500,note:"Deposit non-refundable once paid (finalized 2026-12-31)"},
+ {id:'VIP-3',floor:2,zone:'FF_PRIVATE_ROOM',type:'private_room',capacityMin:6,capacityMax:8,posX:60.3,posY:32,minSpendAed:3000,depositAed:500,note:"Deposit non-refundable once paid (finalized 2026-12-31)"},
+ {id:'VIP-4',floor:2,zone:'FF_PRIVATE_ROOM',type:'private_room',capacityMin:4,capacityMax:4,posX:84.8,posY:32,minSpendAed:1500,depositAed:500,note:"Deposit non-refundable once paid (finalized 2026-12-31)"},
  {id:'T60',floor:2,zone:'FF_TERRACE',type:'terrace',capacityMin:8,capacityMax:8,posX:7.7,posY:74.3,minSpendAed:null,depositAed:null,note:""},
  {id:'T61',floor:2,zone:'FF_TERRACE',type:'terrace',capacityMin:4,capacityMax:4,posX:17.1,posY:74.3,minSpendAed:null,depositAed:null,note:""},
  {id:'T62',floor:2,zone:'FF_TERRACE',type:'terrace',capacityMin:6,capacityMax:6,posX:26.5,posY:74.3,minSpendAed:null,depositAed:null,note:""},
@@ -86,13 +86,17 @@ export const SEATING_TABLES=[
  {id:'T89',floor:2,zone:'FF_TERRACE',type:'terrace',capacityMin:8,capacityMax:8,posX:92.3,posY:91.7,minSpendAed:null,depositAed:null,note:""}
 ];
 /* Policies seeded by import for tables whose CSV row carries money rules.
-   Amounts are confirmed business facts; forfeiture timing is NOT defined by
-   the restaurant yet, so forfeiture stays 'undefined' and no code path may
-   auto-forfeit or auto-charge a deposit from these rows. */
+   Amounts are confirmed business facts. Forfeiture was finalized by Beta on
+   2026-12-31: a collectable deposit, once paid, is non-refundable - the
+   guest cannot cancel it back and a guest-side cancellation/no-show
+   forfeits it in full ('non_refundable'). The rule is still only a record:
+   no code path auto-charges or auto-forfeits; deposits are collected
+   offline / via POS and registered by settlement. T59 carries no deposit
+   (its exception was never confirmed), so nothing is collectable there. */
 export const SEATING_POLICY_NOTES={
- 'VIP-1':'May collect; cancellation threshold undefined',
- 'VIP-2':'Refund rules undefined',
- 'VIP-3':'Refund rules undefined',
- 'VIP-4':'Refund rules undefined',
+ 'VIP-1':'Deposit non-refundable once paid (finalized 2026-12-31)',
+ 'VIP-2':'Deposit non-refundable once paid (finalized 2026-12-31)',
+ 'VIP-3':'Deposit non-refundable once paid (finalized 2026-12-31)',
+ 'VIP-4':'Deposit non-refundable once paid (finalized 2026-12-31)',
  'T59':'Non-VIP deposit exception to confirm'
 };

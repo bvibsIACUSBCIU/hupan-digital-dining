@@ -107,7 +107,8 @@ async function changeHours(e,ctx,user,x){
 
 const tables = async e => (await e.DB.prepare(
   `SELECT t.id,t.area,t.capacity,t.floor,t.zone,t.table_type AS type,t.capacity_min AS capacityMin,
-   p.id AS policyId,p.version AS policyVersion,p.minimum_fils AS policyMinimum,p.deposit_fils AS policyDeposit
+   p.id AS policyId,p.version AS policyVersion,p.minimum_fils AS policyMinimum,p.deposit_fils AS policyDeposit,
+   p.forfeiture AS policyForfeiture
    FROM dining_tables t LEFT JOIN seating_policies p ON p.id=t.policy_id
    WHERE t.enabled=1 ORDER BY t.capacity,t.id`).all()).results;
 async function availability(e,ctx,url){
@@ -166,10 +167,12 @@ async function ensureReservationTg(e){
 }
 function customer(row){
   const {id,date,time,guests,occasion,status,created_at,updated_at,staff_note,mode,table_id,
-    pref_zone,pref_table_id,expand_status,policy_id,policy_version}=row;
+    pref_zone,pref_table_id,expand_status,policy_id,policy_version,policy_forfeiture,deposit_fils,minimum_fils}=row;
   return {id,date,time,guests,occasion,status,created_at,updated_at,staff_note,mode,table_id,
     pref_zone:pref_zone??null,pref_table_id:pref_table_id??null,expand_status:expand_status??'none',
     policy_id:policy_id??null,policy_version:policy_version??null,
+    /* 订金快照：金额 + 没收口径随确认时政策一并冻结，顾客据此在付款前看到规则。 */
+    policy_forfeiture:policy_forfeiture??null,deposit_fils:deposit_fils??null,minimum_fils:minimum_fils??null,
     preorder:JSON.parse(row.preorder_json)};
 }
 async function event(e,type,id,state,actor,note,extra={}){
@@ -312,16 +315,18 @@ export async function changeReservation(e,ctx,user,x){
     // Policy defaults: staff-entered amounts win, then amounts already on the
     // booking, then the assigned table's active seating policy (snapshotted
     // with its version so later policy edits never rewrite this booking).
-    const policy=chosen?await e.DB.prepare(`SELECT p.id,p.version,p.minimum_fils,p.deposit_fils
+    const policy=chosen?await e.DB.prepare(`SELECT p.id,p.version,p.minimum_fils,p.deposit_fils,p.forfeiture
       FROM seating_policies p JOIN dining_tables t ON t.policy_id=p.id WHERE t.id=?`).bind(chosen).first():null;
     const minimum_fils=x.minimum_fils!==undefined?x.minimum_fils:(row.minimum_fils??policy?.minimum_fils??null);
     const deposit_fils=x.deposit_fils!==undefined?x.deposit_fils:(row.deposit_fils??policy?.deposit_fils??null);
+    /* 没收口径随政策版本一起快照（v78 定版 non_refundable）；员工手填金额不改口径。 */
+    const policy_forfeiture=policy?.forfeiture??row.policy_forfeiture??null;
     const expandOk=expandStatus==='approved'&&chosen?1:0;
     // One SQLite write chooses and locks the smallest suitable free table.
     // Absolute timestamps handle [start,start+90) across adjacent calendar dates.
     const result=await e.DB.prepare(`UPDATE guest_reservations SET status='reviewed',
         table_id=seat.id,service_day=?,minimum_fils=?,deposit_fils=?,staff_note=?,updated_at=?,guest_notice=?,
-        expand_status=?,policy_id=?,policy_version=?
+        expand_status=?,policy_id=?,policy_version=?,policy_forfeiture=?
       FROM (SELECT t.id FROM dining_tables t
         WHERE t.enabled=1 AND (?=1 OR t.capacity>=?) AND (? IS NULL OR t.id=?)
         AND NOT EXISTS (SELECT 1 FROM guest_reservations b
@@ -333,7 +338,7 @@ export async function changeReservation(e,ctx,user,x){
           t.capacity,t.id LIMIT 1) seat
       WHERE guest_reservations.id=? AND status='submitted' AND ${check.sql}`)
       .bind(service,minimum_fils,deposit_fils,note,ts,notice,expandStatus,
-        policy?.id??row.policy_id??null,policy?.version??row.policy_version??null,
+        policy?.id??row.policy_id??null,policy?.version??row.policy_version??null,policy_forfeiture,
         expandOk,row.guests,chosen,chosen,row.mode,days[0].date,days[2].date,row.date+' '+row.time,STAY*60,
         row.pref_table_id??null,row.pref_table_id??null,row.pref_zone??null,row.pref_zone??null,
         row.id,...check.args).run();
@@ -341,14 +346,14 @@ export async function changeReservation(e,ctx,user,x){
     if(!chosen){
       // Auto-assigned: snapshot the assigned table's policy for any amount
       // the reviewer left unset.
-      const cur=await e.DB.prepare('SELECT table_id,minimum_fils,deposit_fils FROM guest_reservations WHERE id=?').bind(row.id).first();
-      if(cur?.table_id&&(cur.minimum_fils==null||cur.deposit_fils==null)){
-        const pol=await e.DB.prepare(`SELECT p.id,p.version,p.minimum_fils,p.deposit_fils
+      const cur=await e.DB.prepare('SELECT table_id,minimum_fils,deposit_fils,policy_forfeiture FROM guest_reservations WHERE id=?').bind(row.id).first();
+      if(cur?.table_id&&(cur.minimum_fils==null||cur.deposit_fils==null||cur.policy_forfeiture==null)){
+        const pol=await e.DB.prepare(`SELECT p.id,p.version,p.minimum_fils,p.deposit_fils,p.forfeiture
           FROM seating_policies p JOIN dining_tables t ON t.policy_id=p.id WHERE t.id=?`).bind(cur.table_id).first();
         if(pol)await e.DB.prepare(`UPDATE guest_reservations
           SET minimum_fils=coalesce(minimum_fils,?),deposit_fils=coalesce(deposit_fils,?),
-          policy_id=?,policy_version=? WHERE id=?`)
-          .bind(pol.minimum_fils,pol.deposit_fils,pol.id,pol.version,row.id).run();
+          policy_id=?,policy_version=?,policy_forfeiture=coalesce(policy_forfeiture,?) WHERE id=?`)
+          .bind(pol.minimum_fils,pol.deposit_fils,pol.id,pol.version,pol.forfeiture,row.id).run();
       }
     }
   }else{
@@ -386,7 +391,7 @@ async function overview(e,ctx,user,url){
     settings(e),tables(e),calendar(e,date),
     (await ensureCancelTable(e),e.DB.prepare(`SELECT id,date,time,guests,contact_name,phone,occasion,budget_fils,notes,status,staff_note,
         source,entered_by,mode,preorder_json,table_id,minimum_fils,deposit_fils,guest_notice,
-        pref_zone,pref_table_id,expand_status,policy_id,policy_version,
+        pref_zone,pref_table_id,expand_status,policy_id,policy_version,policy_forfeiture,
         (SELECT requested_at FROM cancel_requests WHERE entity_type='reservation' AND entity_id=guest_reservations.id) AS cancel_requested_at
       FROM guest_reservations WHERE date=? ORDER BY time,id LIMIT 51 OFFSET ?`).bind(date,offset).all()),
     e.DB.prepare(`SELECT date,count(*) AS count FROM guest_reservations WHERE status='submitted'

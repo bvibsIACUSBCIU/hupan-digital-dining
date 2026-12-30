@@ -93,6 +93,8 @@ function card(r){
   const amounts=[[L('预算','Budget'),r.budget_fils],[L('低消','Minimum'),r.minimum_fils],[L('订金','Deposit'),r.deposit_fils]]
     .filter(([,n])=>n!=null).map(([label,n])=>label+' AED '+money(n));
   if(amounts.length) el.append(node('p',amounts.join(' · ')));
+  if(r.deposit_fils>0&&r.policy_forfeiture==='non_refundable')
+    el.append(node('p',L('订金口径：支付后不可取消、不可退（顾客违约不退）','Deposit rule: non-refundable once paid; guest cancellation/no-show forfeits it')));
   if(r.staff_note) el.append(node('p',L('留言 ','Note ')+r.staff_note));
   const row=node('div','','row');
   if(r.cancel_requested_at) el.append(node('p',L('⚠ 顾客已申请取消，流程冻结','⚠ Cancellation requested'),'warn'));
@@ -214,7 +216,8 @@ async function openReview(r,status){
   for(const t of data.tables.filter(t=>t.capacity>=r.guests||expandOpen))
     fields.table_id.add(new Option(t.id+' · '+t.area+' · '+t.capacity+L(' 位',' seats')
       +(t.policyMinimum!=null?' · '+L('低消 ','Min ')+money(t.policyMinimum):'')
-      +(t.policyDeposit!=null?' · '+L('订金 ','Dep ')+money(t.policyDeposit):''),t.id));
+      +(t.policyDeposit!=null?' · '+L('订金 ','Dep ')+money(t.policyDeposit):'')
+      +(t.policyDeposit>0&&t.policyForfeiture==='non_refundable'?' · '+L('订金不可退','Deposit non-refundable'):''),t.id));
   if(r.pref_table_id&&[...fields.table_id.options].some(o=>o.value===r.pref_table_id))
     fields.table_id.value=r.pref_table_id;
   fields.table_id.onchange=()=>{

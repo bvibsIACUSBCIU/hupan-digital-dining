@@ -31,7 +31,10 @@ assert.deepEqual(files.slice(0, BASELINE.length), BASELINE,
 {
   // Baseline stays contiguous (checked above). New files: strictly
   // increasing, unique, >= 0026, and inside a reserved segment.
-  const SEGMENTS = [[26, 30], [31, 35], [36, 40], [41, 45]];
+  // v78 extension (controller, per Beta's 2026-12-31 decisions): numbers
+  // from 0046 onward form the post-v77 decision segment; the four frozen
+  // v77 segments above are unchanged.
+  const SEGMENTS = [[26, 30], [31, 35], [36, 40], [41, 45], [46, 99]];
   const seen = new Set();
   let prev = 25;
   for (const name of files.slice(BASELINE.length)) {
