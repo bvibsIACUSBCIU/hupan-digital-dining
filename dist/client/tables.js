@@ -497,7 +497,7 @@ function drawDualTables(){
  const cur=node('span',t('桌台模式','Tables mode'));cur.setAttribute('aria-current','true');
  bar.append(a,cur,node('span',t('切换保留本页筛选','Switching keeps filters here'),'hp-scope'));
 }
-fetch('/api/staff/me').then(r=>r.ok?r.json():null).then(x=>{
+window.hpAuth.verify().then(res=>res.ok?res.body:null).then(x=>{
  myRole=x?.staff?.role||'';
  if(myRole==='cashier_waiter'){try{const ctx=JSON.parse(sessionStorage.getItem('hpTablesCtx')||'null');
   if(ctx){$('state').value=ctx.state||'';$('query').value=ctx.query||'';selectedTable=ctx.selectedTable||null;

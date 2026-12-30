@@ -6,7 +6,7 @@ const next=loginParams.get('next');
 /* v59：Bot/书签深链经登录保留目标（订单号/锚点），只接受白名单形状，防开放重定向。 */
 const nextOrder=/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(loginParams.get('order')||'')?loginParams.get('order'):null;
 const nextHash=/^[a-z][a-z-]{0,29}$/.test(loginParams.get('hash')||'')?loginParams.get('hash'):null;
-/* v52 登录即工作台：老板驾驶舱/店长指挥台/收银台/服务员桌台地图/厨房KDS/营销工作台；
+/* v52 登录即工作台：Hupan 经营后台（老板/店长）/收银台/服务员桌台地图/厨房KDS/营销工作台；
    收银兼服务员双模式默认落在待办更忙的一边。 */
 async function route(x){
  const role=x.staff?.role||x.role;

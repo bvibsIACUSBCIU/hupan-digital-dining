@@ -399,9 +399,11 @@ function finishConfirm(confirmed) {
 }
 
 async function initialize() {
+  /* v81：命中共享会话缓存先同步展开工作区骨架，实时校验随后校正（见 auth-gate.js）。 */
+  if (window.hpAuth?.cached) { $('authSkeleton').hidden = true; $('locked').hidden = true; $('studio').hidden = false; }
   try {
-    const response = await fetch('/api/staff/me');
-    const staff = await response.json();
+    const response = await window.hpAuth.verify();
+    const staff = response.body;
     if (response.status === 401) {
       location.replace('/staff-login?next=marketing');
       return;
@@ -416,6 +418,7 @@ async function initialize() {
     const channel = await api('status');
     renderChannelStatus(channel);
     $('status').textContent = t('员工身份已验证', 'Staff identity verified');
+    $('authSkeleton').hidden = true;
     $('locked').hidden = true;
     $('studio').hidden = false;
     await refresh(); await loadImages();
@@ -430,6 +433,9 @@ async function initialize() {
       }}catch{}
   } catch (error) {
     initializationError = error.message;
+    $('authSkeleton').hidden = true;
+    $('studio').hidden = true;
+    $('locked').hidden = false;
     $('status').textContent = t('营销工作区暂不可用', 'Marketing workspace unavailable');
     $('reason').textContent = reason(error.message);
   }
@@ -555,6 +561,7 @@ $('confirmDialog').addEventListener('click', event => {
 
 $('logout').addEventListener('click', async () => {
   await fetch('/api/staff/logout', { method: 'POST' });
+  window.hpAuth?.clear();
   location.replace('/staff-login');
 });
 

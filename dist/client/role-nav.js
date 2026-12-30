@@ -3,9 +3,10 @@
    服务端权限为准，这里只按角色展示有权模块；保留 next/order/hash 深链原样。
    同时提供弹层栈（返回先关层、恢复焦点、滚动锁）、离线横幅、快捷键守卫、统一状态组件。 */
 (function(){
-  const HOMES={owner:'老板驾驶舱',manager:'店长指挥台',deputy_manager:'副店长指挥台',supervisor:'主管现场台',
-    deputy_supervisor:'副主管现场台',lead:'领班服务台',cashier:'收银台',waiter:'服务员桌台地图',
-    cashier_waiter:'收银兼服务员双模式',kitchen:'厨房 KDS 出餐屏',marketing:'营销工作台'};
+  /* v81 命名统一（Beta 2026-12-31）：胶囊统一品牌名「Hupan 经营后台」，角色身份作副标题小字保留。 */
+  const ROLE_NAMES={owner:'老板',manager:'店长',deputy_manager:'副店长',supervisor:'主管',
+    deputy_supervisor:'副主管',lead:'领班',cashier:'收银',waiter:'服务员',
+    cashier_waiter:'收银兼服务员',kitchen:'厨房',marketing:'营销'};
   const GROUPS={
     owner:[['门店运营',[['经营概览','/operations','ops'],['桌台管理','/tables','tables'],['预约管理','/reservations','res'],['收银与日结','/settlement','settle'],['代录订单','/?staff=1&view=menu']]], /* v80：老板与店长同级全权，入口与店长一致 */
       ['顾客与营销',[['营销内容','/marketing','mkt'],['青瓷知识','/operations#knowledge'],['CRM','/launch#crm'],['会员优惠','/launch#loyalty']]],
@@ -108,17 +109,23 @@
     }catch{}
     return out;
   }
-  async function init(){
-    if(location.pathname==='/staff-login')return;
-    let me;try{const r=await fetch('/api/staff/me');if(!r.ok)return;me=await r.json()}catch{return}
-    const role=me.staff?.role;if(!GROUPS[role])return;
+  let shellKey='';
+  function removeShell(){
+    document.querySelectorAll('.hp-shell-nav,.hp-shell-sheet,.hp-topbar').forEach(el=>el.remove());
+    document.body.classList.remove('hp-shell');shellKey='';
+  }
+  function renderShell(me){
+    const role=me.staff?.role;if(!GROUPS[role])return false;
+    const key=role+'|'+(me.staff?.label||'');
+    if(key===shellKey)return true;
+    removeShell();shellKey=key;
     const flat=GROUPS[role].flatMap(([,links])=>links);
     const nav=document.createElement('nav');
     nav.className='hp-shell-nav';nav.setAttribute('aria-label','岗位导航');
     const linkHtml=([label,href,key])=>'<a class="hp-shell-link" href="'+esc(href)+'"'+(key?' data-badge="'+key+'"':'')+'>'+esc(label)+'</a>';
     nav.innerHTML='<a class="hp-shell-brand" href="'+esc(flat[0][1])+'"><img src="/assets/logo.png" alt="">'
       +'<span><strong>HU PAN</strong><small>湖畔 · DUBAI</small></span></a>'
-      +'<p class="hp-shell-role">'+esc(HOMES[role])+(me.staff?.label?' · '+esc(me.staff.label):'')+'</p>'
+      +'<p class="hp-shell-role">Hupan 经营后台<small>'+esc(ROLE_NAMES[role]||role)+(me.staff?.label?' · '+esc(me.staff.label):'')+'</small></p>'
       +GROUPS[role].map(([group,links])=>'<p class="hp-shell-group">'+esc(group)+'</p>'+links.map(linkHtml).join('')).join('');
     const sheet=document.createElement('div');
     sheet.className='hp-shell-sheet';sheet.hidden=true;sheet.setAttribute('aria-label','更多入口');
@@ -167,11 +174,25 @@
     window.addEventListener('resize',remark);
     remark();
     window.addEventListener('hashchange',remark);
+  }
+  async function paintBadges(role){
     const counts=await badges(role);
     for(const a of document.querySelectorAll('.hp-shell-nav [data-badge],.hp-shell-sheet [data-badge]')){
       const v=counts[a.dataset.badge];const n=typeof v==='object'&&v?v.n:v;
       if(n>0)a.insertAdjacentHTML('beforeend','<span class="hp-badge"'+(v?.page?' title="本页计数"':'')+'>'+n+'</span>');
     }
+  }
+  /* v81：外壳改走全站共享会话引导（auth-gate.js）——命中会话缓存先同步渲染外壳，
+     再以共享 verify() 的实时结果校正；401 时撤下乐观渲染的外壳。 */
+  async function init(){
+    if(location.pathname==='/staff-login')return;
+    const cached=window.hpAuth?.cached;
+    if(cached)renderShell({staff:cached});
+    let res;try{res=await window.hpAuth.verify()}catch{if(!cached)removeShell();return}
+    if(!res.ok){if(res.status===401||!cached)removeShell();return}
+    const me=res.body;
+    if(!renderShell(me))return;
+    paintBadges(me.staff.role);
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
   paintOffline();

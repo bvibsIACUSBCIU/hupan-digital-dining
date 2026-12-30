@@ -9,6 +9,14 @@
 
 ## 本次 AI 维护更新
 
+### 2026-12-31 v81 切页闪登录卡根本修复 + 侧栏滚动条隐藏 + 改名（Beta 2026-12-31 02:21/02:23/02:24）
+
+- 根因：会话为 cookie 制，各管理页各自 fetch `/api/staff/me` 独立验证、无共享引导无跨页缓存，role-nav 另再验一次才渲染侧栏；且 marketing/operations/staff 三页 `#locked` 登录卡在静态 HTML 默认可见（studio 默认 hidden），首绘必闪登录卡，marketing/staff 还要串行等第二个接口才隐藏。
+- 修法（共享机制，非逐页补丁）：新增 `dist/client/auth-gate.js`，全部 10 个管理页在 `<head>` 同步加载。同步读 sessionStorage `hpStaffAuthV1`（仅 id/label/role 展示身份 + 时间戳，TTL 10 分钟，绝不存 permissions）→ 命中给 `<html>` 加 `hp-preverified`，CSS 首绘前隐藏骨架与登录卡；立即发起全页唯一 `/api/staff/me`，`hpAuth.verify()` 向页面脚本与 role-nav 返回同一 Promise（去重）；成功刷新缓存，401 清缓存并撤预验证类，登录页落地清缓存，各页退出登录时亦清。role-nav 改为缓存先行渲染外壳、实时结果校正、401 撤下；marketing/operations/staff/launch/tables 改走 verify()，命中缓存先展开工作区骨架，只有校验明确失败才显示 `#locked`（三页该卡改默认 hidden + 新增统一品牌骨架屏 `#authSkeleton`，文案「正在加载工作台…」无登录字样）。finance/settlement/reservations/audit 本就以数据接口 401 回落登录链、无默认可见登录卡，仅接入共享引导统一口径。安全边界：缓存只作展示与骨架先行，权限判定仍用实时 verify() 结果，服务端校验不变；无会话直开 URL 仍落登录提示。
+- 侧栏滚动条：`.hp-shell-nav`/`.hp-shell-sheet` 加 `scrollbar-width:none` + `::-webkit-scrollbar{display:none}`（Beta 02:23）；内容区 `.hp-table-wrap` 等功能滚动条保留（测试有反向断言）。
+- 改名（Beta 02:24）：清除全站「驾驶舱」字样（含注释与测试断言文案）。role-nav 胶囊改「Hupan 经营后台」品牌行 + `<small>` 角色副标题（ROLE_NAMES：老板/店长/副店长/主管/副主管/领班/收银/服务员/收银兼服务员/厨房/营销 + 本人 label）；operations 工作区标题老板/店长改 `Hupan 经营后台 / Hupan Admin`；近7日面板改「经营数据 · 近7日 / Business data · Last 7 days」，驾驶舱 aria 改「经营数据」。内部类名 `hp-cockpit`、函数名 `drawCockpit` 为不可见标识符，未改（避免误伤样式/引用）。
+- 回归：新增 `tests/v81-auth-gate-test.mjs`（静态口径 + vm 行为：去重只发一次请求、缓存不含 permissions、新鲜缓存同步预验证、过期不算、401 清缓存、登录页清缓存）；全量 47/47 绿。资源钉 80→81。
+
 ### 2026-12-31 v80 权限模型再定版（Beta 2026-12-31 02:02 拍板，覆盖 v78「老板只读」）
 
 Beta 最新口径：「老板与店长都拥有此系统全部权限，完全同级，或者说就是两个老板、两个店长，有一个就行。」本版落地：

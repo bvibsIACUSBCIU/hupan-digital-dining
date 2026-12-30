@@ -200,7 +200,7 @@ function drawCRM(){
 }
 async function loadCRM(){try{const j=await api('crm');crmCache=j.customers||[];drawCRM()}catch(e){inform(message(e))}}
 $('crmQuery')?.addEventListener('input',drawCRM);
-(async()=>{try{const r=await fetch('/api/staff/me');if(r.status===401){location.replace('/staff-login?next=launch'+(location.hash?'&hash='+encodeURIComponent(location.hash.slice(1)):''));return}const j=await r.json();role=j.staff?.role;const perms=j.permissions||[];
+(async()=>{try{if(window.hpAuth?.cached)$('launchContent').hidden=false;const r=await window.hpAuth.verify();if(r.status===401){location.replace('/staff-login?next=launch'+(location.hash?'&hash='+encodeURIComponent(location.hash.slice(1)):''));return}const j=r.body;role=j.staff?.role;const perms=j.permissions||[];
  const managerRole=['manager','owner'].includes(role),ownerView=role==='owner',frontline=['cashier','waiter','cashier_waiter'].includes(role);
  if(!managerRole&&!ownerView&&!frontline&&role!=='kitchen'&&role!=='marketing'){inform('该员工角色无权查看此页面。');return}
  $('launchContent').hidden=false;
