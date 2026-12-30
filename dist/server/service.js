@@ -1,5 +1,5 @@
 import {menuCatalog} from './launch.js';
-import {dubaiNow,serviceDate} from './schedule.js';
+import {dubaiNow,serviceDate,currentServiceDay} from './schedule.js';
 import {deliveryQuote} from './delivery.js';
 import {checkCoupon} from './loyalty.js';
 import {queueAlert,guestNotice} from './notifications.js';
@@ -113,7 +113,10 @@ export async function submit(e,ctx,user,x,helpers,manual){
  const lines=quoteItems(x.items,available,f);
  if(!c||!lines)return bad('invalid_order');
  const local=dubaiNow(),day=dine?local.date:x.date,time=dine?local.time:x.time;
- const serviceDay=await serviceDate(e,day,time);
+ /* v85：堂食不读顾客提交的 date/time，也不得被「期望时间」口径拦截——
+    营业日走 currentServiceDay（窗口精确匹配 + 回落最近已开始营业日）；
+    自提/配送仍按顾客所选 date/time 走 serviceDate 严格校验。 */
+ const serviceDay=dine?await currentServiceDay(e):await serviceDate(e,day,time);
  if(!serviceDay)return bad('outside_hours',409);
  const when=ts(day,time),days=(Date.parse(day)-Date.parse(local.date))/86400000;
  if(!Number.isInteger(days)||days<0||days>7||!Number.isFinite(when)||(!dine&&when<Date.now()))return bad('outside_hours',409);

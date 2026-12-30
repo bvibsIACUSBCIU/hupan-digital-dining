@@ -63,6 +63,23 @@ export async function serviceDate(e,date,time){
   if(!validDate(date)||!validTime(time)) return null;
   return serviceDay(await calendar(e,date),time,0);
 }
+/* 堂食单的所属营业日（v85）：堂食没有「期望时间」——顾客已绑定员工开台的
+   餐次，提交时刻只是当前时刻。先按当前时刻精确匹配服务窗口；不在窗口内
+   （打烊后、凌晨、开台早于营业开始）时，回落到最近一个已开始营业的营业
+   日，使餐次内续点不被自提口径的时间校验拦截。打烊日（closed）不作回落
+   目标；两天内没有已开始的营业日时返回 null，维持拦截。 */
+export async function currentServiceDay(e){
+  const now=dubaiNow();
+  const exact=await serviceDate(e,now.date,now.time);
+  if(exact)return exact;
+  const nowMs=Date.now();
+  for(const back of [0,1]){
+    const date=shift(now.date,-back),h=(await calendar(e,date))[1],b=bounds(h);
+    if(!b)continue;
+    if(nowMs>=Date.parse(date+'T00:00:00+04:00')+b.open*60000)return date;
+  }
+  return null;
+}
 export async function inService(e,date,time){
   return (await serviceDate(e,date,time))!==null;
 }
