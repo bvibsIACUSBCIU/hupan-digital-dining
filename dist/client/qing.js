@@ -73,7 +73,7 @@ function qDishCards(item,index){
  const total=rows.reduce((sum,{d,qty})=>sum+d.priceFils*qty,0);
  return '<div class="q-dishes">'+rows.map(({d,i,qty})=>
   '<article class="q-dish"><button type="button" class="q-dish-photo" '+actionAttrs(['selectDish',i])+' aria-label="'+E(tm(d,'name'))+'">'+picture(d)+'</button>'+
-  '<div class="q-dish-body"><b>'+E(tm(d,'name'))+'</b><span>'+amount(d.priceFils)+(qty>1?' × '+qty:'')+'</span></div>'+
+  '<div class="q-dish-body"><b>'+E(tm(d,'name'))+'</b><span>'+(qty>1?'× '+qty+' · ':'')+amount(d.priceFils*qty)+'</span></div>'+
   '<button type="button" class="plus-dish" aria-label="'+T('Add ','加入')+E(tm(d,'name'))+'" '+actionAttrs(['add',i])+'>'+icon('plus')+'</button></article>').join('')+
   '<div class="q-dishes-foot"><span>'+T('Recommended total ','推荐合计 ')+amount(total)+'</span>'+
   btn(T('Order these dishes','去点餐 · 加入购物车'),['addQingDishes',index],'primary')+'</div></div>';

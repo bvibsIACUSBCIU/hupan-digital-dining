@@ -484,7 +484,7 @@ function menuSummary(){
  const count=qtyTotal();
  if(!count)return '<div class="summary-card"><h2>'+T('My order list','我的餐单')+'</h2><p class="small">'+T('Nothing selected yet. Tap + to add dishes.','还没有选菜，点 + 加入菜品。')+'</p></div>';
  return '<div class="summary-card"><h2>'+T('My order list','我的餐单')+' · '+count+'</h2>'+
-  cartLines().map(line=>{const d=menu.find(x=>x.id===line.id);return d?'<div class="summary-row"><span>'+E(tm(d,'name'))+' × '+line.qty+'</span><b>'+amount(d.priceFils)+'</b></div>':''}).join('')+
+  cartLines().map(line=>{const d=menu.find(x=>x.id===line.id);return d?'<div class="summary-row"><span>'+E(tm(d,'name'))+' × '+line.qty+'</span><b>'+amount(d.priceFils*line.qty)+'</b></div>':''}).join('')+
   '<div class="summary-row total"><span>'+T('Food subtotal','菜品小计')+'</span><b>'+amount(cartTotal())+'</b></div>'+
   basketLink(T('Go to checkout','去结算'),'btn primary wide')+'</div>';
 }

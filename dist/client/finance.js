@@ -18,7 +18,8 @@ function table(headers,rows,emptyText){
 function kpi(label,value){const a=el('article');a.append(el('small',label),el('strong',value));return a}
 function render(){
   if(!data)return;
-  $('banner').textContent=data.live?t('正式账本期间汇总（只读）。','Live ledger period summary (read-only).'):t('试运营演练账本期间汇总（只读）；正式开关打开后请切正式账本。','Training ledger period summary (read-only); switch to the live ledger once live.');
+  /* B-02：横幅按所选账本 data.mode 渲染，不能用 data.live（餐厅营业开关）。 */
+  $('banner').textContent=data.mode==='live'?t('正式账本期间汇总（只读）。','Live ledger period summary (read-only).'):t('试运营演练账本期间汇总（只读）；正式开关打开后请切正式账本。','Training ledger period summary (read-only); switch to the live ledger once live.');
   const T=data.total;
   const kpis=$('kpis');kpis.innerHTML='';
   [[t('期间净收','Net receipts'),T.net_fils],[t('已登记实收','Receipts'),T.received_fils],
