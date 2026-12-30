@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const ops=read('dist/client/operations-ui.js');
+assert(ops.includes('hp-kds-board')&&ops.includes('hp-kds-col'),'KDS board columns missing');
+assert(ops.includes('hp-kds-empty'),'KDS empty column placeholder missing');
+const css=read('dist/client/admin.css');
+assert(css.includes('.hp-kds-board')&&css.includes('.hp-kds-col'),'KDS board css missing');
+assert(css.includes('grid-template-columns:1fr 1fr'),'KDS desktop two-column rule missing');
+console.log('v68 kds ok');
