@@ -1,6 +1,7 @@
 // Operational facts come from the same reads as the ordering and reservations pages.
 import {bookingAvailability,dubaiNow,publicHours} from './schedule.js';
 import {menuCatalog} from './launch.js';
+import {publicBrandProfile} from './brand.js';
 
 function requestedDate(question,today){
  const iso=question.match(/\b(\d{4}-\d\d-\d\d)\b/)?.[1];
@@ -80,8 +81,12 @@ export async function qingFacts(e,message){
  const q=message.normalize('NFKC').toLowerCase().trim();
  const zh=/[\u3400-\u9fff]/.test(q),t=(en,cn)=>zh?cn:en;
  const today=dubaiNow().date,date=requestedDate(q,today);
- if(/过敏|清真|忌口|allerg|halal|intolerance|celiac/.test(q))
-  return {reply:t('Please confirm ingredients and cross-contact with staff before ordering.','请在下单前联系店员核对配料和交叉接触风险。'),handoff:true};
+ // Allergen and halal answers use the restaurant's approved public wording
+ // verbatim; both still hand off so staff verify the specific dish.
+ if(/过敏|忌口|allerg|intolerance|celiac/.test(q))
+  return {reply:t(publicBrandProfile.allergenEn,publicBrandProfile.allergenZh),handoff:true,sources:[t('Published restaurant profile','门店公开资料')]};
+ if(/清真|halal/.test(q))
+  return {reply:t(publicBrandProfile.halalEn,publicBrandProfile.halalZh),handoff:true,sources:[t('Published restaurant profile','门店公开资料')]};
  if(/营业时间|几点(开|关|打烊)|开门|关门|截单|营业吗|营业到|opening hours|business hours|when .*open|when .*close|what time .*open|what time .*close|last order/.test(q)){
   const target=date||today;
   if(!date&&/周|星期|礼拜|\d月|\d日|\d号|\d\/\d|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend/.test(q))
@@ -91,6 +96,27 @@ export async function qingFacts(e,message){
   const hours=h.closed?t('Closed','休息'):h.opening+'–'+(h.closing<h.opening?t('next day ','次日 '):'')+h.closing+t(' · Last order before ',' · 截单 ')+(h.cutoff<h.opening?t('next day ','次日 '):'')+h.cutoff;
   return {reply:target+t(' · Dubai time',' · 迪拜时间')+'\n'+hours,sources:[t('Service calendar','门店营业日历')]};
  }
+ // Published brand facts (address, parking, contacts, platforms, room terms).
+ // Static public facts only — prices, stock and hours stay with the live
+ // catalog and service calendar above. Booking-shaped questions are left to
+ // the booking branch below.
+ const brandSources=[t('Published restaurant profile','门店公开资料')];
+ const bookingShaped=/有位|有桌|空位|余位|订位|订座|订桌|预约|预订|book|reservation/.test(q);
+ if(/停车|parking|park the car|where.*park/.test(q))
+  return {reply:t(publicBrandProfile.parkingEn,publicBrandProfile.parkingZh),sources:brandSources};
+ if(!bookingShaped&&/低消|最低消费|订金|定金|包间|包厢|minimum spend|deposit|private room/.test(q)){
+  const room=publicBrandProfile.faq.find(f=>/包间|private room/i.test(f.qZh+f.qEn));
+  if(room)return {reply:t(room.aEn,room.aZh),sources:brandSources};
+ }
+ if(/deliveroo|talabat|keeta|careem|外卖平台|delivery app|delivery platform/.test(q)){
+  const lines=publicBrandProfile.platforms.map(p=>p.status==='live'?p.name+' · '+p.url:p.name+' · '+t(p.noteEn,p.noteZh));
+  return {reply:lines.join('\n'),sources:brandSources};
+ }
+ if(!bookingShaped&&/地址|在哪|位置|怎么去|导航|address|located|directions|location/.test(q))
+  return {reply:t(publicBrandProfile.addressEn,publicBrandProfile.addressZh)+'\n'+publicBrandProfile.mapsUrl,sources:brandSources};
+ if(/电话|联系|邮箱|邮件|instagram|whatsapp|phone|email|contact/.test(q))
+  return {reply:[t('Phone / WhatsApp','电话 / WhatsApp')+' · '+publicBrandProfile.phone,
+   t('Email','邮箱')+' · '+publicBrandProfile.email,'Instagram · '+publicBrandProfile.instagram].join('\n'),sources:brandSources};
  const bookingText=normalizeParty(q);
  const count=bookingText.match(/(?:^|[^\d.])(\d+)\s*(?:位|人|guests?\b|people\b|pax\b)/)?.[1]||bookingText.match(/(?:party of|table for|booking for|reservation for)\s+(\d{1,3})\b/)?.[1];
  if(/订位|订座|订桌|预约|预订|有位|有桌|空位|余位|有位置|\b(book|booking|reservation|tables?|slots?)\b/.test(q)||date&&count&&(/还有|可用|available/.test(q)||requestedTime(bookingText))){
