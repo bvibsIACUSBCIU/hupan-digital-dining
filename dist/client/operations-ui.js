@@ -28,10 +28,12 @@ function showOwnerView(){
 }
 window.addEventListener('hashchange',showOwnerView);
 async function init(){try{
- const r=await fetch('/api/staff/me'),j=await r.json();if(r.status===401){const q=new URLSearchParams({next:'operations'});
+ /* v81：共享会话引导——命中缓存先展开工作区骨架，校验走 hpAuth.verify() 全页唯一请求。 */
+ if(window.hpAuth?.cached){$('authSkeleton').hidden=true;$('locked').hidden=true;$('studio').hidden=false}
+ const res=await window.hpAuth.verify(),r=res,j=res.body;if(r.status===401){const q=new URLSearchParams({next:'operations'});
    const ord=new URLSearchParams(location.search).get('order');if(ord)q.set('order',ord);
    if(location.hash)q.set('hash',location.hash.slice(1));
-   location.replace('/staff-login?'+q);return}if(!r.ok)throw Error(j.error);const staff=j.staff;
+   location.replace('/staff-login?'+q);return}if(!r.ok)throw Error(j.error);const staff=j.staff;$('authSkeleton').hidden=true;
  staffPermissions=j.permissions||[];
  if(staff.role==='marketing'&&location.hash!=='#knowledge'){location.replace('/marketing');return}
  $('launchNavLink').hidden=false;window.kbManager=['manager','owner'].includes(staff.role); /* v80：知识发布/管理归全权账号（老板/店长同级） */
@@ -50,7 +52,7 @@ async function init(){try{
   else toast(t('深链订单不在本页（每页 50 单），已按单号筛选本页；可翻页或回 Bot 链接重进。','Linked order is not on this page (50 per page); filtered this page by ID.'))}
  $('status').textContent=t('已授权 · '+(staff.label||staff.name)+' · 迪拜时间','Authorized · '+(staff.label||staff.name)+' · Dubai time');
  setInterval(()=>{if(!document.hidden&&!document.querySelector('details[open],dialog[open]')&&!loading&&!document.activeElement?.matches('input,select,textarea'))refresh().catch(()=>{})},15000)
- }catch(e){$('status').textContent=t('需要员工授权','Staff authorization required');$('reason').textContent=reason(e.message)}}
+ }catch(e){$('authSkeleton').hidden=true;$('studio').hidden=true;$('locked').hidden=false;$('status').textContent=t('需要员工授权','Staff authorization required');$('reason').textContent=reason(e.message)}}
 async function refresh(first=false){if(loading)return;loading=true;try{data=await api('overview?offset='+offset);lastUpdatedAt=Date.now();draw();paintQueueState()}catch(e){if(first)throw e;paintQueueState(e)}finally{loading=false}}
 /* 刷新失败保留快照并标时间；关键写操作前仍由服务端复核。 */
 function paintQueueState(error){
@@ -72,7 +74,7 @@ function drawMetrics(){const os=data.stats.filter(x=>x.kind==='orders'),bs=data.
  $('conversion').textContent=base?t('订单申请会话 ÷ 访问会话 ','Order-request sessions ÷ visit sessions ')+((f.order_submitted||0)/base*100).toFixed(1)+'%':t('暂无访问数据','No visit data')
 }
 
-/* v56 驾驶舱图表：纯 CSS 条形，数据来自 overview.dashboard（仅老板/店长）。 */
+/* v56 经营数据图表：纯 CSS 条形，数据来自 overview.dashboard（仅老板/店长）。 */
 function drawDashboard(){
  const panel=$('dashboardPanel');if(!panel)return;
  const d=data.dashboard;panel.hidden=!d;if(!d)return;
@@ -385,7 +387,7 @@ function draw(){
   if(banner)banner.textContent=t('备餐以已录 POS 批次为准；整单备妥后点「整单备妥」。冻结单停做，等待店长/老板审批。','Cook POS-entered batches only. Mark the whole order ready when done; frozen orders wait for manager approval.');
  }
  const manager=['owner','manager'].includes(data.role);$('notify').checked=data.notify;
- const title=({owner:t('老板驾驶舱','Owner cockpit'),manager:t('店长指挥台','Manager command'),cashier:t('收银台','Cashier desk'),waiter:t('服务员 · 订单与上桌','Waiter · Orders & serving'),cashier_waiter:t('收银兼服务员 · 双模式','Cashier & waiter · Dual mode'),kitchen:t('厨房 KDS 出餐屏','Kitchen KDS')})[data.role];
+ const title=({owner:t('Hupan 经营后台','Hupan Admin'),manager:t('Hupan 经营后台','Hupan Admin'),cashier:t('收银台','Cashier desk'),waiter:t('服务员 · 订单与上桌','Waiter · Orders & serving'),cashier_waiter:t('收银兼服务员 · 双模式','Cashier & waiter · Dual mode'),kitchen:t('厨房 KDS 出餐屏','Kitchen KDS')})[data.role];
  if(title)$('workspaceTitle').textContent=title;
  $('queueScope').textContent=data.kitchen?t('本页已录 POS 批次（每页 50 单）· 计数为本页','POS batches on this page (50 per page) · counts are this page')
   :t('队列计数为本页（每页 50 单），不代表全店；自己认领的订单优先','Queue counts cover this page only (50 per page), not the whole store; my claimed orders first')
@@ -401,7 +403,7 @@ function draw(){
  if(manager){drawMetrics();drawAttribution();loadQingMetrics();api('settlement').then(j=>{$('actualTotal').textContent=j.mode==='live'?money(j.total.net_fils):'—'}).catch(()=>{})}
 }
 
-/* v58 老板驾驶舱/店长指挥台：当日净收、异常、待办、桌态置顶，点待办进对应筛选。
+/* v58 Hupan 经营后台（老板/店长）：当日净收、异常、待办、桌态置顶，点待办进对应筛选。
    指标口径见方案第三节；本页计数明确标注，不冒充全店。 */
 let hpTablesCache=null,hpTablesAt=0;
 async function hpTables(){
@@ -414,7 +416,7 @@ function drawCockpit(){
  let box=$('hpCockpit');
  if(!manager){box?.remove();return}
  if(!box){box=document.createElement('section');box.id='hpCockpit';box.className='hp-cockpit';
-  box.setAttribute('aria-label',t('驾驶舱','Cockpit'));
+  box.setAttribute('aria-label',t('经营数据','Business data'));
   $('operationsOverview').prepend(box)}
  const d=data.dashboard,days=d?.days||[],today=days[days.length-1]||{day:dubaiToday(),orders:0,net_fils:0,avg_fils:0};
  const counts={};for(const o of data.orders||[]){const q=orderQueue(o);if(q)counts[q]=(counts[q]||0)+1}
@@ -442,7 +444,7 @@ function drawCockpit(){
   +'<a class="hp-todo-row" href="/reservations"><span>'+t('预约待确认','Reservations pending')+'</span><b>'+resPending+'</b><span class="hp-todo-when">'+t('全量计数','all')+'</span></a>'
   +'</div>'
   +'</div>'
-  +'<p class="hp-scope">'+t('经营指标范围 '+(days[0]?.day||today.day)+' – '+today.day+'（迪拜日）；趋势与七日渠道见下方经营驾驶舱。','Metrics range '+(days[0]?.day||today.day)+' – '+today.day+' (Dubai); trend and 7-day channels below.')+'</p>';
+  +'<p class="hp-scope">'+t('经营指标范围 '+(days[0]?.day||today.day)+' – '+today.day+'（迪拜日）；趋势与七日渠道见下方经营数据。','Metrics range '+(days[0]?.day||today.day)+' – '+today.day+' (Dubai); trend and 7-day channels in the Business data panel below.')+'</p>';
  box.querySelectorAll('[data-cockpit-order]').forEach(b=>b.onclick=()=>{
   selectedId=b.dataset.cockpitOrder;detailResult=null;drawList();
   $('list').scrollIntoView({behavior:'smooth',block:'start'});
@@ -883,7 +885,7 @@ $('list').addEventListener('click',e=>{if(e.target.closest('[data-empty-clear]')
 async function handleHistoryToggle(e){const d=e.target;if(d.tagName!=='DETAILS'||!d.open)return;const out=d.querySelector('[data-history]');try{const j=await api('history?id='+encodeURIComponent(d.dataset.id)+'&type='+tab);out.innerHTML=(j.events||[]).map(x=>'<div>'+esc(date(x.created_at))+' · '+esc(word(x.state))+' · '+esc(String(x.actor||'').startsWith('staff')?t('餐厅','Staff'):t('顾客','Guest'))+' '+esc(x.note||'')+'</div>').join('')||t('暂无记录','No history')}catch{out.textContent=t('处理记录暂不可用','History unavailable')}}
 $('list').addEventListener('toggle',handleHistoryToggle,true);
 $('lang').onclick=()=>{lang=lang==='zh'?'en':'zh';document.documentElement.lang=lang;$('lang').textContent=lang==='zh'?'EN':'中文';document.querySelectorAll('[data-zh]').forEach(el=>el.textContent=el.dataset[lang]);$('search').placeholder=t('搜索当前页单号、姓名、手机号','Search current page');if(window.kbOwner)window.kbRender?.();if(data)draw();else $('reason').textContent=t('请从 Telegram 发送 /admin','Send /admin in Telegram')};
-$('logout').onclick=async()=>{await fetch('/api/staff/logout',{method:'POST'});location.replace('/staff-login')};
+$('logout').onclick=async()=>{await fetch('/api/staff/logout',{method:'POST'});window.hpAuth?.clear();location.replace('/staff-login')};
 init();
 
 let qingLoading=false;

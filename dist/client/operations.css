@@ -20,7 +20,7 @@
 .entry-card.hp-located{outline:3px solid #c98a2d;outline-offset:2px;background:#fff8ec}
 .opactions button{min-height:44px}
 
-/* v56 驾驶舱图表 / 空状态 / 移动端 */
+/* v56 经营数据图表 / 空状态 / 移动端 */
 .dash-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:12px 0}
 .dash-kpis article{border:1px solid var(--line,#ddd);border-radius:12px;padding:14px;background:#fbfaf6}
 .dash-kpis small{color:var(--muted,#666);display:block;font-size:12px}
@@ -43,7 +43,7 @@
  .opactions button{min-height:44px;flex:1 1 auto}
  header .tertiary,header button{min-height:44px}}
 
-/* v61 质感：分段胶囊页签、队列金额层级、驾驶舱图表圆角、知识库品牌化 */
+/* v61 质感：分段胶囊页签、队列金额层级、经营图表圆角、知识库品牌化 */
 .tabs{gap:6px;background:#eceadf;border:1px solid var(--line);border-radius:999px;padding:5px;width:max-content;max-width:100%;flex-wrap:wrap}
 .tabs button{border:0;background:transparent;border-radius:999px;padding:9px 20px;font-weight:650;color:#5d6b66;min-height:44px}
 .tabs button:hover{background:#f7f4e9}

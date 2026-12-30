@@ -51,7 +51,7 @@ let b=await req('/api/commerce/reservations','guest',{...input,key:crypto.random
 assert.equal((await req('/api/commerce/cancel','other',{type:'reservation',id:b.data.reservation.id})).status,404);
 assert.equal((await req('/api/commerce/cancel','guest',{type:'reservation',id:b.data.reservation.id})).status,200);
 o=await req('/api/operations/overview','admin');assert.equal(o.data.orders.length,1);assert.equal(o.data.reservations[0].status,'cancelled');assert.equal(o.data.funnel.find(x=>x.event==='order_submitted').count,1);
-assert.equal(o.data.dashboard.days.length,7,'v56 驾驶舱近7日');assert.ok(Array.isArray(o.data.dashboard.channels)&&Array.isArray(o.data.dashboard.top));
-assert.equal((await req('/api/operations/overview','cashier')).data.dashboard,null,'驾驶舱仅老板店长');
+assert.equal(o.data.dashboard.days.length,7,'v56 经营数据近7日');assert.ok(Array.isArray(o.data.dashboard.channels)&&Array.isArray(o.data.dashboard.top));
+assert.equal((await req('/api/operations/overview','cashier')).data.dashboard,null,'经营数据仅老板店长');
 const log=await req('/api/operations/notifications','admin');assert.equal(log.data.enabled,true);assert.equal(log.data.notifications.length,2,'老板只收到兜底预约+取消合并');assert.ok(log.data.prefs&&log.data.categories.length===8);assert.equal((await req('/api/operations/notifications','kitchen')).status,200,'厨房可看自己的通知偏好');
 console.log('PASS: persistent order and reservation; server-priced line items; real admin detail; payment preference separated; duplicate protection; guest isolation; admin-only state transitions; order history; cancellation; funnel.');
