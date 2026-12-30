@@ -5,27 +5,27 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="robots" content="noindex">
   <title>预约管理 · Reservations | HU PAN 湖畔</title><link rel="icon" type="image/png" sizes="32x32" href="/assets/logo.png"><link rel="icon" type="image/png" sizes="192x192" href="/assets/logo.png"><link rel="apple-touch-icon" sizes="180x180" href="/assets/logo.png">
-  <link rel="stylesheet" href="/reservations.css?v=69"><link rel="stylesheet" href="/admin.css?v=69">
-  <script src="/confirm-modal.js?v=69"></script><script defer src="/reservations.js?v=69"></script>
+  <link rel="stylesheet" href="/reservations.css?v=70"><link rel="stylesheet" href="/admin.css?v=70">
+  <script src="/confirm-modal.js?v=70"></script><script defer src="/reservations.js?v=70"></script>
 </head>
 <body>
   <header><nav>
     <a class="brand hp-legacy-nav" href="/operations">湖畔 <span>HU PAN</span></a>
-    <a class="hp-legacy-nav" href="/operations">返回工作台 · Operations</a>
+    <a class="hp-legacy-nav" href="/operations" data-zh="返回工作台" data-en="Operations">返回工作台</a>
   </nav></header>
   <main>
     <div class="row heading">
-      <div><small>DUBAI &nbsp; / &nbsp; UTC +04</small><h1>预约管理 <span>Reservations</span></h1></div>
-      <button id="new" hidden>＋ 员工代录 · New request</button>
+      <div><small>DUBAI &nbsp; / &nbsp; UTC +04</small><h1 data-zh="预约管理" data-en="Reservations">预约管理</h1></div><button id="lang" class="light" type="button">EN</button>
+      <button id="new" hidden data-zh="＋ 员工代录" data-en="New request">＋ 员工代录</button>
     </div>
-    <p id="message" role="status">正在加载 · Loading…</p>
-    <a id="login" hidden href="/staff-login?next=reservations">员工登录 · Staff sign-in</a>
+    <p id="message" role="status" data-zh="正在加载" data-en="Loading…">正在加载</p>
+    <a id="login" hidden href="/staff-login?next=reservations" data-zh="员工登录" data-en="Staff sign-in">员工登录</a>
     <div id="board" hidden>
       <section class="toolbar">
         <div class="row">
-          <label>到店日期 · Arrival date<input id="date" type="date" required></label>
-          <button class="light" id="today">今天 · Today</button>
-          <button class="light" id="refresh">刷新 · Refresh</button>
+          <label><span data-zh="到店日期" data-en="Arrival date">到店日期</span><input id="date" type="date" required></label>
+          <button class="light" id="today" data-zh="今天" data-en="Today">今天</button>
+          <button class="light" id="refresh" data-zh="刷新" data-en="Refresh">刷新</button>
           <span id="mode" class="tag"></span>
         </div>
         <div class="row" id="pending"></div>
@@ -41,23 +41,23 @@
       </section>
       <div class="layout">
         <section>
-          <h2>当日预约 <span>Guest list</span></h2>
+          <h2 data-zh="当日预约" data-en="Guest list">当日预约</h2>
           <div id="list"></div>
           <div class="row">
-            <button id="previous" class="light" hidden>上一页 · Previous</button>
-            <button id="next" class="light" hidden>下一页 · Next</button>
+            <button id="previous" class="light" hidden data-zh="上一页" data-en="Previous">上一页</button>
+            <button id="next" class="light" hidden data-zh="下一页" data-en="Next">下一页</button>
           </div>
         </section>
         <aside>
           <section class="panel">
-            <h2>营业时间 <span>Service hours</span></h2>
+            <h2 data-zh="营业时间" data-en="Service hours">营业时间</h2>
             <p id="service"></p>
-            <button class="light" id="edit" hidden>节假日调整 · Edit hours</button>
+            <button class="light" id="edit" hidden data-zh="节假日调整" data-en="Edit hours">节假日调整</button>
           </section>
           <section class="panel">
-            <h2>接待须知 <span>Booking policy</span></h2>
-            <p>提前 1–7 天申请。确认才占桌，每桌 90 分钟。<br>Request 1–7 days ahead. Each confirmed booking holds a table for 90 minutes.</p>
-            <p>预选菜只记偏好，低消与订金只记金额。<br>Dish preferences do not hold stock. Minimum spend and deposit are for reference only. No charges.</p>
+            <h2 data-zh="接待须知" data-en="Booking policy">接待须知</h2>
+            <p data-zh="提前 1–7 天申请。确认才占桌，每桌 90 分钟。" data-en="Request 1–7 days ahead. Each confirmed booking holds a table for 90 minutes.">提前 1–7 天申请。确认才占桌，每桌 90 分钟。</p>
+            <p data-zh="预选菜只记偏好，低消与订金只记金额。" data-en="Dish preferences do not hold stock. Minimum spend and deposit are for reference only. No charges.">预选菜只记偏好，低消与订金只记金额。</p>
           </section>
         </aside>
       </div>
@@ -66,30 +66,30 @@
 
   <dialog id="manual" aria-labelledby="manual-title">
     <form autocomplete="off">
-      <h2 id="manual-title">员工代录 <span>New request</span></h2>
+      <h2 id="manual-title" data-zh="员工代录" data-en="New request">员工代录</h2>
       <p class="hint"></p>
       <div class="grid">
-        <label>来源 · Source<select name="source" required>
-          <option value="">请选择 · Select</option><option value="phone">电话 · Phone</option>
-          <option value="whatsapp">WhatsApp</option><option value="walk_in">到店 · In person</option>
-          <option value="telegram">Telegram</option><option value="other">其他 · Other</option>
+        <label><span data-zh="来源" data-en="Source">来源</span><select name="source" required>
+          <option value="" data-zh="请选择" data-en="Select">请选择</option><option value="phone" data-zh="电话" data-en="Phone">电话</option>
+          <option value="whatsapp">WhatsApp</option><option value="walk_in" data-zh="到店" data-en="In person">到店</option>
+          <option value="telegram">Telegram</option><option value="other" data-zh="其他" data-en="Other">其他</option>
         </select></label>
-        <label>场景 · Occasion<select name="occasion">
-          <option value="casual">日常 · Dining</option><option value="business">商务 · Business</option>
-          <option value="celebration">庆祝 · Celebration</option><option value="sunset">日落 · Sunset</option>
-          <option value="tea">下午茶 · Tea</option>
+        <label><span data-zh="场景" data-en="Occasion">场景</span><select name="occasion">
+          <option value="casual" data-zh="日常" data-en="Dining">日常</option><option value="business" data-zh="商务" data-en="Business">商务</option>
+          <option value="celebration" data-zh="庆祝" data-en="Celebration">庆祝</option><option value="sunset" data-zh="日落" data-en="Sunset">日落</option>
+          <option value="tea" data-zh="下午茶" data-en="Tea">下午茶</option>
         </select></label>
-        <label>联系人 · Name<input name="name" maxlength="120" required></label>
-        <label>联系电话 · Phone<input name="phone" type="tel" maxlength="40" required></label>
-        <label>到店日期 · Date<input type="date" name="date" required></label>
-        <label>迪拜时间 · Dubai time<input type="time" name="time" value="19:00" required></label>
-        <label>人数 · Guests<input type="number" min="1" max="30" name="guests" value="2" required></label>
-        <label>预算 · Budget (AED)<input type="number" min="0" max="100000" step=".01" name="budget"></label>
+        <label><span data-zh="联系人" data-en="Name">联系人</span><input name="name" maxlength="120" required></label>
+        <label><span data-zh="联系电话" data-en="Phone">联系电话</span><input name="phone" type="tel" maxlength="40" required></label>
+        <label><span data-zh="到店日期" data-en="Date">到店日期</span><input type="date" name="date" required></label>
+        <label><span data-zh="迪拜时间" data-en="Dubai time">迪拜时间</span><input type="time" name="time" value="19:00" required></label>
+        <label><span data-zh="人数" data-en="Guests">人数</span><input type="number" min="1" max="30" name="guests" value="2" required></label>
+        <label><span data-zh="预算" data-en="Budget (AED)">预算</span><input type="number" min="0" max="100000" step=".01" name="budget"></label>
       </div>
-      <label>预选菜与需求 · Dish preferences and requests<textarea name="note" maxlength="800"></textarea></label>
+      <label><span data-zh="预选菜与需求" data-en="Dish preferences and requests">预选菜与需求</span><textarea name="note" maxlength="800"></textarea></label>
       <div class="amounts"></div>
       <p role="alert"></p>
-      <div class="actions"><button type="button" class="light">返回 · Back</button><button>提交申请 · Request</button></div>
+      <div class="actions"><button type="button" class="light" data-zh="返回" data-en="Back">返回</button><button data-zh="提交申请" data-en="Request">提交申请</button></div>
     </form>
   </dialog>
 
@@ -97,36 +97,36 @@
     <form autocomplete="off">
       <h2 id="review-title"></h2>
       <p class="hint"></p>
-      <label id="seat">分配桌位 · Assign table<select name="table_id"></select></label>
+      <label id="seat"><span data-zh="分配桌位" data-en="Assign table">分配桌位</span><select name="table_id"></select></label>
       <div class="amounts"></div>
-      <label>顾客可见留言 · Note to guest<textarea name="note" maxlength="500"></textarea></label>
+      <label><span data-zh="顾客可见留言" data-en="Note to guest">顾客可见留言</span><textarea name="note" maxlength="500"></textarea></label>
       <p role="alert"></p>
-      <div class="actions"><button type="button" class="light">返回 · Back</button><button id="apply"></button></div>
+      <div class="actions"><button type="button" class="light" data-zh="返回" data-en="Back">返回</button><button id="apply"></button></div>
     </form>
   </dialog>
 
   <dialog id="hours" aria-labelledby="hours-title">
     <form>
-      <h2 id="hours-title">单日调整 <span>Special hours</span></h2>
+      <h2 id="hours-title" data-zh="单日调整" data-en="Special hours">单日调整</h2>
       <p class="hint"></p>
-      <label><input type="checkbox" name="closed"> 当日停业 · Closed for this service day</label>
+      <label><input type="checkbox" name="closed"> <span data-zh="当日停业" data-en="Closed for this service day">当日停业</span></label>
       <fieldset>
-        <label>开门 · Opening<input type="time" name="opening" required></label>
-        <label>截单 · Order cutoff<input type="time" name="cutoff" required></label>
-        <label>打烊 · Closing<input type="time" name="closing" required></label>
+        <label><span data-zh="开门" data-en="Opening">开门</span><input type="time" name="opening" required></label>
+        <label><span data-zh="截单" data-en="Order cutoff">截单</span><input type="time" name="cutoff" required></label>
+        <label><span data-zh="打烊" data-en="Closing">打烊</span><input type="time" name="closing" required></label>
       </fieldset>
-      <p>截单和打烊早于开门时，按次日计算。<br>Times earlier than opening fall on the following day.</p>
-      <button type="button" id="reset" class="link">恢复常规时间 · Restore regular hours</button>
+      <p data-zh="截单和打烊早于开门时，按次日计算。" data-en="Times earlier than opening fall on the following day.">截单和打烊早于开门时，按次日计算。</p>
+      <button type="button" id="reset" class="link" data-zh="恢复常规时间" data-en="Restore regular hours">恢复常规时间</button>
       <p role="alert"></p>
-      <div class="actions"><button type="button" class="light">返回 · Back</button><button>保存 · Save</button></div>
+      <div class="actions"><button type="button" class="light" data-zh="返回" data-en="Back">返回</button><button data-zh="保存" data-en="Save">保存</button></div>
     </form>
   </dialog>
   <template id="amounts">
-    <p>包间记录（不扣款） · Private room, no charges</p>
+    <p data-zh="包间记录（不扣款）" data-en="Private room, no charges">包间记录（不扣款）</p>
     <div class="grid">
-      <label>低消 · Minimum (AED)<input type="number" min="0" step=".01" name="minimum"></label>
-      <label>订金 · Deposit (AED)<input type="number" min="0" step=".01" name="deposit"></label>
+      <label><span data-zh="低消" data-en="Minimum (AED)">低消</span><input type="number" min="0" step=".01" name="minimum"></label>
+      <label><span data-zh="订金" data-en="Deposit (AED)">订金</span><input type="number" min="0" step=".01" name="deposit"></label>
     </div>
   </template>
-<script src="/role-nav.js?v=69"></script></body>
+<script src="/role-nav.js?v=70"></script></body>
 </html>

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex,nofollow">
   <title>HU PAN · 营销中心</title><link rel="icon" type="image/png" sizes="32x32" href="/assets/logo.png"><link rel="icon" type="image/png" sizes="192x192" href="/assets/logo.png"><link rel="apple-touch-icon" sizes="180x180" href="/assets/logo.png">
-  <link rel="stylesheet" href="/marketing.css?v=69"><link rel="stylesheet" href="/admin.css?v=69">
+  <link rel="stylesheet" href="/marketing.css?v=70"><link rel="stylesheet" href="/admin.css?v=70">
 </head>
 <body>
   <header class="topbar">
@@ -71,9 +71,9 @@
       </section>
 
       <nav class="hp-mode-switch" id="mkViewSwitch" aria-label="编辑与预览 / Edit and preview">
-        <button type="button" class="tertiary" data-mk-view="edit" aria-pressed="true">编辑 / Edit</button>
-        <button type="button" class="tertiary" data-mk-view="preview" aria-pressed="false">预览 / Preview</button>
-        <span class="hp-scope">手机来回切换不丢稿；电脑左右对照 / Draft is kept when switching; desktop shows both</span>
+        <button type="button" class="tertiary" data-mk-view="edit" aria-pressed="true" data-zh="编辑" data-en="Edit">编辑</button>
+        <button type="button" class="tertiary" data-mk-view="preview" aria-pressed="false" data-zh="预览" data-en="Preview">预览</button>
+        <span class="hp-scope" data-zh="手机来回切换不丢稿；电脑左右对照" data-en="Draft is kept when switching; desktop shows both">手机来回切换不丢稿；电脑左右对照</span>
       </nav>
       <div class="workspace-grid" id="mkWorkspace">
         <section class="panel compose-panel" aria-labelledby="composeTitle">
@@ -87,10 +87,10 @@
           <label for="template" data-zh="从内容模版开始" data-en="Start from a template">从内容模版开始</label>
           <select id="template">
             <option value="" data-zh="选择一个模版（可再编辑）" data-en="Choose a template (editable)">选择一个模版（可再编辑）</option>
-            <option value="culture">器物与文化 / Culture</option>
-            <option value="duck">北京烤鸭 / Peking duck</option>
-            <option value="tea">下午茶 / Afternoon tea</option>
-            <option value="occasion">水岸相聚 / Gather by the Creek</option>
+            <option value="culture" data-zh="器物与文化" data-en="Culture">器物与文化</option>
+            <option value="duck" data-zh="北京烤鸭" data-en="Peking duck">北京烤鸭</option>
+            <option value="tea" data-zh="下午茶" data-en="Afternoon tea">下午茶</option>
+            <option value="occasion" data-zh="水岸相聚" data-en="Gather by the Creek">水岸相聚</option>
           </select>
 
           <form id="compose">
@@ -108,14 +108,14 @@
               <div class="row">
                 <input id="imageSearch" type="search" placeholder="搜索菜品图 / Search images" aria-label="搜索图片">
                 <select id="imageCategory" aria-label="图片分类">
-                  <option value="">全部 / All</option>
-                  <option value="menu">菜品图 / Dishes</option>
-                  <option value="venue">餐厅环境 / Venue</option>
-                  <option value="upload">已上传 / Uploaded</option>
+                  <option value="" data-zh="全部" data-en="All">全部</option>
+                  <option value="menu" data-zh="菜品图" data-en="Dishes">菜品图</option>
+                  <option value="venue" data-zh="餐厅环境" data-en="Venue">餐厅环境</option>
+                  <option value="upload" data-zh="已上传" data-en="Uploaded">已上传</option>
                 </select>
-                <label class="tertiary" for="imageUpload">从设备上传 / Upload</label>
+                <label class="tertiary" for="imageUpload" data-zh="从设备上传" data-en="Upload">从设备上传</label>
                 <input id="imageUpload" type="file" accept="image/jpeg,image/png,image/webp" hidden>
-                <button type="button" class="tertiary" id="imageNone">不使用图片 / Text only</button>
+                <button type="button" class="tertiary" id="imageNone" data-zh="不使用图片" data-en="Text only">不使用图片</button>
               </div>
               <p id="imageSelected" class="small"></p>
               <div id="imageGrid" class="image-grid" role="listbox" aria-label="系统图片"></div>
@@ -124,12 +124,12 @@
 
             <label for="target" data-zh="按钮跳转入口" data-en="Button destination">按钮跳转入口</label>
             <select id="target">
-              <option value="home">首页 / Discover</option>
-              <option value="menu">菜单 / Menu</option>
-              <option value="reserve">预约 / Reserve</option>
-              <option value="ai">青瓷 / Qingci</option>
-              <option value="member">会员 / Member</option>
-              <option value="tea">下午茶 / Afternoon tea</option>
+              <option value="home" data-zh="首页" data-en="Discover">首页</option>
+              <option value="menu" data-zh="菜单" data-en="Menu">菜单</option>
+              <option value="reserve" data-zh="预约" data-en="Reserve">预约</option>
+              <option value="ai" data-zh="青瓷" data-en="Qingci">青瓷</option>
+              <option value="member" data-zh="会员" data-en="Member">会员</option>
+              <option value="tea" data-zh="下午茶" data-en="Afternoon tea">下午茶</option>
             </select>
 
             <div class="form-actions">
@@ -153,7 +153,7 @@
             <p id="previewBody">Where the East Meets the World.</p>
             <button id="previewLink" class="post-link" type="button" disabled>Explore Hu Pan · 探索湖畔</button>
           </div>
-          <div class="preview-destination"><span data-zh="按钮跳转" data-en="Button destination">按钮跳转</span><strong id="previewTarget">首页 / Discover</strong></div>
+          <div class="preview-destination"><span data-zh="按钮跳转" data-en="Button destination">按钮跳转</span><strong id="previewTarget" data-zh="首页" data-en="Discover">首页</strong></div>
           <ul class="hp-checklist" id="mkChecklist" aria-label="发布前检查 / Pre-publish check"></ul>
           <p class="preview-note" data-zh="草稿不会发送消息。正式发布需再次确认，并只发送到官方频道。" data-en="Saving a draft sends nothing. Publishing requires a separate confirmation and posts only to the official channel.">草稿不会发送消息。正式发布需再次确认，并只发送到官方频道。</p>
         </section>
@@ -190,6 +190,6 @@
   <div id="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src="/confirm-modal.js?v=69"></script><script src="/marketing-ui.js?v=69"></script>
-<script src="/role-nav.js?v=69"></script></body>
+  <script src="/confirm-modal.js?v=70"></script><script src="/marketing-ui.js?v=70"></script>
+<script src="/role-nav.js?v=70"></script></body>
 </html>

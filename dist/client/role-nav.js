@@ -163,4 +163,20 @@
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
   paintOffline();
+
+  /* v70 统一语言机制：偏好存 localStorage hpLang；[data-zh][data-en] 单语切换。
+     各页原有切换钮继续管本页动态文案，本机制负责静态文案与跨页偏好一致。 */
+  const hpI18n={
+    get lang(){try{return localStorage.getItem('hpLang')||'zh'}catch{return 'zh'}},
+    apply(root){
+      const l=this.lang;
+      (root||document).querySelectorAll('[data-zh][data-en]').forEach(el=>{el.textContent=el.dataset[l]});
+      document.documentElement.lang=l==='en'?'en':'zh-CN';
+    },
+    set(l){try{localStorage.setItem('hpLang',l)}catch{} this.apply();
+      window.dispatchEvent(new CustomEvent('hp-lang-change',{detail:{lang:l}}));}
+  };
+  window.hpI18n=hpI18n;
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>hpI18n.apply());
+  else hpI18n.apply();
 })();
