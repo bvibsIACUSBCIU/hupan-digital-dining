@@ -3,7 +3,7 @@
 // show guests: no internal staffing, no unconfirmed policy, no private
 // contacts. Unverified links are never invented — Keeta has no store link
 // yet, so it is exposed as an app entry with an explanatory note, and Careem
-// is marked not launched instead of being linked.
+// (not launched) is not listed at all.
 export const publicBrandProfile={
   nameEn:'Hu Pan Restaurant & Lounge',
   nameZh:'湖畔餐厅',
@@ -42,9 +42,8 @@ export const publicBrandProfile={
      noteZh:'湖畔品牌入口，选择配送区域后显示菜单；店铺 ID 待商户后台核对。'},
     {id:'keeta',name:'Keeta',status:'app_only',url:'https://play.google.com/store/apps/details?gl=AE&id=com.sankuai.sailor.afooddelivery',
      noteEn:'Hu Pan is live on Keeta, but no verified store link is available yet. Search “Hu Pan” in the Keeta app with the delivery location set to Dubai Creek Harbour.',
-     noteZh:'餐厅已上线 Keeta，但暂无可核实的专属门店链接。请在 Keeta 应用内将配送位置设为 Dubai Creek Harbour 后搜索“Hu Pan”。'},
-    {id:'careem',name:'Careem',status:'not_launched',url:null,
-     noteEn:'Not launched on Careem.',noteZh:'未上线 Careem。'}
+     noteZh:'餐厅已上线 Keeta，但暂无可核实的专属门店链接。请在 Keeta 应用内将配送位置设为 Dubai Creek Harbour 后搜索“Hu Pan”。'}
+    // Careem is not launched and is deliberately not listed.
   ],
   faq:[
     {qEn:'Where can I park?',qZh:'停车方便吗？',

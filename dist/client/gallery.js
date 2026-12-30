@@ -24,6 +24,12 @@ function homeSignature(){
  return '<div class="home-signature-head"><h2>'+T('Hu Pan signatures','湖畔招牌')+'</h2><a href="'+menuHash+'" data-menu-entry>'+T('Full menu','全部菜单')+' ›</a></div><div class="home-signature-grid">'+
   dishes.map(d=>'<article class="sig-card">'+picture(d)+'<div class="sig-card-body"><h3>'+E(tm(d,'name'))+'</h3><div class="sig-card-foot"><b>'+E(amount(d.priceFils??(Number(d.price)||0)*100))+'</b><span class="plate-action" data-plate-action="'+d.id+'">'+dishActionHtml(d)+'</span></div></div></article>').join('')+'</div>';
 }
+/* 到店指南优先用公共品牌模块（brand.js，已确认公开事实）；模块未加载时回落原有文案。 */
+function visitSection(){
+ if(window.HuPanBrand?.visitHtml)return window.HuPanBrand.visitHtml();
+ return '<p>'+T('Mon–Thu · Noon to 11 pm · Last order 10:45 pm','周一至周四 12:00–23:00 · 22:45 截单')+'<br>'+T('Fri–Sun · Noon to midnight · Last order 11:45 pm','周五至周日 12:00–次日 00:00 · 23:45 截单')+'</p>'+
+  '<a href="https://www.google.com/maps/search/?api=1&query=Hu+Pan+Dubai+Creek+Harbour" target="_blank" rel="noopener">'+T('Directions · Dubai Creek Harbour','地图导航 · 迪拜云溪港')+'</a>';
+}
 function home(){
  return `<section class="waterfront">
  <img src="${venue(33)}" fetchpriority="high" alt="Dubai Creek Harbour">
@@ -43,8 +49,7 @@ function home(){
  <section class="home-journal" aria-labelledby="home-journal-title">
  <h2 id="home-journal-title">${T('Inside Hu Pan','湖畔光影')}</h2>${journalContent()}</section>
  <section class="visit" id="home-visit"><h2>${T('Plan your visit','到店指南')}</h2>
- <p>${T('Mon–Thu · Noon to 11 pm · Last order 10:45 pm','周一至周四 12:00–23:00 · 22:45 截单')}<br>${T('Fri–Sun · Noon to midnight · Last order 11:45 pm','周五至周日 12:00–次日 00:00 · 23:45 截单')}</p>
- <a href="https://www.google.com/maps/search/?api=1&query=Hu+Pan+Dubai+Creek+Harbour" target="_blank" rel="noopener">${T('Directions · Dubai Creek Harbour','地图导航 · 迪拜云溪港')}</a>
+ ${visitSection()}
  ${contactLinks()}${btn(T('USDT simulation','USDT 模拟'),['go','sandbox'],'outline')}</section>
  <div id="home-channel">${homeChannel()}</div>`;
 }

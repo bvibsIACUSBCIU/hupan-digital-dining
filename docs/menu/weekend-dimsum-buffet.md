@@ -21,3 +21,11 @@
 统一校验核定/上架状态、价格待定、询价、渠道、库存与可售时段，并返回
 `totalFils = priceFils × qty`（按位商品 qty 为人数）。未核定、未上架、
 时段外或窗口未配置一律 fail-closed（eligible=false 并给出 reasons）。
+写入时用 `eligibilitySnapshot(product, result, when)` 留快照（单价、数量、
+总额、库存、价格版本、校验时间），事后改价不改已留痕的报价。
+
+## 厨房档口映射（供 C 通知路由）
+
+同文件的 `stationForProduct(product)` / `stationForGroup(group)`：按菜单
+分类映射到点心部、烧味档（含烤鸭）、拉面档、炒锅、上杂、日料档、茶饮档；
+未知分类回落通用「厨房」，不丢单。

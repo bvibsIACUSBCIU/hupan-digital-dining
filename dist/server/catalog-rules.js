@@ -71,3 +71,51 @@ export function productEligibility(product,{when,qty=1,channel='dinein'}={}){
     totalFils:eligible?product.priceFils*qty:null,perPerson:product.perPerson===true,
     saleWindow:w||null};
 }
+
+// Immutable snapshot of what was quoted when a line passed eligibility.
+// A (orders) and B (reservation pre-orders) persist this with their writes so
+// later menu edits never rewrite what the guest was charged or promised.
+export function eligibilitySnapshot(product,result,when){
+  if(!product||!result)return null;
+  const now=when||dubaiNow();
+  return {productId:product.id,name:product.name,nameZh:product.nameZh,
+    unit:result.perPerson?'person':product.inquiry?'kg':'portion',
+    unitPriceFils:result.unitPriceFils,qty:result.qty,totalFils:result.totalFils,
+    perPerson:result.perPerson===true,saleWindow:result.saleWindow||null,
+    stockAtCheck:product.stock??null,priceVersion:product.updatedAt??null,
+    checkedAt:now.date+' '+now.time};
+}
+
+// Kitchen station routing, for C's notification routing: every menu group
+// maps to the station that prepares it. Stations follow the kitchen sections
+// in the restaurant's business reply (dim sum, roast duck, lamian, wok,
+// shangza, Japanese). Unknown groups fall back to the generic kitchen
+// station instead of being dropped.
+export const kitchenStations={
+  dim_sum:{id:'dim_sum',nameZh:'点心部',nameEn:'Dim Sum Station'},
+  roast:{id:'roast',nameZh:'烧味档（含烤鸭）',nameEn:'Roast Station (incl. Peking Duck)'},
+  lamian:{id:'lamian',nameZh:'拉面档',nameEn:'Lamian Station'},
+  wok:{id:'wok',nameZh:'炒锅',nameEn:'Wok Station'},
+  shangza:{id:'shangza',nameZh:'上杂',nameEn:'Shangza Station'},
+  japanese:{id:'japanese',nameZh:'日料档',nameEn:'Japanese Station'},
+  drinks:{id:'drinks',nameZh:'茶饮档',nameEn:'Tea & Drinks Station'},
+  kitchen:{id:'kitchen',nameZh:'厨房',nameEn:'Kitchen'}
+};
+const groupStation={
+  'dim-sum':'dim_sum','desserts':'dim_sum',
+  'cantonese-roasts':'roast',
+  'noodles':'lamian',
+  'wok-specialties':'wok','live-seafood':'wok','crab-shellfish':'wok',
+  'fresh-fish':'wok','rice-noodles':'wok','vegetables':'wok',
+  'cold-appetizers':'shangza','cantonese-soups':'shangza',
+  'sashimi':'japanese','nigiri-sushi':'japanese','rolls-gunkan':'japanese',
+  'tempura-specialties':'japanese',
+  'signature-drinks':'drinks','fresh-refreshing':'drinks','tea-refreshments':'drinks',
+  'set':'kitchen'
+};
+export function stationForGroup(group){
+  return kitchenStations[groupStation[group]||'kitchen'];
+}
+export function stationForProduct(product){
+  return stationForGroup(product?.group);
+}

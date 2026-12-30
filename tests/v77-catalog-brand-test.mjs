@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {menu2026} from '../dist/server/catalog.js';
 import {safeProduct,products,visibleProducts} from '../dist/server/menu.js';
-import {WEEKEND_BUFFET_ID,weekendBuffet,weekendBuffetProduct,productEligibility} from '../dist/server/catalog-rules.js';
+import {WEEKEND_BUFFET_ID,weekendBuffet,weekendBuffetProduct,productEligibility,eligibilitySnapshot,stationForProduct,stationForGroup,kitchenStations} from '../dist/server/catalog-rules.js';
 import {knowledgeApi,retrieveKnowledge,publicationIssue} from '../dist/server/qing-knowledge.js';
 import {publicBrandProfile,brandApi} from '../dist/server/brand.js';
 
@@ -101,12 +101,42 @@ assert.equal(byId.talabat.url,'https://www.talabat.com/uae/hu-pan-restaurant');
 assert.equal(byId.keeta.status,'app_only');
 assert.ok(byId.keeta.url.includes('play.google.com'),'Keeta link is the app, never a guessed store page');
 assert.match(byId.keeta.noteZh,/暂无可核实的专属门店链接/);
-assert.equal(byId.careem.status,'not_launched');assert.equal(byId.careem.url,null);
+assert.equal(byId.careem,undefined,'Careem is not launched and must not be listed');
+assert.ok(!JSON.stringify(publicBrandProfile).includes('careem'),'no Careem entry in the public profile');
 assert.ok(!JSON.stringify(publicBrandProfile).includes('wechat')&&!JSON.stringify(publicBrandProfile).includes('微信'),'no invented WeChat entry');
 assert.ok(publicBrandProfile.faq.some(f=>/订金 AED 1,000/.test(f.aZh)),'FAQ carries confirmed room deposit facts');
 const apiRes=brandApi(new Request(ctx.SITE+'/api/brand/profile'),e,ctx);
 assert.equal(apiRes.status,200);
 assert.equal((await apiRes.json()).profile.shortName,'HU PAN');
 assert.equal(brandApi(new Request(ctx.SITE+'/api/brand/profile',{method:'POST'}),e,ctx).status,405);
+
+// Station routing for C: every live menu group maps to a real station, and
+// unknown groups fall back to the generic kitchen instead of being dropped.
+assert.equal(stationForGroup('dim-sum').id,'dim_sum');
+assert.equal(stationForGroup('sashimi').id,'japanese');
+assert.equal(stationForGroup('noodles').id,'lamian');
+assert.equal(stationForGroup('cantonese-roasts').id,'roast');
+assert.equal(stationForGroup('wok-specialties').id,'wok');
+assert.equal(stationForGroup('no-such-group').id,'kitchen');
+for(const p of menu2026)assert.ok(kitchenStations[stationForProduct(p).id],'station for '+p.id);
+assert.equal(stationForProduct(menu2026.find(p=>p.group==='dim-sum')).nameZh,'点心部');
+
+// Eligibility snapshot: what A/B persist at write time, immune to later edits.
+const snap=eligibilitySnapshot({...live,updatedAt:123456789},productEligibility(live,{when:sat,qty:3}),sat);
+assert.deepEqual({id:snap.productId,unit:snap.unitPriceFils,qty:snap.qty,total:snap.totalFils,ver:snap.priceVersion,at:snap.checkedAt},
+ {id:WEEKEND_BUFFET_ID,unit:18800,qty:3,total:56400,ver:123456789,at:'2026-01-03 13:00'});
+assert.equal(snap.unit,'person');
+assert.equal(eligibilitySnapshot(null,null),null);
+
+// Client brand module: same public facts, no invented links (evaluated with
+// no T/E helpers, so it must fall back to Chinese without throwing).
+globalThis.window={};
+await import('../dist/client/brand.js');
+const clientBrand=globalThis.window.HuPanBrand;
+assert.deepEqual(clientBrand.profile.platforms.map(p=>p.id),['deliveroo','talabat','keeta']);
+assert.ok(clientBrand.profile.platforms.find(p=>p.id==='keeta').url.includes('play.google.com'));
+assert.match(clientBrand.visitHtml(),/免费停车 4 小时/);
+assert.match(clientBrand.platformLinksHtml(),/Deliveroo/);
+assert.ok(!JSON.stringify(clientBrand.profile).includes('careem'));
 
 console.log('v77-catalog-brand-test PASS');
