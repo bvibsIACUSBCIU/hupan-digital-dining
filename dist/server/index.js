@@ -16,7 +16,8 @@ import {operations} from './operations.js';
 import {auditApi} from './audit.js';
 import {channel,channelAccess,channelStatus,marketing,publishNavigation} from './marketing.js';
 import {allow,clientIp,logLine,newRequestId,pruneRateLimits,secure} from './platform.js';
-import {verifyInit,verifyWidget,issueGuestSession,guestSession,revokeGuestSession,pruneGuestSessions,sessionCookie,GUEST_SESSION_MS} from './guest-access.js';
+import {verifyInit,verifyWidget,issueGuestSession,guestSession,revokeGuestSession,pruneGuestSessions,sessionCookie,GUEST_SESSION_MS,tableGuestFromRequest} from './guest-access.js';
+import {brandApi} from './brand.js';
 const enc=new TextEncoder(),dec=new TextDecoder();
 const json=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store',...extra}});
 const bad=(code,status=400)=>json({ok:false,error:code},status);
@@ -43,7 +44,15 @@ const mac=async(key,msg)=>crypto.subtle.sign('HMAC',await crypto.subtle.importKe
 function same(a,b){if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0}
 const configured=e=>!!(e.TELEGRAM_BOT_TOKEN&&e.TELEGRAM_BOT_USERNAME&&e.TELEGRAM_WEBHOOK_SECRET);
 const cookie=(value,age)=>sessionCookie(value,age);
-const session=(r,e)=>guestSession(r,e);
+/* 顾客识别：先试公共 iPad 桌客凭证（Agent C）。命中时以 table_guest 上下文
+   处理：身份只绑定本桌本次用餐（合成 id 按 table+dining 隔离），不签发、
+   不依赖 guest 会话 Cookie，也不继承任何顾客/员工身份。未命中回落原
+   Telegram guest 会话。 */
+const session=async(r,e)=>{
+ const tgHit=await tableGuestFromRequest(r,e).catch(()=>null);
+ if(tgHit)return {id:'table_guest:'+tgHit.table_id+':'+tgHit.dining_id,name:'',username:'',kind:'table_guest',table_id:tgHit.table_id,dining_id:tgHit.dining_id,expires_at:tgHit.expires_at};
+ return guestSession(r,e);
+};
 async function tg(e,method,body={}){try{const r=await fetch('https://api.telegram.org/bot'+e.TELEGRAM_BOT_TOKEN+'/'+method,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});const j=await r.json();return j.ok?j.result:null}catch{return null}}
 // Coarse per-address limits on public writes. They are deliberately generous: every guest in the
 // restaurant shares one public address, so the per-account limits below are the real control.
@@ -80,6 +89,7 @@ async function handler(r,e,execution){
  if(p==='/api/operations/sandbox-payments')return sandboxPayments(r,e,{json,bad,tg,session,staffSession,SITE,waitUntil:execution?.waitUntil?.bind(execution)});
  if(p.startsWith('/api/commerce/')||p.startsWith('/api/operations/'))return operations(r,e,{json,bad,tg,session,staffSession,SITE,waitUntil:execution?.waitUntil?.bind(execution)});
  if(p.startsWith('/api/marketing/'))return marketing(r,e,service);
+ if(p==='/api/brand/profile')return brandApi(r,e,{json,bad});
  if(p==='/api/telegram/config'&&r.method==='GET')return json({configured:configured(e),username:configured(e)?e.TELEGRAM_BOT_USERNAME.replace(/^@/,''):null,botId:configured(e)&&/^[1-9][0-9]{0,15}:/.test(e.TELEGRAM_BOT_TOKEN)?e.TELEGRAM_BOT_TOKEN.split(':')[0]:null,channel:channel(e)});
  if(p==='/api/telegram/session'&&r.method==='GET')return json({user:await session(r,e)});
  if(p==='/api/telegram/logout'&&r.method==='POST'){if(r.headers.get('origin')!==SITE)return bad('origin',403);try{await revokeGuestSession(r,e)}catch{return bad('logout_failed',503)}return json({ok:true},200,{'set-cookie':cookie('',0)})}

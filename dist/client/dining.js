@@ -678,6 +678,13 @@ function reserveWhen(d){
  '<div class="res-guests"><span class="res-label">'+T('Guests','用餐人数')+'</span><span class="res-stepper"><button type="button" aria-label="'+T('Fewer guests','减少人数')+'" '+actionAttrs(['resGuests',-1])+'>−</button><b data-res-guests-label>'+guests+' '+T('guests','位')+'</b><button type="button" aria-label="'+T('More guests','增加人数')+'" '+actionAttrs(['resGuests',1])+'>+</button></span></div>'+
  '<input type="hidden" name="guests" value="'+guests+'">'+
  '<div class="res-div"></div>'+
+ /* 总控接线：偏好区域（可选）——服务端 B 已接受 pref_zone 并校验为规范分区，
+    这里只给顾客一个可选下拉；不选不提交该字段，选了也只是给审核员的提示，不锁桌。 */
+ '<div class="res-guests"><span class="res-label">'+T('Area preference (optional)','偏好区域（可选）')+'</span><select name="pref_zone" class="res-zone-select">'+
+ '<option value="">'+T('No preference','无偏好')+'</option>'+
+ [['GF_HALL','GF Hall','一楼大厅'],['GF_JAPANESE_COUNTER','GF Japanese Counter','一楼日料吧台'],['GF_TERRACE','GF Terrace','一楼露台'],['FF_HALL','FF Hall','二楼大厅'],['FF_BAR_COUNTER','FF Bar Counter','二楼吧台'],['FF_PRIVATE_ROOM','Private Rooms','二楼包厢'],['FF_TERRACE','FF Terrace','二楼露台']].map(z=>'<option value="'+z[0]+'"'+(d.pref_zone===z[0]?' selected':'')+'>'+T(z[1],z[2])+'</option>').join('')+
+ '</select></div>'+
+ '<div class="res-div"></div>'+
  '<div class="res-sec-head"><span class="res-label">'+T('Available times','可订时段')+'</span><span class="res-seg" role="group" aria-label="'+T('Meal period','餐市')+'"><button type="button" data-res-seg="lunch" '+actionAttrs(['resSeg','lunch'])+'>'+T('Lunch','午餐')+'</button><button type="button" class="active" data-res-seg="dinner" '+actionAttrs(['resSeg','dinner'])+'>'+T('Dinner','晚餐')+'</button></span></div>'+
  '<div class="res-times" id="res-time-chips"><span class="muted">'+T('Choose date and guests first','先选择日期与人数')+'</span></div>'+
  '<select name="time" class="res-time-select" required aria-hidden="true" tabindex="-1"><option value="">'+T('Choose date and guests first','先选择日期与人数')+'</option></select></div></section>';
@@ -789,7 +796,7 @@ async function sendRequest(event,booking){
  submit.disabled=true;submit.textContent=T('Sending…','提交中…');
  const user=S.user,scope=basketScope(),id=booking?'booking':'order';
  const draft={...commerceMeta,...fields,items:booking&&!x.preorder?[]:cartLines(),acceptTrial:!liveMode(),acceptLive:liveMode()};
- if(booking)Object.assign(draft,{guests:Number(x.guests),occasion:S.occasion});
+ if(booking){Object.assign(draft,{guests:Number(x.guests),occasion:S.occasion});if(!draft.pref_zone)delete draft.pref_zone}
  else Object.assign(draft,{fulfil:S.fulfil,pay:x.pay||'cash',expected_total_fils:cartTotal()-couponDiscount(),...(manual?{}:{coupon_code:couponDiscount()?couponState.code:undefined}),code:tableCode,diningId:table?.diningId,address:{...orderDraft.coords,area:x.area,building:x.building,floor:x.floor,unit:x.unit}});
  try{
   // Remember only a digest and request key across a lost response/reload.

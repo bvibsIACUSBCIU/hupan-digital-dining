@@ -1,4 +1,5 @@
 import {permitted} from './staff.js';
+import {revokeTableGuests} from './guest-access.js';
 import {logAudit} from './audit.js';
 import {queueAlert} from './notifications.js';
 import {SEATING_TABLES,ZONE_LABELS} from './seating-data.js';
@@ -345,6 +346,10 @@ async function change(db,ctx,staff,action,x){
    :action==='merge'?'merged into '+x.toId:action==='disable'?'disabled'
    :action==='enable'?'empty':action==='rotate'?'rotated':action});
  if(action==='clear'&&before?.dining_id)await queueAlert({DB:db},ctx,'table',x.id+':'+before.dining_id,'cleared',{id:x.id});
+ /* 总控接线（双保险）：清台/换桌/并桌成功后显式撤销源餐次的桌客凭证。
+    resolveTableGuest 的 dining_id 校验本已使其失效，这里再落一次撤销记录，
+    失败不影响桌台动作本身。 */
+ if(service.includes(action)&&before?.dining_id)await revokeTableGuests({DB:db},{diningId:before.dining_id}).catch(()=>{});
  return json({ok:true})
 }
 

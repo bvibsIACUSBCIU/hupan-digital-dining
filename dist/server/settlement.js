@@ -244,7 +244,13 @@ export async function settlementApi(r,e,ctx) {
   if (r.method==='POST' && r.headers.get('origin')!==ctx.SITE) return bad('origin',403);
   const staff=await ctx.staffSession(r,e);
   if (!staff) return bad('staff_login_required',401);
-  if (!permitted(staff,'financial_view')) return bad('staff_permission_denied',403);
+  /* 总控接线（C 契约）：登记收款与退款分离——收款动作（POST 写路径与外币
+     登记）可凭独立授予的 cashier_collect 能力进入，不再强制 financial_view；
+     financial_view 保持兼容（原有可收银角色不受影响）。读路径（报表/导出/
+     外币列表）仍只认 financial_view，退款仍只认 refund（见 write 内）。 */
+  const canView=permitted(staff,'financial_view'), canCollect=canView||permitted(staff,'cashier_collect');
+  if (!canCollect) return bad('staff_permission_denied',403);
+  if (r.method==='GET' && !canView) return bad('staff_permission_denied',403);
   const manager=permitted(staff,'refund');
   if (path!==ROOT && path!==ROOT+'/export' && path!==FX) return bad('not_found',404);
   if (path===ROOT+'/export' && !manager) return bad('staff_permission_denied',403);
