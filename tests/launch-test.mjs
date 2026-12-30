@@ -18,7 +18,7 @@ const l=(p,who,x)=>call(launchApi,'/api/'+p,who,x),o=(p,who,x)=>call(operations,
 assert.equal((await l('operations/launch/settings','guest')).status,401);
 assert.equal((await l('operations/launch/settings','cashier')).status,200,'收银可看菜单');assert.equal((await l('operations/launch/settings','cashier',{live:false})).status,403,'正式开关仅老板店长');
 assert.equal((await l('commerce/catalog','')).j.live,false);
-db.exec("INSERT INTO dining_tables VALUES ('A1','TEST',4,1,'code','session')");
+db.exec("INSERT INTO dining_tables(id,area,capacity,enabled,code,dining_id) VALUES ('A1','TEST',4,1,'code','session')");
 const cfg={live:true,approved:true,opening:'12:00',closing:'22:00',slotMinutes:60,tables:[{id:'A1',capacity:4}],deliveryFeeFils:1500,minDeliveryFils:0,deliveryArea:'',policyZh:'试验条款',policyEn:'TEST terms'};
 assert.equal((await l('operations/launch/settings','owner',cfg)).status,409);
 const product={id:'duck',name:'Actual Duck (TEST)',nameZh:'测试烤鸭',priceFils:30000,group:'chinese',active:true,stock:2,dinein:true,pickup:true,delivery:true,approved:true};

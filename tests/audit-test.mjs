@@ -46,7 +46,7 @@ const today=new Date(Date.now()+4*3600000).toISOString().slice(0,10);
  assert.equal(legacy.length,3,'桌台/员工/菜单历史回填');
  assert.ok(legacy.every(r=>r.actor_role==='owner'),'回填带角色');
  // 触发器：订单插入/流转自动富化（角色/旧新状态/来源）
- db.exec(`INSERT INTO dining_tables VALUES ('03','room',4,1,'code03','visit1')`);
+ db.exec(`INSERT INTO dining_tables(id,area,capacity,enabled,code,dining_id) VALUES ('03','room',4,1,'code03','visit1')`);
  db.prepare(`INSERT INTO guest_orders(id,user_id,client_key,telegram_name,telegram_username,contact_name,phone,
   fulfil,address,preferred_time,notes,items_json,subtotal_fils,fee_fils,total_fils,payment_method,status,source,
   created_at,updated_at,mode,dining_id,table_id,service_day,last_actor,last_action)
@@ -70,7 +70,7 @@ const manager={id:'102',role:'manager',label:'店长乙'};
 const cashier={id:'103',role:'cashier',label:'收银丙'};
 db.exec(`INSERT INTO staff_members VALUES ('101','owner',1,'老板甲','','','101',1,1),
  ('102','manager',1,'店长乙','','','101',1,1),('103','cashier',1,'收银丙','','','101',1,1);
- INSERT INTO dining_tables VALUES ('03','room',4,1,'code03',NULL),('04','room',4,1,'code04',NULL);
+ INSERT INTO dining_tables(id,area,capacity,enabled,code,dining_id) VALUES ('03','room',4,1,'code03',NULL),('04','room',4,1,'code04',NULL);
  INSERT INTO restaurant_settings VALUES (1,'{"live":true,"paused":false,"approved":true,"opening":"12:00","closing":"23:00","slotMinutes":90,"tables":[],"deliveryFeeFils":5000,"minDeliveryFils":0,"policyZh":"x","policyEn":"y"}',1);`);
 const as=staff=>({...ctx,staffSession:async()=>staff});
 async function call(handler,path,staff,body,method){

@@ -33,7 +33,7 @@ for(const [id,role] of staff)
  db.prepare("INSERT INTO staff_members(user_id,role,enabled,label,added_by,created_at,updated_at) VALUES (?,?,1,?,'101',0,0)")
   .run(id,role,role);
 db.exec("INSERT INTO restaurant_settings VALUES (1,'{\"live\":true,\"paused\":false}',0)");
-db.exec("INSERT INTO dining_tables VALUES ('03','room',4,1,'code03','visit1')");
+db.exec("INSERT INTO dining_tables(id,area,capacity,enabled,code,dining_id) VALUES ('03','room',4,1,'code03','visit1')");
 const today=new Date(Date.now()+4*3600000).toISOString().slice(0,10);
 for(const [id,nameZh,priceFils] of [['d1','凉拌黄瓜',5800],['d2','鸡汤小笼包',5000]])
  db.prepare('INSERT INTO restaurant_products(id,body,updated_at) VALUES (?,?,1)')

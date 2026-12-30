@@ -4,6 +4,9 @@ const $=id=>document.getElementById(id);
 const panel=$('panel'),fields=$('fields');
 /* B-03：语言取统一机制 hpI18n（localStorage hpLang），跨页一致。 */
 let english=window.hpI18n?.lang==='en',tables=[],canConfigure=false,busy=false,visible=[],submit,myRole='',selectedTable=null,lastOkAt=null;
+let planFloor=1,planVisible=false;
+const ZONE_NAMES={GF_HALL:['一楼大厅','GF Hall'],GF_JAPANESE_COUNTER:['一楼日料吧台','GF Japanese Counter'],GF_TERRACE:['一楼露台','GF Terrace'],FF_HALL:['二楼大厅','FF Hall'],FF_BAR_COUNTER:['二楼吧台','FF Bar Counter'],FF_PRIVATE_ROOM:['二楼包厢','Private Rooms'],FF_TERRACE:['二楼露台','FF Terrace']};
+const TYPE_NAMES={hall:['大厅','Hall'],counter:['吧台','Counter'],terrace:['露台','Terrace'],private_room:['包厢','Private room']};
 const t=(zh,en)=>english?en:zh;
 const labels={
  create:['新增餐桌','Add table'],edit:['编辑餐桌','Edit table'],open:['开台','Open'],
@@ -35,6 +38,8 @@ function describe(code){
   case 'table_exists':return t('桌号已存在。','Table already exists.');
   case 'table_conflict':return t('版本冲突：桌台状态已被同事更新（或仍有未完成订单）。已刷新最新桌态，请核对来源桌、目标桌与受影响订单后再操作，不要按旧画面重试。','Version conflict: a colleague updated this table (or orders are pending). Latest state reloaded — re-check source, destination and affected orders before retrying.');
   case 'invalid_request':case 'invalid_table':return t('请检查桌号、区域和座位数。','Check the table number, area and seats.');
+  case 'deposit_not_allowed':return t('只有包厢桌可以设置订金。','Deposits can only be set for private-room tables.');
+  case 'invalid_policy':return t('政策金额不正确，请检查低消与订金。','Check the minimum-spend and deposit amounts.');
   default:return t('操作未确认，请刷新核对后再试。','Could not confirm. Refresh and verify before retrying.');
  }
 }
@@ -65,6 +70,18 @@ function draw(){
  const detailOf=r=>{
   const mins=r.since?Math.max(0,Math.round((Date.now()-r.since)/60000)):null;
   return r.area+' · '+t('座位 ','Seats ')+r.capacity+(r.diningId?' · '+t('本餐次 ','Sitting: ')+r.pending+t(' 单未完成',' pending')+(mins!=null?' · '+t('首单至今 ','Since first order ')+(mins>=60?Math.floor(mins/60)+t('小时','h '):'')+(mins%60)+t('分钟','m'):' · '+t('首单至今未知（暂无订单）','since first order unknown (no orders yet)'))+(r.amount?' · '+t('本餐次金额 ','Sitting total ')+'AED '+(r.amount/100).toFixed(2):''):'')
+ };
+ /* v76 B 标准桌位信息：楼层/区域/桌型/弹性容量/现行政策（有标准数据时才显示）。 */
+ const canonOf=r=>{
+  if(r.floor==null&&!r.zone&&!r.type)return '';
+  const zone=r.zone?(ZONE_NAMES[r.zone]?t(...ZONE_NAMES[r.zone]):r.zone):'';
+  const type=r.type?(TYPE_NAMES[r.type]?t(...TYPE_NAMES[r.type]):r.type):'';
+  const cap=r.capacityMin&&r.capacityMin!==r.capacity?r.capacityMin+'–'+r.capacity:r.capacity;
+  let s=[r.floor?r.floor+(english?'F':'楼'):'',zone,type,t('容量 ','Capacity ')+cap].filter(Boolean).join(' · ');
+  if(r.policy)s+=' · '+t('低消 ','Min ')+'AED '+((r.policy.minimumFils??0)/100).toFixed(0)
+   +(r.policy.depositFils?' · '+t('订金 ','Deposit ')+'AED '+(r.policy.depositFils/100).toFixed(0)+(r.policy.collectable?t('（可收）',' (collectable)'):t('（仅记录）',' (record only)')):'')
+   +' · '+t('政策 v','Policy v')+r.policy.version;
+  return s
  };
  const fillActions=(r,actions)=>{
   const link=(label,href)=>{const a=node('a',label,'quick');a.href=href;return a};
@@ -104,7 +121,8 @@ function draw(){
    head.append(node('h3',r.id),node('span',stateLabelOf(r),'badge'+(r.ready>0?' ready':r.diningId?' open':'')));
    const acts=node('div',null,'row actions');
    fillActions(r,acts);
-   detailPanel.replaceChildren(head,node('p',detailOf(r)),acts);
+   const canon=canonOf(r);
+   detailPanel.replaceChildren(head,node('p',detailOf(r)),...(canon?[node('p',canon)]:[]),acts);
   }
  }
  if(!cards.length){const guide=node('div',null,'hp-state');guide.dataset.kind='empty';
@@ -113,6 +131,49 @@ function draw(){
    clear.onclick=()=>{$('area').value=$('state').value=$('query').value='';draw()};guide.append(clear)}
   $('grid').append(guide)}
 }
+/* v76 B 两层平面图：按 posX/posY 渲染区域块与桌位芯片，状态口径与卡片一致；
+   点选芯片与卡片/详情面板共用 selectedTable。无坐标的旧桌列在图下清单里。 */
+function drawPlan(){
+ const wrap=$('planWrap');if(!wrap||!planVisible)return;
+ const tabs=$('floorTabs');
+ tabs.replaceChildren(...[1,2].map(f=>{
+  const b=node('button',f+(english?'F':'楼'),'hp-chip');
+  b.type='button';b.setAttribute('aria-pressed',String(planFloor===f));
+  b.onclick=()=>{planFloor=f;drawPlan()};
+  return b
+ }));
+ const canvas=$('planCanvas');canvas.replaceChildren();
+ const stateOf=r=>!r.enabled?'disabled':r.ready>0?'ready':clearState(r)?'clear':r.diningId?'open':'empty';
+ const placed=tables.filter(r=>r.floor===planFloor&&r.posX!=null&&r.posY!=null);
+ const zones=new Map();
+ for(const r of placed){if(!zones.has(r.zone))zones.set(r.zone,[]);zones.get(r.zone).push(r)}
+ for(const [zone,members] of zones){
+  const xs=members.map(r=>r.posX),ys=members.map(r=>r.posY);
+  const block=node('div',null,'plan-zone');
+  block.style.left=Math.max(0,Math.min(...xs)-8)+'%';block.style.top=Math.max(0,Math.min(...ys)-7)+'%';
+  block.style.width=Math.min(100,Math.max(...xs)+8)-Math.max(0,Math.min(...xs)-8)+'%';
+  block.style.height=Math.min(100,Math.max(...ys)+7)-Math.max(0,Math.min(...ys)-7)+'%';
+  block.append(node('span',zone?(ZONE_NAMES[zone]?t(...ZONE_NAMES[zone]):zone):''));
+  canvas.append(block);
+  for(const r of members){
+   const chip=node('button',null,'plan-table state-'+stateOf(r)+(r.type?' type-'+r.type:''));
+   chip.style.left=r.posX+'%';chip.style.top=r.posY+'%';
+   chip.setAttribute('aria-selected',String(selectedTable===r.id));
+   chip.append(node('span',r.id),node('small',(r.capacityMin&&r.capacityMin!==r.capacity?r.capacityMin+'–':'')+r.capacity+t(' 位','')));
+   chip.onclick=()=>{selectedTable=r.id;draw();drawPlan()};
+   canvas.append(chip);
+  }
+ }
+ const unplaced=tables.filter(r=>r.floor===planFloor&&(r.posX==null||r.posY==null));
+ $('planUnplaced').textContent=unplaced.length?t('未定位桌位（旧数据，导入座位图后补齐）：','Unplaced tables (legacy data): ')+unplaced.map(r=>r.id).join('、'):'';
+}
+$('planToggle').onclick=()=>{
+ planVisible=!planVisible;
+ $('planWrap').hidden=!planVisible;
+ $('planToggle').textContent=planVisible?t('收起平面图','Hide floor plan'):t('平面图','Floor plan');
+ if(planVisible)drawPlan();
+};
+
 /* v64 筛选改区域 tabs + 状态 chips（参考图结构）；原生 select 保留为状态载体，chips 与其双向同步。 */
 function drawFilterChips(){
  const tabs=$('areaTabs'),chips=$('stateChips');
@@ -152,8 +213,9 @@ async function refresh(note=''){
   $('board').hidden=false;
   $('login').hidden=true;
   $('create').hidden=$('print').hidden=!canConfigure;
+  $('import').hidden=!canConfigure;
   lastOkAt=Date.now();
-  drawDualTables();draw();
+  drawDualTables();draw();drawPlan();
   const clock=new Date().toLocaleTimeString('en-GB',{timeZone:'Asia/Dubai'});
   message(note||t('迪拜时间 '+clock+' 更新','Updated '+clock+' Dubai time'))
  }catch(err){
@@ -196,7 +258,36 @@ function settings(r){
  for(const action of ['edit',...(r.enabled?['rotate','disable']:['enable'])]){
   fields.append(button(action,()=>change(action,r),action==='disable'?'danger':''))
  }
- fields.append(button('history',()=>historyFor(r)))
+ fields.append(button('history',()=>historyFor(r)));
+ if(canConfigure)policyForm(r)
+}
+/* v76 B 低消/订金政策：每次保存生成新版本，启用后才对新确认的预约生效；
+   订金只记录规则，系统不自动扣款或没收（没收界限待餐厅确认）。 */
+function policyForm(r){
+ const filsInput=(label,value,disabled)=>{
+  const el=node('input');Object.assign(el,{type:'number',min:0,step:'0.01',value:value??''});
+  el.disabled=!!disabled;
+  const wrap=node('label',label);wrap.append(el);fields.append(wrap);return el
+ };
+ fields.append(node('p',t('低消 / 订金政策（保存为新版本）','Minimum / deposit policy (saved as a new version)')));
+ const min=filsInput(t('低消（AED）','Minimum spend (AED)'),r.policy?r.policy.minimumFils/100:null);
+ const dep=filsInput(t('订金（AED，仅包厢）','Deposit (AED, private rooms only)'),r.policy?r.policy.depositFils/100:null,r.type!=='private_room');
+ const collectWrap=node('label',t('允许员工线下收取订金','Staff may collect the deposit in person'));
+ const collect=node('input');collect.type='checkbox';collect.checked=!!r.policy?.collectable;collectWrap.prepend(collect);fields.append(collectWrap);
+ const actWrap=node('label',t('保存后立即启用（新确认预约按此政策）','Activate now (applies to newly confirmed bookings)'));
+ const act=node('input');act.type='checkbox';act.checked=true;actWrap.prepend(act);fields.append(actWrap);
+ const save=node('button',t('保存政策','Save policy'),'primary');save.type='button';
+ save.onclick=async()=>{
+  if(busy)return;busy=true;save.disabled=true;
+  try{
+   const toFils=el=>el.value===''?null:Math.round(Number(el.value)*100);
+   await api('/policy',{tableId:r.id,minimumFils:toFils(min),depositFils:toFils(dep),
+    collectable:collect.checked,activate:act.checked});
+   panel.close();await refresh(r.id+' · '+t('政策已保存','Policy saved'));
+  }catch(err){$('error').textContent=describe(err.message)}
+  finally{busy=false;save.disabled=false}
+ };
+ fields.append(save);
 }
 async function historyFor(r){
  dialog('history',r);
@@ -335,6 +426,36 @@ $('close').onclick=()=>panel.close();
 $('create').onclick=()=>change('create');
 $('print').onclick=()=>preview(visible);
 $('refresh').onclick=()=>refresh();
+/* v76 B 座位导入：先 dry-run 预览分类计数，店长/老板确认后才执行写入。 */
+const importPanel=$('importPanel');
+$('import').onclick=()=>{
+ $('importResult').textContent='';
+ $('importApply').disabled=true;
+ if(!importPanel.open){const releaseLayer=window.hpShell?.pushLayer(()=>importPanel.close());
+  importPanel.addEventListener('close',()=>releaseLayer?.(),{once:true});importPanel.showModal()}
+};
+$('importClose').onclick=()=>importPanel.close();
+const importSummary=(x)=>{
+ const c=x.counts;
+ return t(`新增 ${c.create} · 更新 ${c.update} · 重复 ${c.duplicate} · 跳过 ${c.skip} · 冲突 ${c.conflict}`,
+  `Create ${c.create} · Update ${c.update} · Duplicate ${c.duplicate} · Skip ${c.skip} · Conflict ${c.conflict}`)
+  +(c.conflict?' · '+x.rows.filter(r=>r.action==='conflict').map(r=>r.id+'('+(r.reason||'')+')').join('、'):'')
+};
+$('importPreview').onclick=async()=>{
+ $('importResult').textContent=t('预览中…','Previewing…');
+ try{const x=await api('/import',{canonical:true,dryRun:true});
+  $('importResult').textContent=t('预览（未写入）：','Preview (nothing written): ')+importSummary(x);
+  $('importApply').disabled=false;
+ }catch(err){$('importResult').textContent=describe(err.message)}
+};
+$('importApply').onclick=async()=>{
+ $('importResult').textContent=t('导入中…','Importing…');
+ try{const x=await api('/import',{canonical:true,dryRun:false});
+  $('importResult').textContent=t('已导入：','Imported: ')+importSummary(x);
+  $('importApply').disabled=true;
+  await refresh(t('座位图已更新','Seating updated'));
+ }catch(err){$('importResult').textContent=describe(err.message)}
+};
 for(const id of ['query','state','area'])$(id).oninput=draw;
 /* B-03：切换走 hpI18n.set（持久化 + 广播）；静态文案由 hpI18n.apply 按 [data-zh][data-en]
    交换，动态部分 refresh 原地重渲染，区域/状态/搜索筛选不丢。 */

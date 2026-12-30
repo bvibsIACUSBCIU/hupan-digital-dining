@@ -120,3 +120,22 @@ dialog::backdrop{background:rgb(18 35 30/.5)}
 .table-detail[hidden]{display:none}
 .table-detail .actions{margin-top:2px}
 @media(min-width:1280px){.table-main{grid-template-columns:minmax(0,1fr) 340px}.table-detail{position:sticky;top:16px}}
+
+/* v76 B 两层平面图：区域块 + 桌位芯片（状态色与卡片口径一致），点选与详情面板联动 */
+#planWrap{margin-top:18px}
+.plan-canvas{position:relative;height:min(68dvh,640px);min-height:420px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(180deg,#fffdf8,#f7f4ea);overflow:hidden}
+.plan-zone{position:absolute;border:1.5px dashed #d8d2c0;border-radius:12px;background:rgb(255 255 255/.45)}
+.plan-zone>span{position:absolute;top:4px;left:8px;font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.04em}
+.plan-table{position:absolute;transform:translate(-50%,-50%);min-width:52px;min-height:40px;padding:4px 7px;border-radius:10px;border:1.5px solid #c8d0d1;background:#fff;font-size:13px;font-weight:700;line-height:1.15;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0}
+.plan-table small{font-size:11px;font-weight:600;color:var(--muted)}
+.plan-table.state-open{border-color:#7fb69e;background:#eef7f0}
+.plan-table.state-ready{border-color:#c0392b;background:#fdf1ec;color:#8f2d1d}
+.plan-table.state-clear{border-color:#dfc68f;background:#fdf8ea}
+.plan-table.state-disabled{opacity:.55}
+.plan-table[aria-selected=true]{border-color:#E8B34B;box-shadow:0 0 0 3px rgb(232 179 75/.4);z-index:2}
+.plan-table.type-private_room{min-width:76px;min-height:54px;border-radius:14px}
+.plan-legend{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);margin-left:auto}
+.plan-legend .dot{width:11px;height:11px;border-radius:50%;display:inline-block;border:1.5px solid #c8d0d1;background:#fff;margin-left:10px}
+.plan-legend .dot.open{background:#bcd6c2}.plan-legend .dot.ready{background:#e5a08c}.plan-legend .dot.clear{background:#efdfae}.plan-legend .dot.disabled{background:#ddd}
+#planUnplaced{margin-top:10px;font-size:14px;color:var(--muted)}
+#importResult{white-space:pre-line;margin:12px 0}

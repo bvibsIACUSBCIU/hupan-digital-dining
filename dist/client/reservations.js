@@ -65,6 +65,12 @@ function card(r){
   el.append(title,node('small',mode(r.mode)+' · '+r.id));
   const table=data.tables.find(t=>t.id===r.table_id);
   if(r.table_id) el.append(node('p',L('桌位 ','Table ')+r.table_id+'  '+(table?.area||'')));
+  if(r.pref_table_id||r.pref_zone) el.append(node('p',L('偏好 ','Prefers ')
+    +[r.pref_table_id,r.pref_zone].filter(Boolean).join(' · '),'note'));
+  if(r.expand_status==='pending') el.append(node('p',L('⚠ 已申请扩容（人数超过单桌容量），等待老板/店长审批','⚠ Expansion requested; awaiting owner/manager'),'warn'));
+  if(r.expand_status==='approved') el.append(node('p',L('扩容已批准','Expansion approved'),'note'));
+  if(r.expand_status==='rejected') el.append(node('p',L('扩容未批准','Expansion declined'),'note'));
+  if(r.policy_id) el.append(node('p',L('已套用桌位政策 v','Seating policy applied v')+r.policy_version,'note'));
   el.append(node('p',r.phone+'  ·  '+option(manual.elements.occasion,r.occasion)+'  ·  '+option(manual.elements.source,r.source)
     +(r.entered_by?'  ·  '+L('经办 ','Staff ')+r.entered_by:'')));
   const tgUser=String(r.telegram_username||'').replace(/^@+/,'');
@@ -107,6 +113,14 @@ function card(r){
 function render(){
   $('board').hidden=$('new').hidden=false;
   $('login').hidden=true;
+  const prefSel=manual.elements.pref_table_id;
+  if(prefSel){
+    const cur=prefSel.value;
+    prefSel.replaceChildren(new Option(L('不限','No preference'),''));
+    for(const t of data.tables)
+      prefSel.add(new Option(t.id+' · '+t.area+' · '+t.capacity+L(' 位',' seats'),t.id));
+    if([...prefSel.options].some(o=>o.value===cur)) prefSel.value=cur;
+  }
   $('date').value=data.date;
   $('mode').textContent=mode(data.mode);
   $('pending').replaceChildren(node('small',L('待确认','Pending')));
@@ -191,9 +205,24 @@ async function openReview(r,status){
   const fields=review.elements;
   $('review-title').textContent=$('apply').textContent=pair(actions[status]);
   $('seat').hidden=review.querySelector('.amounts').hidden=status!=='reviewed';
+  /* 扩容待审批时才显示审批行；已批准扩容可分配超容量桌（服务端复核）。 */
+  const expandRow=$('expandRow');
+  expandRow.hidden=!(status==='reviewed'&&r.expand_status==='pending');
+  if(!expandRow.hidden) fields.expand.value='';
+  const expandOpen=['pending','approved'].includes(r.expand_status);
   fields.table_id.replaceChildren(new Option(L('自动分配','Best fit'),''));
-  for(const t of data.tables.filter(t=>t.capacity>=r.guests))
-    fields.table_id.add(new Option(t.id+' · '+t.area+' · '+t.capacity+L(' 位',' seats'),t.id));
+  for(const t of data.tables.filter(t=>t.capacity>=r.guests||expandOpen))
+    fields.table_id.add(new Option(t.id+' · '+t.area+' · '+t.capacity+L(' 位',' seats')
+      +(t.policyMinimum!=null?' · '+L('低消 ','Min ')+money(t.policyMinimum):'')
+      +(t.policyDeposit!=null?' · '+L('订金 ','Dep ')+money(t.policyDeposit):''),t.id));
+  if(r.pref_table_id&&[...fields.table_id.options].some(o=>o.value===r.pref_table_id))
+    fields.table_id.value=r.pref_table_id;
+  fields.table_id.onchange=()=>{
+    const t=data.tables.find(x=>x.id===fields.table_id.value);
+    if(!t) return;
+    if(fields.minimum.value===''&&t.policyMinimum!=null) fields.minimum.value=money(t.policyMinimum);
+    if(fields.deposit.value===''&&t.policyDeposit!=null) fields.deposit.value=money(t.policyDeposit);
+  };
   fields.minimum.value=money(r.minimum_fils);
   fields.deposit.value=money(r.deposit_fils);
   fields.note.value=r.staff_note;
@@ -238,11 +267,15 @@ function fields(f){
 manual.onsubmit=e=>{
   e.preventDefault();
   const x=fields(manual);
-  save('manual','reservations',{...x,key,mode:data.mode,guests:Number(x.guests)},x.date);
+  save('manual','reservations',{...x,key,mode:data.mode,guests:Number(x.guests),
+    pref_zone:x.pref_zone||null,pref_table_id:x.pref_table_id||null,
+    expand:manual.elements.expand.checked},x.date);
 };
 review.onsubmit=e=>{
   e.preventDefault();
-  save('review','status',{...selection,...fields(review)});
+  const x=fields(review);
+  if(!x.expand) delete x.expand;
+  save('review','status',{...selection,...x});
 };
 hours.onsubmit=e=>{
   e.preventDefault();

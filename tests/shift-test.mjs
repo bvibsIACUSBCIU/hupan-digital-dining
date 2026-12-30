@@ -52,7 +52,7 @@ const config=()=>db.prepare("INSERT OR REPLACE INTO restaurant_settings VALUES (
 config();
 const product={id:'dish',name:'TEST',nameZh:'演练',priceFils:12000,group:'chinese',active:true,approved:true,dinein:true,delivery:true,pickup:true,stock:3};
 db.prepare('INSERT INTO restaurant_products(id,body,updated_at) VALUES (?,?,1)').run(product.id,JSON.stringify(product));
-db.exec("INSERT INTO dining_tables VALUES ('A','Hall',4,1,'test','round1');INSERT INTO staff_members(user_id,role,added_by,created_at,updated_at) VALUES('10','owner','test',1,1)");
+db.exec("INSERT INTO dining_tables(id,area,capacity,enabled,code,dining_id) VALUES ('A','Hall',4,1,'test','round1');INSERT INTO staff_members(user_id,role,added_by,created_at,updated_at) VALUES('10','owner','test',1,1)");
 const item=()=>({items:[{id:'dish',qty:1}],acceptLive:true,key:crypto.randomUUID(),fulfil:'dinein',code:'test',diningId:'round1',pay:'cash',expected_total_fils:12000});
 const order=(uid,x)=>call('commerce/orders',uid,x);
 const status=(who,id,status,extra)=>call('operations/status',who,{type:'order',id,status,...extra});
