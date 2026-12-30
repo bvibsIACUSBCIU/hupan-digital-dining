@@ -9,6 +9,11 @@
 
 ## 本次 AI 维护更新
 
+### 2026-12-31 v84 青瓷订金问答 + 概览自动刷新（全功能测试续测轮；资源钉 83→84）
+
+- 青瓷订金问答（分支 feat/muse-qingci-deposit-fix @ 55b31d0）：订金退款/规则问法命中 v78 不可退政策（首句给口径），不再复读包间低消或误入订位；回归 tests/qing-deposit-intent-test.mjs。
+- 经营概览新单不刷新（F 项建议 1–4，总控批准；建议 5 厨房计数口径待 Beta 定）：operations-ui.js——①轮询/渲染守卫拆分（tick 无条件拉数，文本输入中只跳过列表重绘，计数/角标照更；details 与 select 焦点移出拦截）②visibilitychange/pageshow/focus 回前台补刷 ③api() 加 10 秒 AbortController 超时并由 finally 释放 loading 锁 ④hpQueue 由 localStorage 改 sessionStorage（待核计数本就独立于筛选，未动口径）；回归 tests/v84-overview-refresh-test.mjs。全量测试绿后合 main 上线。
+
 ### 2026-12-31 v83 双端丝滑切换（Beta 2026-12-31 02:34 截图 + 02:37 录屏反馈；资源钉 82→83）
 
 - 录屏四点根因与对应修法：①点桌台管理瞬间侧栏消失、顶栏塌成深绿横条、EN 漂移——岗位外壳（role-nav）原在页尾、等 DOMContentLoaded 才注入，旧顶栏（.hp-legacy-nav）在此之前可见且 body 无外壳几何预留；修法：role-nav 脚本前移到 `<body>` 后第一位且 body 存在即同步 init 建壳，auth-gate 首绘给 `<html>` 加 `hp-shell-site`（CSS 首绘即隐藏旧顶栏）+ `hp-preverified` 时按外壳几何预留 padding（桌面左 224px/手机底部），外壳插入前后零位移。②桌台页标题与按钮重叠——同①的几何后生效所致，随①消除；桌台板改为静态先行 + 网格 spinner。③operations 先空白一行「正在验证 Telegram 管理员身份…」再分三段蹦入——状态行文字占位 + 工作区整块 hidden + 外壳最后注入；修法：状态行清空、订单列表区内置 spinner、外壳同步先行（数据仍为单个 overview 请求整块 draw）。④settlement 首绘顶栏错位、launch#loyalty 闪「正在验证员工权限…」——同①③；收银改为静态 #bookSpin 承接首拉、同步期间不再整本 hidden；launch 状态行清空 + #launchSpin 承接验证期。
