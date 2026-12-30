@@ -25,4 +25,9 @@ assert(dining.includes("slot.time<'17:00'"),'lunch/dinner boundary changed');
 // 分段开关动作已注册
 assert(app.includes('resSeg'),'resSeg action not registered');
 assert(typeof dining==='string'&&dining.includes('function resSeg'),'resSeg function missing');
+// dining.css 括号必须平衡：曾有 @media(min-width:1100px) 未闭合，把订位/绑桌/进度条等
+// 全部规则吞进宽屏媒体查询，窄屏（手机/Telegram）整体失效——订位页「完全不行」的根因之一。
+const stripped=css.replace(/\/\*[\s\S]*?\*\//g,'');
+let depth=0;for(const ch of stripped){if(ch==='{')depth++;else if(ch==='}')depth--}
+assert.equal(depth,0,'dining.css brace depth must be 0');
 console.log('v71 stepper + reserve ok');
