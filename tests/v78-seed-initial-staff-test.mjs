@@ -1,7 +1,8 @@
 /* 首位老板/店长数据库播种回归（Beta 2026-12-31 拍板：「部署时数据库直接播种老板与店长」）：
-   - 空库播种后：老板只读（读 200 / 写 403）、店长全权且可创建员工；
+   - 空库播种后：老板与店长同级全权（v80），两人都可创建员工；
    - 重复播种幂等：不产生重复行、不覆盖店长已有的 grants/revokes 档案；
    - 缺参数：解析报错且不落库；
+   - 已有其他全权账号时仍可播种（v80 同级可并存；防零全权校验替代 v78 防双老板）；
    - 已播种老板后：频道创建者认领流程不得再产生第二个老板；
    - --sql 模式生成的 SQL 可直接执行且结果一致。
    站点、令牌、用户 ID 均为虚构值，不访问网络、不含真实资料。 */
@@ -74,7 +75,7 @@ async function staff(path,cookie,body){
 const ownerCk=seedSession('900001','a'),managerCk=seedSession('900002','b');
 assert.equal((await staff('/api/staff/me',ownerCk)).j.staff.role,'owner');
 assert.equal((await staff('/api/staff/members',ownerCk)).status,200,'老板可读员工名单');
-assert.equal((await staff('/api/staff/members',ownerCk,{id:'900003',role:'waiter',label:'W'})).status,403,'老板写员工管理应 403');
+assert.equal((await staff('/api/staff/members',ownerCk,{id:'900003',role:'waiter',label:'W'})).status,200,'老板同权可写员工管理（v80；v78 的 403 断言已改写）');
 assert.equal((await staff('/api/staff/me',managerCk)).j.staff.role,'manager');
 assert.ok((await staff('/api/staff/me',managerCk)).j.permissions.includes('staff'),'店长含员工管理能力');
 assert.equal((await staff('/api/staff/members',managerCk,{id:'900003',role:'waiter',label:'Seed Waiter'})).status,200,'店长可创建员工');
@@ -96,12 +97,15 @@ assert.deepEqual(JSON.parse(mgrProf.grants_json),['cashier_collect'],'播种不�
 assert.deepEqual(JSON.parse(mgrProf.revokes_json),['reports'],'播种不得覆盖店长已有 revokes 档案');
 assert.equal(mgrProf.review_state,'approved','店长 review_state 保持 approved');
 
-/* ---------- 5. 已有其他老板时拒绝播种 ---------- */
+/* ---------- 5. 已有其他全权账号时仍可播种（v80：同级可并存） ---------- */
 {
  const db2=makeDb(),DB2=d1(db2);
  db2.prepare("INSERT INTO staff_members(user_id,role,enabled,label,added_by,created_at,updated_at) VALUES ('800001','owner',1,'Claimed','800001',0,0)").run();
- await assert.rejects(()=>seedInitialStaff(DB2,PARAMS),/已存在其他老板/);
- assert.equal(db2.prepare('SELECT COUNT(*) AS n FROM staff_members').get().n,1,'拒绝后不写任何行');
+ const rr=await seedInitialStaff(DB2,PARAMS);
+ assert.equal(rr.owner.created,true,'已有老板时播种不再被拒（v78 防双老板断言已改写）');
+ assert.equal(db2.prepare('SELECT COUNT(*) AS n FROM staff_members').get().n,3,'播种在已有老板之上补齐参数老板+店长');
+ assert.equal(db2.prepare("SELECT COUNT(*) AS n FROM staff_members WHERE enabled=1 AND role IN ('owner','manager')").get().n,3,'全权账号共 3 个（老板/店长可并存，防零全权满足）');
+ assert.equal(db2.prepare("SELECT role FROM staff_members WHERE user_id='800001'").get().role,'owner','既有老板不被播种改动');
 }
 
 /* ---------- 6. 播种后认领流程不得产生第二个老板 ---------- */
@@ -137,4 +141,4 @@ assert.equal(mgrProf.review_state,'approved','店长 review_state 保持 approve
  assert.equal(db3.prepare('SELECT COUNT(*) AS n FROM staff_members').get().n,2,'SQL 重跑幂等');
 }
 
-console.log('PASS v78-seed: deploy-time DB seeding of first owner+manager; owner read-only/manager supreme after seed; idempotent re-run preserving access profiles; missing params write nothing; claim flow cannot create a second owner; --sql output executable.');
+console.log('PASS seed (v80): deploy-time DB seeding of first owner+manager; owner/manager equal full authority after seed; seeding coexists with existing full-authority accounts (zero-full-authority guard); idempotent re-run preserving access profiles; missing params write nothing; claim flow cannot create a second owner; --sql output executable.');

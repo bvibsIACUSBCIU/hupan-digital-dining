@@ -196,7 +196,7 @@ export async function changeOrder(e,ctx,user,x,guest=false){
  if(!x||typeof x.id!=='string')return bad('invalid_request');
  const o=await e.DB.prepare('SELECT * FROM guest_orders WHERE id=?'+(guest?' AND user_id=? AND '+openOrder:'')).bind(x.id,...(guest?[user.id]:[])).first();
  if(!o)return bad('not_found',404);
- const d=dispatch(o),action=x.status,manager=user.role==='manager'; /* v78：审批/特权动作仅店长 */
+ const d=dispatch(o),action=x.status,manager=['owner','manager'].includes(user.role); /* v80：审批/特权动作归全权账号（老板/店长同级） */
  const set={updated_at:Math.max(Date.now(),o.updated_at+1),last_actor:guest?'guest':'staff:'+user.id,last_action:action};
  if(guest){
   /* G16 交叉状态：普通取消申请待审批期间订单冻结（报告 §2.4/§5.4 冻结规则）。

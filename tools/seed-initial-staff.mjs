@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /* 首位老板 + 店长部署播种（Beta 2026-12-31 拍板：「部署时数据库直接播种老板与店长」）。
  *
- * 背景：v78 权限模型定版后老板只读、店长为最高权限且负责员工管理；新装库原有的
- * 「频道创建者认领老板」只能产生老板，产生不了首位店长。正式部署改为在跑完迁移后
- * 用本工具把老板与店长两人直接写入数据库，两人 review_state 均标 'approved'。
+ * 背景：新装库原有的「频道创建者认领老板」只能产生老板，产生不了首位店长。
+ * 正式部署改为在跑完迁移后用本工具把老板与店长两人直接写入数据库，两人
+ * review_state 均标 'approved'。权限口径为 v80（Beta 2026-12-31 再定版）：
+ * 老板与店长完全同级、同为系统全部权限，有一个即可管理系统。
  *
  * 参数（命令行优先于环境变量，四个都必填，缺一即报错退出且不写任何数据）：
  *   --owner-id / OWNER_TG_ID       老板 Telegram 数字 ID
@@ -17,15 +18,16 @@
  *   --sql                只把等价 SQL 打印到 stdout，供远程 D1：
  *                        node tools/seed-initial-staff.mjs --sql > seed.sql
  *                        tools/wrangler d1 execute <db> --remote --file seed.sql
- *                        （远程执行前先按文件头注释的查询确认库中没有其他老板。）
+ *                        （远程执行前先按文件头注释的查询确认库中全权账号现状。）
  *
  * 幂等与安全：
  *   - 按 Telegram ID upsert，可重复执行，不产生重复行；
  *   - 重跑只更新角色/显示名/启用状态与 review_state，绝不覆盖已有员工的
  *     grants/revokes/scope/station 档案；
- *   - 库中若已有「另一个」启用的老板（例如已通过频道认领产生），拒绝执行、不写数据，
- *     避免出现双老板；同理店长参数若指向现任老板也会拒绝；
- *   - 全部校验在写入前完成，参数缺失/非法时不落半截数据。
+ *   - v80 起老板/店长同级全权、可并存多个：库中已有其他老板/店长不再构成拒绝
+ *     理由（v78 的防双老板检查已废止）；唯一安全校验是「防零全权」——播种完成
+ *     后库中必须至少有一个启用的全权账号（老板或店长），否则报错；
+ *   - 全部参数校验在写入前完成，参数缺失/非法时不落半截数据。
  */
 import {pathToFileURL} from 'node:url';
 
@@ -88,23 +90,23 @@ export async function seedInitialStaff(DB,params,{now=Date.now()}={}){
   grants_json TEXT NOT NULL DEFAULT '[]', scope_json TEXT NOT NULL DEFAULT '{}', station TEXT NOT NULL DEFAULT '',
   review_state TEXT NOT NULL DEFAULT 'legacy', updated_at INTEGER NOT NULL DEFAULT 0,
   revokes_json TEXT NOT NULL DEFAULT '[]')`).run();
- const owners=await DB.prepare("SELECT user_id FROM staff_members WHERE role='owner' AND enabled=1").all();
- const otherOwners=(owners.results||[]).map(r=>r.user_id).filter(id=>id!==p.ownerId);
- if(otherOwners.length)
-  throw new Error('库中已存在其他老板（user_id='+otherOwners.join(',')+'），拒绝播种以免出现双老板。未写入任何数据。');
- const managerRow=await DB.prepare('SELECT role FROM staff_members WHERE user_id=?').bind(p.managerId).first();
- if(managerRow?.role==='owner')
-  throw new Error('店长参数指向现任老板本人，拒绝播种。未写入任何数据。');
+ /* v80 防零全权校验（替代 v78 防双老板）：老板/店长同级全权、可并存，库中已有
+    其他全权账号不拒绝；播种写入后复核——至少要有一个启用的全权账号在位，
+    否则说明写入未生效，报错让部署者处理（两人均为 upsert 启用，正常恒满足）。 */
  const ownerCreated=await upsertMember(DB,{id:p.ownerId,role:'owner',name:p.ownerName,now});
  const managerCreated=await upsertMember(DB,{id:p.managerId,role:'manager',name:p.managerName,now});
+ const full=await DB.prepare("SELECT COUNT(*) AS n FROM staff_members WHERE enabled=1 AND role IN ('owner','manager')").first();
+ if(!full||full.n<1)
+  throw new Error('播种后库中没有任何启用的全权账号（老板/店长），系统会被锁死，请检查数据库状态。');
  return {owner:{user_id:p.ownerId,role:'owner',created:ownerCreated},
   manager:{user_id:p.managerId,role:'manager',created:managerCreated}};
 }
 
 const esc=s=>String(s).replace(/'/g,"''");
-/* 等价 SQL（供远程 D1 用 wrangler 执行）。执行前请先确认：
-   SELECT user_id FROM staff_members WHERE role='owner' AND enabled=1;
-   结果若含与 OWNER_TG_ID 不同的 user_id，请停下人工处理，不要继续执行本文件。 */
+/* 等价 SQL（供远程 D1 用 wrangler 执行）。执行前可先确认全权账号现状：
+   SELECT user_id,role FROM staff_members WHERE role IN ('owner','manager') AND enabled=1;
+   v80 起老板/店长同级全权、可并存，已有其他全权账号不影响播种；
+   执行后应至少有一个启用的全权账号（本文件写入两人，正常恒满足）。 */
 export function seedSql(params,{now=Date.now()}={}){
  const p=parseSeedParams({env:{
   OWNER_TG_ID:params?.ownerId??'',OWNER_NAME:params?.ownerName??'',
@@ -116,7 +118,7 @@ ON CONFLICT(user_id) DO UPDATE SET role=excluded.role,enabled=1,label=excluded.l
 VALUES ('${esc(id)}','[]','[]','{}','','approved',${now})
 ON CONFLICT(user_id) DO UPDATE SET review_state='approved',updated_at=excluded.updated_at;`;
  return ['-- HU PAN 首位老板/店长播种（tools/seed-initial-staff.mjs --sql 生成，可重复执行）',
-  '-- 执行前先确认库中没有其他老板：SELECT user_id FROM staff_members WHERE role=\'owner\' AND enabled=1;',
+  '-- 全权账号现状可先查：SELECT user_id,role FROM staff_members WHERE role IN (\'owner\',\'manager\') AND enabled=1;（v80 同级全权、可并存，已有不影响播种）',
   member(p.ownerId,'owner',p.ownerName),profile(p.ownerId),
   member(p.managerId,'manager',p.managerName),profile(p.managerId),''].join('\n');
 }

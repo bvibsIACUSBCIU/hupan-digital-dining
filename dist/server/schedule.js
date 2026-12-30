@@ -69,7 +69,7 @@ export async function inService(e,date,time){
 
 async function changeHours(e,ctx,user,x){
   const {json,bad}=ctx;
-  if(user.role!=='manager') return bad('staff_permission_denied',403); /* v78：营业时间仅店长可改 */
+  if(!['owner','manager'].includes(user.role)) return bad('staff_permission_denied',403); /* v80：营业时间归全权账号（老板/店长同级） */
   const {date,opening,cutoff,closing}=x;
   if(!validDate(date)||date<dubaiNow().date) return bad('invalid_date');
   const days=await calendar(e,date);
@@ -269,7 +269,7 @@ export async function changeReservation(e,ctx,user,x){
   if(!row) return bad('invalid_transition',409);
   const pendingCancel=await cancelPending(e,'reservation',row.id);
   if(['cancel_approve','cancel_reject'].includes(x.status)){
-    if(user.role!=='manager') return bad('staff_permission_denied',403); /* v78：取消审批仅店长 */
+    if(!['owner','manager'].includes(user.role)) return bad('staff_permission_denied',403); /* v80：取消审批归全权账号（老板/店长同级） */
     if(!pendingCancel) return bad('no_cancel_request',409);
     const note0=clean(x.note,500),ts0=Date.now(),notice0=row.mode==='live'&&!row.entered_by?'pending':null;
     const r0=await e.DB.prepare('UPDATE guest_reservations SET status=?,staff_note=?,updated_at=?,guest_notice=? WHERE id=? AND status=?')
@@ -303,7 +303,7 @@ export async function changeReservation(e,ctx,user,x){
     let expandStatus=row.expand_status||'none';
     if(x.expand!==undefined){
       if(!['approved','rejected'].includes(x.expand)||expandStatus!=='pending') return bad('invalid_request');
-      if(user.role!=='manager') return bad('staff_permission_denied',403); /* v78：扩容审批仅店长 */
+      if(!['owner','manager'].includes(user.role)) return bad('staff_permission_denied',403); /* v80：扩容审批归全权账号（老板/店长同级） */
       expandStatus=x.expand;
       // Persist the decision on its own first: it must survive even when no
       // seat can be assigned in this same request (e.g. rejection, or the
@@ -399,7 +399,7 @@ async function overview(e,ctx,user,url){
   ]);
   const {opening,cutoff,closing,closed,revision}=days[1];
   return ctx.json({today,date,offset,more:rows.results.length>50,pending:pending.results,mode:cfg.live?'live':'trial',
-    canEditHours:user.role==='manager',role:user.role,hours:{opening,cutoff,closing,closed,custom:!!revision,revision:revision||null},
+    canEditHours:['owner','manager'].includes(user.role),role:user.role,hours:{opening,cutoff,closing,closed,custom:!!revision,revision:revision||null},
     tables:seats,reservations:rows.results.slice(0,50).map(({preorder_json,...row})=>({...row,preorder:JSON.parse(preorder_json)}))});
 }
 

@@ -234,7 +234,7 @@ async function savePolicy(e,ctx,staff,x){
  if(!['undefined','non_refundable_late_cancel','non_refundable','refundable'].includes(forfeiture))return bad('invalid_policy');
  /* 守卫针对「偏离定版另定口径」：省略或接受定版 'non_refundable' 不算定义新口径；
     显式改成其他口径（可退/临时取消不退/未定）才需要高权限角色。 */
- if(x.forfeiture!==undefined&&forfeiture!=='non_refundable'&&staff.role!=='manager')return bad('staff_permission_denied',403);
+ if(x.forfeiture!==undefined&&forfeiture!=='non_refundable'&&!['owner','manager'].includes(staff.role))return bad('staff_permission_denied',403); /* v80：偏离定版口径归全权账号（老板/店长同级） */
  const activate=x.activate===true,status=activate?'active':'draft';
  const id=crypto.randomUUID();
  const [ins]=await db.batch([
@@ -368,10 +368,10 @@ export async function tablesApi(r,e,ctx){
  if(r.method==='POST'&&(!ctx.SITE||r.headers.get('origin')!==ctx.SITE))return bad('origin',403);
  const staff=await ctx.staffSession(r,e);
  if(!staff?.id)return bad('staff_login_required',401);
- /* v78：老板只读可查看桌台列表/布局；一切写路径（POST）仍须 manage_orders。 */
- if(r.method==='GET'?!permitted(staff,'manage_orders')&&staff.role!=='owner':!permitted(staff,'manage_orders'))return bad('staff_permission_denied',403);
- const canConfigure=staff.role==='manager'; /* v78：桌台配置仅店长 */
- const canViewConfig=canConfigure||staff.role==='owner'; /* 老板只读：可看政策/历史，不可改 */
+ /* v80：桌台读写一律认 manage_orders（老板/店长同权均含此能力）。 */
+ if(!permitted(staff,'manage_orders'))return bad('staff_permission_denied',403);
+ const canConfigure=['owner','manager'].includes(staff.role); /* v80：桌台配置归全权账号（老板/店长同级） */
+ const canViewConfig=canConfigure; /* 配置查看与修改同权（老板不再只读） */
  if(p===root&&r.method==='GET')return list(e,ctx,canConfigure);
  if(p===root+'/layout'&&r.method==='GET')return layout(e,ctx);
  if(p===root+'/policies'&&r.method==='GET'){

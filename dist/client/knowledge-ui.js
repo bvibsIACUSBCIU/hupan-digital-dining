@@ -73,6 +73,6 @@ b.onclick=async()=>{if(!kbCurrent||kbBusy)return;const title=kbCurrent.title;
 (function(){
  const note=document.createElement('p');note.className='note';note.id='kbStateNote';
  note.textContent=t('状态区分：草稿（未发布/已撤下）青瓷不用；已发布才检索；有未发布更改时顾客仍看旧版；保存/发布失败会明确提示且状态不变。营销可写草稿，发布/撤下需老板/店长。',
-  'States: drafts (unpublished/withdrawn) are not retrieved; only published text is; unpublished edits keep the old version live; failures are explicit and change nothing. Marketing drafts only; the manager publishes/withdraws; the owner is read-only.');
+  'States: drafts (unpublished/withdrawn) are not retrieved; only published text is; unpublished edits keep the old version live; failures are explicit and change nothing. Marketing drafts only; the owner/manager (same tier) publishes/withdraws.');
  $('kbSummary')?.after(note);
 })();

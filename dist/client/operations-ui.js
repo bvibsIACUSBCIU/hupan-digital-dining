@@ -34,8 +34,8 @@ async function init(){try{
    location.replace('/staff-login?'+q);return}if(!r.ok)throw Error(j.error);const staff=j.staff;
  staffPermissions=j.permissions||[];
  if(staff.role==='marketing'&&location.hash!=='#knowledge'){location.replace('/marketing');return}
- $('launchNavLink').hidden=false;window.kbManager=staff.role==='manager'; /* v78：知识发布/管理仅店长 */
- window.kbOwner=window.kbManager||staff.role==='marketing'||staff.role==='owner';window.kbReadOnly=staff.role==='owner';window.kbDraftOnly=staff.role==='marketing';
+ $('launchNavLink').hidden=false;window.kbManager=['manager','owner'].includes(staff.role); /* v80：知识发布/管理归全权账号（老板/店长同级） */
+ window.kbOwner=window.kbManager||staff.role==='marketing'||staff.role==='owner';window.kbReadOnly=false;window.kbDraftOnly=staff.role==='marketing';
  window.kbCanPublish=window.kbManager;showOwnerView();
  if(window.kbDraftOnly){$('workspaceTitle').textContent=t('营销工作台 · 青瓷知识草稿','Marketing · Knowledge drafts');
   $('locked').hidden=true;$('studio').hidden=false;$('logout').hidden=false;
@@ -158,7 +158,7 @@ function actions(o){
  let html='';
  if(o.cancel_requested_at){
   return '<div class="opactions"><strong>'+t('⚠ 顾客已申请取消，流程已冻结','⚠ Cancellation requested · frozen')+'</strong>'
-   +(data.role==='manager'?b('cancel_approve','同意取消','Approve cancellation')+b('cancel_reject','拒绝取消','Decline cancellation'):t('等待店长审批','Awaiting manager approval'))+'</div>';
+   +(['manager','owner'].includes(data.role)?b('cancel_approve','同意取消','Approve cancellation')+b('cancel_reject','拒绝取消','Decline cancellation'):t('等待老板/店长审批','Awaiting owner/manager approval'))+'</div>';
  }
  const canSettle=data.canSettle??staffPermissions.includes('financial_view');
  if(o.status==='submitted')html=b('reviewed','认领并核单','Claim & review')
@@ -168,7 +168,7 @@ function actions(o){
   if(o.mine)html=(o.dispatch?.confirmFee?'<span class="hp-tag" data-tone="warn">'+t('外卖等待顾客确认含运费总额，确认前不能录 POS/收款/发车','Delivery awaiting guest confirmation of total incl. fee; no POS entry, payment or dispatch yet')+'</span>'
     :b('preparing','核单确认 POS 号','Confirm POS no.')+(canSettle&&!o.settled?b('review_collect','核单并收款','Review & collect'):''))+b('rejected','拒绝并说明','Decline');
   else html=t('其他同事已认领','Claimed by a colleague');
-  if(o.mine||data.role==='manager')html+=b('release','释放认领','Release');
+  if(o.mine||['manager','owner'].includes(data.role))html+=b('release','释放认领','Release');
  }
  else if(o.status==='preparing')html=b('ready','收银机反馈已备妥','Mark ready per POS')
   +(canSettle&&!o.settled?b('collect_only','登记收款','Record payment'):'');
@@ -184,7 +184,7 @@ function actions(o){
   if(group.length>1)html+=b('merge_collect','同桌合并结账（'+group.length+' 单 · '+money(group.reduce((n,x)=>n+x.total_fils,0))+'）',
    'Merge table checkout ('+group.length+' · '+money(group.reduce((n,x)=>n+x.total_fils,0))+')');
  }
- if(o.pos_ref&&['preparing','ready'].includes(o.status)&&data.role==='manager')html+=b('cancelled','已在收银机撤销','Cancelled in POS');
+ if(o.pos_ref&&['preparing','ready'].includes(o.status)&&['manager','owner'].includes(data.role))html+=b('cancelled','已在收银机撤销','Cancelled in POS');
  return '<div class="opactions">'+html+'</div>';
 }
 function orderQueue(o){

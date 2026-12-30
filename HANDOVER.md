@@ -9,15 +9,25 @@
 
 ## 本次 AI 维护更新
 
-### 2026-12-31 首位老板/店长数据库播种（本地集成分支，未部署、未 push；Beta 2026-12-31 00:36 拍板）
+### 2026-12-31 v80 权限模型再定版（Beta 2026-12-31 02:02 拍板，覆盖 v78「老板只读」）
 
-v78 权限模型下老板只读、店长负责员工管理，原「频道创建者认领老板」引导产生不了首位店长。Beta 定版：**正式部署时直接在数据库播种老板与店长两人**。实现：`tools/seed-initial-staff.mjs`（无新迁移；真实 Telegram ID 为部署参数，从环境变量/命令行读取 `OWNER_TG_ID/OWNER_NAME/MANAGER_TG_ID/MANAGER_NAME`，四参必填、缺参报错且不落库；不写死进任何迁移/代码）。支持 `--db <sqlite>` 直连本地库与 `--sql` 生成 SQL 供远程 D1 经 wrangler 执行两种模式。播种按 Telegram ID 幂等 upsert：两人 `review_state='approved'`，重跑不产生重复行、不覆盖已有 `grants/revokes/scope/station` 档案；库中已有其他老板时拒绝执行（防双老板），与 DB `last_owner` 触发器口径一致；认领逻辑保留但已播种老板后 `mayOpenStaff` 恒拒绝再认领。正式部署步骤（先迁移 → 跑播种 → 再开放使用）已写入 README「开发、测试与部署」。餐厅员工 Telegram ID 仍待餐厅提供（待提供信息清单），拿到后部署时填入参数即可。回归：`tests/v78-seed-initial-staff-test.mjs`（播种后老板读 200/写 403、店长全权可建员工、幂等、缺参不落库、认领不产生第二老板、SQL 模式可执行）。
+Beta 最新口径：「老板与店长都拥有此系统全部权限，完全同级，或者说就是两个老板、两个店长，有一个就行。」本版落地：
+
+- **服务端**：`staff.js` 中 `rolePermissions.owner` 由只读集改回与店长相同的 FULL 全权集，删除 `OWNER_VIEW` 与 `canWrite` 角色写门；v78 为老板只读加的各处守卫逐处改回双角色同权——settlement/loyalty 的 canWrite 叠加门移除（写路径只按能力把关）、知识草稿门按能力自然放行（老板有 `knowledge_publish`）、改价核定（menu.js）、营业时间/取消审批/扩容审批（schedule.js）、订单审批与特权动作（service.js）、Bot 回调审批（index.js）、桌台配置与订金没收口径偏离守卫（tables.js）、员工管理层级守卫（staff.js：全权账号可管理任何账号含对方/同级，附加字段与 approved 审核同口径）均改为老板/店长同权。增授/收回机制（grants/revokes）保留，两人都可操作。
+- **数据库不变量**：迁移 `0048_full_authority_guard.sql` 删除 0019 的 `keep_enabled_owner`，新建 `keep_full_authority`——「至少保留一个启用的全权账号（owner 或 manager）」：老板↔店长互转、停用其中一位均可，最后一个全权账号的降级/停用仍原子阻止（错误串沿用 `last_owner` 兼容服务端 409 与前端提示）。
+- **前端**：员工页去掉「老板只读」全部文案与只读渲染（表单恢复、名单可编辑、角色下拉不再对店长隐藏老板/店长项）；role-nav 老板组补回「代录订单」；launch 页营业设置对老板可见、会员规则/券停用按钮对老板放行；operations 知识中心老板不再只读、订单取消审批/释放/POS 撤销按钮对老板显示；员工页停用失败提示改为「至少保留一位启用的全权账号（老板或店长）」。
+- **播种脚本**：`tools/seed-initial-staff.mjs` 校验改双全权——删除「已有其他老板拒绝」（防双老板），改为播种后「防零全权」复核（至少一个启用的全权账号）；文案与 `--sql` 文件头同步。
+- **回归**：新增 `tests/v80-permissions-test.mjs` 取代 `tests/v78-permissions-test.mjs`（已删除；v78 的老板写全 403 断言逐项改写为放行抽测，读可达/增减即时生效/默认不误伤覆盖保持）；`roles-test`、`staff-test`、`v77-access-test`、`v78-seed-initial-staff-test`、`notifications-test`（Bot 回调老板恢复可审批）、`launch-test`、`seating-v76-test` 的相关断言同步改写并逐处标注。全量 46 个测试文件通过。前端资源钉 v79→v80。现任老板 TG 7915864356 保持老板身份（同权后无需转店长）；店长席位仍由既有 test 店长担任，现状不变。
+
+### 2026-12-31 首位老板/店长数据库播种（Beta 2026-12-31 00:36 拍板；播种校验口径已由 v80 更新，见上节）
+
+原「频道创建者认领老板」引导产生不了首位店长。Beta 定版：**正式部署时直接在数据库播种老板与店长两人**。实现：`tools/seed-initial-staff.mjs`（无新迁移；真实 Telegram ID 为部署参数，从环境变量/命令行读取 `OWNER_TG_ID/OWNER_NAME/MANAGER_TG_ID/MANAGER_NAME`，四参必填、缺参报错且不落库；不写死进任何迁移/代码）。支持 `--db <sqlite>` 直连本地库与 `--sql` 生成 SQL 供远程 D1 经 wrangler 执行两种模式。播种按 Telegram ID 幂等 upsert：两人 `review_state='approved'`，重跑不产生重复行、不覆盖已有 `grants/revokes/scope/station` 档案；~~库中已有其他老板时拒绝执行（防双老板）~~（v80 已改为防零全权复核，全权账号可并存）；认领逻辑保留但已播种老板后 `mayOpenStaff` 恒拒绝再认领。正式部署步骤（先迁移 → 跑播种 → 再开放使用）已写入 README「开发、测试与部署」。餐厅员工 Telegram ID 仍待餐厅提供（待提供信息清单），拿到后部署时填入参数即可。回归：`tests/v78-seed-initial-staff-test.mjs`（播种后老板/店长同权可建员工、幂等、缺参不落库、认领不产生第二老板、SQL 模式可执行）。
 
 ### 2026-12-31 v78 四项拍板落地（本地集成分支，未部署、未 push；Beta 2026-12-31 00:07 拍板）
 
 1. **E-P2-01 修复**：`service.js` notify() 与 `schedule.js` 预约通知发送前校验 Telegram id 为纯数字；桌客合成 id 不再以 NaN chat_id 误发，`guest_notice` 记 `skipped`（原误报 `failed`）。回归：`tests/v78-table-guest-notice-test.mjs` + E 复现脚本验证零发送。
-2. **VAT 启用**：定价默认 `vatEnabled=true`、`vatRateBps=500`（菜单价不含税、结账另加、无服务费）。税基=小计−优惠（不含配送费）、half-up 舍入，沿用 `pricing.computeTotals`；关闭通道保留（店长经 `POST /api/operations/pricing`）。顾客端 `dining.js` 期望总额改走 `payableFils()`（与服务端同口径），结算页分行展示小计/优惠/VAT/配送费/应付总额，未启用时不显示 VAT 行；旧单 legacy 金额不变。回归：`tests/v78-vat-enabled-test.mjs`（堂食/自提/配送/优惠券四场景口径对齐）。
-3. **权限模型定版（覆盖 v52「店长=老板全等」与 C 草案）**：店长为系统最高权限（全权 + 员工管理 + 按人增授/收回）；新岗位（副店长/主管/副主管/领班）ROLE_MATRIX 草案值转为正式默认；老板改为只看不管——只读能力集 `operations/financial_view/alerts/reports/crm/loyalty/menu_view/knowledge`，一切写操作服务端 403（前端隐藏/置灰操作入口，员工页老板只读）。增减机制：`staff_access_profiles.revokes_json`（迁移 0047），effective=(默认 ∪ grants) − revokes，收回立即生效；高风险能力（退款、VAT 开关、订金没收口径偏离、改价核定、取消审批）仅店长；独立收银授权 `cashier_collect` 仍可由店长按人授予。回归：`tests/v78-permissions-test.mjs`（老板 17 个代表性写端点全 403、读端点全 200、增授/收回即时生效）。注意：新装库的「频道创建者认领老板」引导不变——首位店长须由既有店长指派或经数据库播种，老板账号本身不能再创建店长（引导口径已由 Beta 2026-12-31 00:36 定版为部署时数据库播种，见上节）。
+2. **VAT 启用**：定价默认 `vatEnabled=true`、`vatRateBps=500`（菜单价不含税、结账另加、无服务费）。税基=小计−优惠（不含配送费）、half-up 舍入，沿用 `pricing.computeTotals`；关闭通道保留（老板/店长经 `POST /api/operations/pricing`）。顾客端 `dining.js` 期望总额改走 `payableFils()`（与服务端同口径），结算页分行展示小计/优惠/VAT/配送费/应付总额，未启用时不显示 VAT 行；旧单 legacy 金额不变。回归：`tests/v78-vat-enabled-test.mjs`（堂食/自提/配送/优惠券四场景口径对齐）。
+3. **权限模型定版（其「老板只读」部分已被 v80 取代，见顶部 v80 条目）**：当时定版：店长为系统最高权限、老板只看不管（只读能力集，一切写操作服务端 403）；新岗位（副店长/主管/副主管/领班）ROLE_MATRIX 草案值转为正式默认；增减机制：`staff_access_profiles.revokes_json`（迁移 0047），effective=(默认 ∪ grants) − revokes，收回立即生效（此机制 v80 保留）；独立收银授权 `cashier_collect` 仍可按人授予。回归文件 `tests/v78-permissions-test.mjs` 已由 `tests/v80-permissions-test.mjs` 取代。首位店长经数据库播种的引导口径不变（见播种节）。
 4. **订金没收定版**：「一旦支付，不可取消；顾客违约不退。」可收订金政策 `forfeiture` 由 `undefined` 定版为 `non_refundable`（迁移 0046：存量可收政策回填 + 预约确认快照列 `guest_reservations.policy_forfeiture`，旧快照不回写）；系统仍不自动扣款（订金线下/POS 登记）。顾客预约卡、员工端政策与预约视图均双语明示「订金一经支付不可取消、取消或未到店不予退还」。回归：`tests/v78-deposit-forfeiture-test.mjs`。
 
 迁移链新增 0046、0047（分段号 [46,99] 总控段，`tests/muse-integration-migrations.mjs` 审计已同步）。前端资源钉 v77→v78。全量 44 个测试文件通过。未部署、未 push，线上仍为 v76。

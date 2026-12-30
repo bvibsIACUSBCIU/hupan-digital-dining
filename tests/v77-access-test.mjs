@@ -41,9 +41,9 @@ async function call(path,cookie,body,method){
 }
 
 /* ---------- 1. 岗位矩阵与能力（C01/C02 单元层） ---------- */
-/* v78 定版（Beta 2026-12-31）：废止 v52 全等——店长全权最高，老板只读集。 */
+/* v80 再定版（Beta 2026-12-31）：老板与店长完全同级全权（v78 老板只读集已废止）。 */
 assert.ok(rolePermissions.manager.includes('refund')&&rolePermissions.manager.includes('staff'),'店长全权');
-assert.deepEqual(rolePermissions.owner,['operations','financial_view','alerts','reports','crm','loyalty','menu_view','knowledge'],'老板只读集（v78）');
+assert.deepEqual(rolePermissions.owner,rolePermissions.manager,'老板能力集与店长完全相同（v80 同级）');
 for(const role of DRAFT_ROLES)assert.ok(ROLE_MATRIX.find(r=>r.role===role)?.draft,role+' 标记为草案');
 {const order=['owner','manager','deputy_manager','supervisor','deputy_supervisor','lead','waiter'];
  for(let i=1;i<order.length;i++)assert.ok(ROLE_LEVELS[order[i-1]]>ROLE_LEVELS[order[i]],'层级顺序 '+order[i-1]+'>'+order[i]);}
@@ -68,17 +68,17 @@ assert.equal(scopeAllows({role:'waiter',scope:{areas:['Hall'],tables:[]}},{area:
 seedMember('100','owner','Owner');seedMember('200','manager','Manager');
 const ownerCk=seedSession('100','a'),managerCk=seedSession('200','b');
 let r=await call('/api/staff/members',managerCk,{id:'300',role:'manager',label:'Peer'});
-assert.equal(r.status,403,'店长不可新增同级店长');
-r=await call('/api/staff/members',managerCk,{id:'300',role:'owner',label:'Boss'});
-assert.equal(r.status,403,'店长不可新增老板');
-r=await call('/api/staff/members',managerCk,{id:'100',role:'waiter',label:'Demote'});
-assert.equal(r.status,403,'店长不可改老板账号');
+assert.equal(r.status,200,'店长可新增同级店长（v80 同级互管；v78 的 403 断言已改写）');
+r=await call('/api/staff/members',managerCk,{id:'305',role:'owner',label:'Boss'});
+assert.equal(r.status,200,'店长可新增老板（v80 同级互管）');
+r=await call('/api/staff/members',managerCk,{id:'305',role:'waiter',label:'Demoted'});
+assert.equal(r.status,200,'店长可降级另一位老板（仍有其他全权账号）');
 r=await call('/api/staff/members',managerCk,{id:'300',role:'waiter',label:'Waiter'});
 assert.equal(r.status,200,'店长可新增下级服务员');
 r=await call('/api/staff/members',managerCk,{id:'300',role:'waiter',label:'Waiter',grants:['refund']});
 assert.equal(r.status,400,'不可授予清单外能力（refund 不是可授予项）');
 r=await call('/api/staff/members',ownerCk,{id:'300',role:'waiter',label:'Waiter',grants:['cashier_collect']});
-assert.equal(r.status,403,'老板只读：不可授予（v78）');
+assert.equal(r.status,200,'老板同权：可授予（v80；v78 的 403 断言已改写）');
 r=await call('/api/staff/members',managerCk,{id:'300',role:'waiter',label:'Waiter',grants:['cashier_collect'],scope:{tables:['01']}});
 assert.equal(r.status,200,'店长授予独立收银 + 负责桌范围');
 const waiterCk=seedSession('300','c');
@@ -87,7 +87,7 @@ assert.ok(r.j.permissions.includes('cashier_collect'),'被授予者 me 含 cashi
 assert.ok(!r.j.permissions.includes('refund'),'被授予者 me 不含 refund');
 assert.deepEqual(r.j.staff.scope.tables,['01'],'me 带负责范围');
 r=await call('/api/staff/members',ownerCk,{id:'300',role:'waiter',label:'Waiter',reviewState:'approved'});
-assert.equal(r.status,403,'审核 approved 仅店长（老板只读，v78）');
+assert.equal(r.status,200,'老板同权：可置审核通过（v80）');
 r=await call('/api/staff/members',managerCk,{id:'300',role:'waiter',label:'Waiter',reviewState:'approved'});
 assert.equal(r.status,200,'店长可置审核通过');
 r=await call('/api/staff/members',ownerCk);
@@ -120,7 +120,7 @@ seedMember('400','kitchen','Cook');const kitchenCk=seedSession('400','d');
 r=await call('/api/staff/table-guest',kitchenCk,{tableId:'01'});
 assert.equal(r.status,403,'厨房无发行权限');
 r=await call('/api/staff/table-guest',ownerCk,{tableId:'03'});
-assert.equal(r.status,403,'老板只读：不可发行桌客凭证（v78）');
+assert.equal(r.status,409,'老板同权：越过权限门，与店长一样未开台 409（v80）');
 r=await call('/api/staff/table-guest',managerCk,{tableId:'03'});
 assert.equal(r.status,409,'未开台不可发行');
 r=await call('/api/staff/table-guest',waiterCk2,{tableId:'02'});
