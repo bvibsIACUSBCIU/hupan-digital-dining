@@ -15,7 +15,7 @@ const env={DB:{prepare(sql){
   async all(){return {results:stmt.all(...args)}},async run(){return {meta:stmt.run(...args)}}};
 }}};
 db.exec(`INSERT INTO restaurant_settings VALUES(1,'{"live":true,"deliveryApproved":true}',1);
- INSERT INTO dining_tables VALUES('not-for-guests','sample',4,1,'private-code',NULL);
+ INSERT INTO dining_tables(id,area,capacity,enabled,code,dining_id) VALUES('not-for-guests','sample',4,1,'private-code',NULL);
  INSERT INTO schedule_hours VALUES('2027-01-04',1,NULL,NULL,NULL,'test','not-public',1);`);
 const add=db.prepare('INSERT INTO restaurant_products(id,body,updated_at) VALUES(?,?,1)');
 for(const p of menu2026)add.run(p.id,JSON.stringify({...p,approved:p.active}));

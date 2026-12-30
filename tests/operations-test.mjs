@@ -46,7 +46,7 @@ assert.equal((await update('completed')).status,200);
 assert.equal(messages.length,1,'试运营后续阶段合并编辑原消息，不新发');assert.equal((await req('/api/commerce/my','guest')).data.orders[0].status,'completed');
 assert.equal((await req('/api/commerce/my','guest')).data.orders[0].payment_status,'not_collected');
 assert.equal((await req('/api/operations/history?type=order&id='+id,'admin')).data.events.length,8);
-db.exec("INSERT INTO dining_tables VALUES ('A','TEST',4,1,'test',NULL)");
+db.exec("INSERT INTO dining_tables(id,area,capacity,enabled,code,dining_id) VALUES ('A','TEST',4,1,'test',NULL)");
 let b=await req('/api/commerce/reservations','guest',{...input,key:crypto.randomUUID(),date:'2030-01-02',time:'15:00',guests:3,occasion:'tea',budget:500,acceptTrial:true});assert.equal(b.status,201);assert.equal(messages.length,2);assert.equal(messages[1].chat_id,200,'无店长时预约兜底老板');assert.ok(messages[1].text.includes('📅 新预约'));assert.ok(messages[1].text.includes('2030-01-02'));
 assert.equal((await req('/api/commerce/cancel','other',{type:'reservation',id:b.data.reservation.id})).status,404);
 assert.equal((await req('/api/commerce/cancel','guest',{type:'reservation',id:b.data.reservation.id})).status,200);
