@@ -3,14 +3,16 @@
    vat_rate_bps / service_charge_fils(=0，本店不收服务费) / total_fils /
    pricing_version。旧单 pricing_version='legacy' 且 vat_fils=0，金额不变。
    VAT 规则（餐厅 2026-12-30 确认）：菜单价不含税，结账另加 5% VAT，不收服务费。
-   未确认口径一律做成配置且默认关闭，不凭猜测启用：
-   - vatEnabled 默认 false（启用属经营决定，由老板/店长在设置中打开）；
-   - 税基 = 商品小计 - 优惠（配送费不计税）；税基/舍入细则未确认前不改此默认；
-   - 舍入为四舍五入（half-up），待门店确认；
-   - fxAutoConvert 恒 false：外币只登记原币，汇率未定不自动换算。 */
+   v78 启用（Beta 2026-12-31 拍板）：vatEnabled 默认 true，税率 500bps(5%)；
+   随启用一并生效的口径（A 实现默认，门店如需调整经设置改配置）：
+   - 税基 = 商品小计 - 优惠（配送费不计税）；
+   - 舍入为四舍五入（half-up）。
+   关闭通道保留：老板/店长（settings 权限）可经 POST /api/operations/pricing
+   关闭或改税率；已存 commerce_settings 的库以存量配置为准，不被默认值覆盖。
+   fxAutoConvert 恒 false：外币只登记原币，汇率未定不自动换算。 */
 export const PRICING_VERSION = 'v77.1';
 export const defaultPricing = {
-  vatEnabled: false,
+  vatEnabled: true,
   vatRateBps: 500,
   fxAutoConvert: false,
   drivers: []

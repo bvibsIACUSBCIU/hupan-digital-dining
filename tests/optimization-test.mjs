@@ -82,7 +82,9 @@ assert(read('dist/client/reservations.html').includes('/staff-login?next=reserva
 // v60 defect fixes: coupon checkout entry, marketing image delete, pending price keeps dish visible.
 const diningV60=read('dist/client/dining.js');
 assert(diningV60.includes('couponBox')&&diningV60.includes("commerce('coupon'")&&diningV60.includes("commerce('coupons'")&&diningV60.includes('coupon_code:couponDiscount()'),'checkout must offer coupon code + available coupons and send coupon_code');
-assert(diningV60.includes('expected_total_fils:cartTotal()-couponDiscount()'),'expected total must net the coupon discount');
+/* v78 更新（Beta 2026-12-31 启用 VAT）：期望总额改走 payableFils()——小计-优惠+VAT，
+   与服务端 computeTotals 同口径；原断言核对的「净优惠」语义已并入 payableFils。 */
+assert(diningV60.includes('expected_total_fils:payableFils()'),'expected total must use payableFils (subtotal - coupon discount + VAT)');
 assert(read('dist/server/loyalty.js').includes("/api/commerce/coupons"),'guest available-coupons endpoint');
 assert(read('dist/server/index.js').includes("'/api/commerce/coupons'"),'coupons route wired');
 const mktSrv=read('dist/server/marketing.js');

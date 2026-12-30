@@ -146,7 +146,7 @@ try{
   assert.equal((await data(await call(env,'/api/telegram/session',{cookie:sessionCookie}))).data.user.id,'100','其他账号登录不影响本会话');
 
   // 5 下单经入口：响应与日志不含联系方式
-  const order=key=>({sid:crypto.randomUUID(),key,source:'web',pay:'cash',fulfil:'pickup',name:NAME,phone:PHONE,date:new Date(FIXED+28*3600000).toISOString().slice(0,10),time:'19:30',note:'',expected_total_fils:38800,items:[{id:'m26-001',qty:1,price:1}],acceptTrial:true});
+  const order=key=>({sid:crypto.randomUUID(),key,source:'web',pay:'cash',fulfil:'pickup',name:NAME,phone:PHONE,date:new Date(FIXED+28*3600000).toISOString().slice(0,10),time:'19:30',note:'',expected_total_fils:40740,items:[{id:'m26-001',qty:1,price:1}],acceptTrial:true});
   const first=await call(env,'/api/commerce/orders',{method:'POST',cookie:sessionCookie,body:order(crypto.randomUUID())});
   const firstText=await first.text();
   assert.equal(first.status,201);assert.ok(!firstText.includes(PHONE)&&!firstText.includes(NAME),'响应不应含姓名电话');

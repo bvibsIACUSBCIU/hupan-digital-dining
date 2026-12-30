@@ -73,11 +73,11 @@ const SITE='https://wiring.example.test';
   console.log('PASS wiring: settlement cashier_collect gate separation');
 }
 
-/* 4. 公开目录透出 VAT 展示字段：默认关、税率 500bps，只展示不开税。 */
+/* 4. 公开目录透出 VAT 展示字段：v78 起默认启用（Beta 2026-12-31 拍板）、税率 500bps。 */
 {
   const {DB}=makeDb();
   const cat=await publicCatalog({DB});
-  assert.equal(cat.vatEnabled,false);
+  assert.equal(cat.vatEnabled,true);
   assert.equal(cat.vatRateBps,500);
   console.log('PASS wiring: publicCatalog VAT display fields');
 }

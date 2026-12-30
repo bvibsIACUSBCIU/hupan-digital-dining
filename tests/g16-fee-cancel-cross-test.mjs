@@ -26,7 +26,7 @@ const orderRow=id=>db.prepare('SELECT status,dispatch_json FROM guest_orders WHE
 const confirmFee=id=>!!JSON.parse(orderRow(id).dispatch_json||'{}').confirmFee;
 const cancelPending=id=>!!db.prepare("SELECT 1 FROM cancel_requests WHERE entity_type='order' AND entity_id=?").get(id);
 async function deliveryToConfirmFee(){
- const input={sid:crypto.randomUUID(),key:crypto.randomUUID(),source:'telegram_direct',pay:'cash',fulfil:'delivery',expected_total_fils:11600,date:'2030-01-02',name:'TEST only',phone:'0500000000',time:'19:30',address:{area:'TEST',building:'delivery',floor:'1',unit:'example'},items:[{id:'m26-003',qty:2}],acceptTrial:true};
+ const input={sid:crypto.randomUUID(),key:crypto.randomUUID(),source:'telegram_direct',pay:'cash',fulfil:'delivery',expected_total_fils:12180,date:'2030-01-02',name:'TEST only',phone:'0500000000',time:'19:30',address:{area:'TEST',building:'delivery',floor:'1',unit:'example'},items:[{id:'m26-003',qty:2}],acceptTrial:true};
  const a=await req('/api/commerce/orders','guest',input);assert.equal(a.status,201);
  const id=a.data.order.id;
  assert.equal((await req('/api/operations/status','admin',{type:'order',id,status:'reviewed',time:'19:30',km:15,city:true})).status,200);
@@ -41,7 +41,7 @@ async function deliveryToConfirmFee(){
  const c=await req('/api/commerce/cancel','guest',{type:'order',id,reason:'TEST change of plans'});
  assert.equal(c.status,200,'confirmFee 待确认时普通取消申请应允许提交');assert.equal(c.data.pending,true);
  assert.equal(cancelPending(id),true);
- const accept=await req('/api/commerce/accept-fee','guest',{id,status:'accept_fee',total:16600});
+ const accept=await req('/api/commerce/accept-fee','guest',{id,status:'accept_fee',total:17180});
  assert.equal(accept.status,409);assert.equal(accept.data.error,'already_cancel_requested','冻结期间 accept_fee 必须冲突拒绝');
  const decline=await req('/api/commerce/accept-fee','guest',{id,status:'decline_fee'});
  assert.equal(decline.status,409);assert.equal(decline.data.error,'already_cancel_requested','冻结期间 decline_fee 不得绕过审批直接撤单');
@@ -52,7 +52,7 @@ async function deliveryToConfirmFee(){
  /* 老板拒绝取消 → 冻结解除 → accept_fee 可用且清 confirmFee */
  assert.equal((await req('/api/operations/status','admin',{type:'order',id,status:'cancel_reject',note:'TEST keep order'})).status,200);
  assert.equal(cancelPending(id),false);
- assert.equal((await req('/api/commerce/accept-fee','guest',{id,status:'accept_fee',total:16600})).status,200);
+ assert.equal((await req('/api/commerce/accept-fee','guest',{id,status:'accept_fee',total:17180})).status,200);
  assert.equal(orderRow(id).status,'reviewed');assert.equal(confirmFee(id),false);
 }
 
@@ -60,10 +60,10 @@ async function deliveryToConfirmFee(){
 {
  const id=await deliveryToConfirmFee();
  assert.equal((await req('/api/commerce/cancel','guest',{type:'order',id})).status,200);
- assert.equal((await req('/api/commerce/accept-fee','guest',{id,status:'accept_fee',total:16600})).status,409);
+ assert.equal((await req('/api/commerce/accept-fee','guest',{id,status:'accept_fee',total:17180})).status,409);
  assert.equal((await req('/api/operations/status','admin',{type:'order',id,status:'cancel_approve'})).status,200);
  assert.equal(orderRow(id).status,'cancelled');assert.equal(cancelPending(id),false);
- assert.equal((await req('/api/commerce/accept-fee','guest',{id,status:'accept_fee',total:16600})).status,409);
+ assert.equal((await req('/api/commerce/accept-fee','guest',{id,status:'accept_fee',total:17180})).status,409);
 }
 
 /* 场景 C（需求 3）：无普通取消申请时 decline_fee 仍直接撤单，不套用取消审批。 */

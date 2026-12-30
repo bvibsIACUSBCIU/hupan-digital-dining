@@ -42,10 +42,12 @@ assert.equal(t.vat_fils,450,'税基=小计-优惠，不含配送费');assert.equ
 t=computeTotals({subtotalFils:3333},{vatEnabled:true,vatRateBps:500,fxAutoConvert:false,drivers:[]});
 assert.equal(t.vat_fils,167,'half-up 舍入');
 t=computeTotals({subtotalFils:10000},{vatEnabled:false,vatRateBps:500,fxAutoConvert:false,drivers:[]});
-assert.equal(t.vat_fils,0);assert.equal(t.total_fils,10000,'VAT 默认关，旧口径不变');
+assert.equal(t.vat_fils,0);assert.equal(t.total_fils,10000,'VAT 显式关时旧口径不变');
 assert.deepEqual(retotalWithFee({subtotal_fils:10000,discount_fils:0,vat_fils:500},5000),{fee_fils:5000,vat_fils:500,total_fils:15500});
 
-/* 2. 默认（VAT 关）顾客自提单：快照版本新、vat=0、总额旧口径。 */
+/* 2. VAT 关口径下的顾客自提单：快照版本新、vat=0、总额旧口径。
+   v78 起默认值已启用（Beta 2026-12-31），本节先显式关闭以复现关口径。 */
+await req('/api/operations/pricing','admin',{vatEnabled:false});
 let a=await req('/api/commerce/orders','guest',{...base,key:crypto.randomUUID(),fulfil:'pickup',items:[{id:ITEM,qty:1}],expected_total_fils:PRICE});
 assert.equal(a.status,201);const pickupId=a.data.order.id;
 assert.equal(a.data.order.pricing_version,PRICING_VERSION);assert.equal(a.data.order.vat_fils,0);assert.equal(a.data.order.total_fils,PRICE);

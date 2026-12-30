@@ -36,6 +36,14 @@ const dateDubai=(n=0)=>new Date(Date.now()+4*3600000+n*86400000).toISOString().s
 const amount=f=>fmt(f/100);
 const cartLines=()=>Object.entries(S.cart).map(([id,line])=>({id,qty:line.qty,note:line.note||''}));
 const cartTotal=()=>cartLines().reduce((s,l)=>s+(menu.find(d=>d.id===l.id)?.priceFils||0)*l.qty,0);
+/* v78 VAT（Beta 2026-12-31 启用）：顾客侧期望总额必须与服务端 pricing.computeTotals
+   完全同口径——税基=小计-优惠（不含配送费）、税率取 publicCatalog 透出的
+   vatRateBps、half-up 舍入（floor((base*bps+5000)/10000)）。配送费在提交时
+   服务端恒为待核（fee=0），故期望总额不含配送费；员工核费后按快照税率重算。
+   服务端未启用 VAT（vatEnabled=false）时 vatFilsFor 恒 0，页面不显示 VAT 行。 */
+const vatFilsFor=base=>{const b=Math.max(0,Math.round(base)||0);return launchCfg.vatEnabled?Math.floor((b*(launchCfg.vatRateBps||0)+5000)/10000):0};
+const payableFils=()=>{const base=cartTotal()-couponDiscount();return base+vatFilsFor(base)};
+const vatLabel=()=>'VAT '+((launchCfg.vatRateBps||0)/100)+'%';
 const warning=()=>!catalogReady||referenceCatalog()?'':launchCfg.paused?'<p class="notice">'+T('Requests are paused. Please contact the restaurant.','新申请已暂停，请联系餐厅。')+'</p>':liveMode()?'':'<p class="notice">'+T('Trial only. No food will be prepared and no payment taken.','试运营演练，不实际出餐或收款。')+'</p>';
 async function readTable(){
  if(new URLSearchParams(location.search).get('staff')==='1'&&!tableCode){
@@ -548,6 +556,20 @@ function submitButton(label,draft){
  `<label class="row term-check"><input type="checkbox" name="terms" required ${draft.terms?'checked':''}> ${liveMode()?T('I agree to the service terms. Staff will confirm my request.','我同意服务条款，申请须经员工确认。'):T('I understand this is a trial.','我知道这是演练。')}</label><button class="btn primary wide" type="submit" ${working?'disabled':''}>${working?T('Sending…','提交中…'):label}</button>`;
 }
 function couponDiscount(){return couponState&&couponState.subtotal===cartTotal()?couponState.discount_fils:0}
+/* 结算页费用明细（v78）：小计 / 优惠 / VAT / 配送费 / 应付总额分行展示，
+   与服务端快照同口径。配送费提交时待员工核实，单列说明不并入应付总额。 */
+function totalsBlock(){
+ const sub=cartTotal(),disc=couponDiscount(),vat=vatFilsFor(sub-disc),delivery=S.fulfil==='delivery';
+ const row=(label,value)=>'<div class="summary-row"><span>'+label+'</span><b>'+value+'</b></div>';
+ return '<section class="panel totals-block"><h3>'+T('Payment summary','费用明细')+'</h3>'+
+  row(T('Food subtotal','菜品小计'),amount(sub))+
+  (disc?row(T('Discount','优惠'),'−'+amount(disc)):'')+
+  (launchCfg.vatEnabled?row(vatLabel(),amount(vat)):'')+
+  row(T('Delivery fee','配送费'),delivery?T('Confirmed by staff later','待员工核实'):amount(0))+
+  '<div class="summary-row total"><span>'+T('Total payable','应付总额')+'</span><b>'+amount(sub-disc+vat)+'</b></div>'+
+  (delivery?'<p class="small">'+T('The delivery fee is added once staff confirm the final total.','配送费将在员工核实最终总额后另行加上。')+'</p>':'')+
+  '</section>';
+}
 async function applyCoupon(codeArg){
  const input=document.querySelector('#checkout-form [name="coupon"]');
  const code=(typeof codeArg==='string'?codeArg:input?.value||'').trim().toUpperCase();
@@ -571,7 +593,7 @@ function couponBox(d){
  const stale=couponState&&couponState.subtotal!==sub;
  const list=(couponList||[]).filter(c=>c.applicable&&(!applied||c.code!==applied.code));
  return `<div class="coupon-box"><label>${T('Coupon code','优惠券码')}<input name="coupon" type="text" maxlength="32" autocomplete="off" autocapitalize="characters" value="${E(applied?applied.code:(d.coupon||''))}" placeholder="TEST-10"></label>
- ${applied?'<p class="coupon-ok">'+T('Coupon applied','已使用优惠券')+' '+E(applied.code)+' · −'+amount(applied.discount_fils)+'</p><p class="coupon-total">'+T('Payable after coupon','优惠后应付')+' <strong>'+amount(sub-applied.discount_fils)+'</strong></p>'+btn(T('Remove coupon','移除优惠券'),'removeCoupon','outline')
+ ${applied?'<p class="coupon-ok">'+T('Coupon applied','已使用优惠券')+' '+E(applied.code)+' · −'+amount(applied.discount_fils)+'</p><p class="coupon-total">'+T('Payable after coupon','优惠后应付')+(launchCfg.vatEnabled?T(' (incl. VAT)','（含 VAT）'):'')+' <strong>'+amount(sub-applied.discount_fils+vatFilsFor(sub-applied.discount_fils))+'</strong></p>'+btn(T('Remove coupon','移除优惠券'),'removeCoupon','outline')
  :stale?'<p class="coupon-err">'+T('Basket changed. Apply the coupon again.','购物车已变化，请重新使用优惠券。')+'</p>':''}
  ${couponMsg?'<p class="coupon-err">'+E(couponMsg)+'</p>':''}
  ${applied?'':btn(T('Apply coupon','使用优惠券'),'applyCoupon','outline')}
@@ -583,6 +605,7 @@ function checkout(){
  const intro=pageHeading(T('Confirm order','确认订单'),fulfilLabel(S.fulfil))+tableInfo()+serviceNotice()+catalogNotice()+
  btn(T('Continue choosing dishes','继续选菜'),['go','menu'],'outline')+
  (qtyTotal()&&catalogReady?'<section class="panel">'+cartRows()+'</section>':catalogReady&&!qtyTotal()?'<p>'+T('Your basket is empty.','购物车为空。')+'</p>':'')+
+ (qtyTotal()&&catalogReady&&!referenceCatalog()?totalsBlock():'')+
  '<p class="notice order-error" role="alert" tabindex="-1" '+(orderError?'':'hidden')+'>'+E(orderError)+'</p>';
  if(!qtyTotal()||referenceCatalog())return intro;
  if(!identityReady&&!manual)return intro+telegramSignInNotice();
@@ -797,7 +820,7 @@ async function sendRequest(event,booking){
  const user=S.user,scope=basketScope(),id=booking?'booking':'order';
  const draft={...commerceMeta,...fields,items:booking&&!x.preorder?[]:cartLines(),acceptTrial:!liveMode(),acceptLive:liveMode()};
  if(booking){Object.assign(draft,{guests:Number(x.guests),occasion:S.occasion});if(!draft.pref_zone)delete draft.pref_zone}
- else Object.assign(draft,{fulfil:S.fulfil,pay:x.pay||'cash',expected_total_fils:cartTotal()-couponDiscount(),...(manual?{}:{coupon_code:couponDiscount()?couponState.code:undefined}),code:tableCode,diningId:table?.diningId,address:{...orderDraft.coords,area:x.area,building:x.building,floor:x.floor,unit:x.unit}});
+ else Object.assign(draft,{fulfil:S.fulfil,pay:x.pay||'cash',expected_total_fils:payableFils(),...(manual?{}:{coupon_code:couponDiscount()?couponState.code:undefined}),code:tableCode,diningId:table?.diningId,address:{...orderDraft.coords,area:x.area,building:x.building,floor:x.floor,unit:x.unit}});
  try{
   // Remember only a digest and request key across a lost response/reload.
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify({...draft,sid:null}))))).join('-');
@@ -888,6 +911,8 @@ function requestCard(o,i,type,detail){
  ${delivery?`<p>${T('Food subtotal','菜品小计')} · ${amount(o.subtotal_fils)}</p>
  <p>${o.feePending?T('Delivery fee and final total pending','运费与最终总额待核'):T('Delivery fee','运费')+' · '+amount(o.fee_fils)}</p>
  <p>${o.payment_method==='card'?T('Card on delivery','货到刷卡'):T('Cash on delivery','货到付现金')}</p>`:''}
+ ${o.fulfil&&o.discount_fils?'<p>'+T('Discount','优惠')+' · −'+amount(o.discount_fils)+'</p>':''}
+ ${o.fulfil&&o.vat_fils?'<p>'+T('VAT','VAT')+' · '+amount(o.vat_fils)+'</p>':''}
  ${o.fulfil?(o.feePending?'':'<b>'+T('Total','总额')+' · '+amount(o.total_fils)+'</b>'):'<b>'+Number(o.guests)+T(' guests',' 位')+'</b>'}
  ${!o.fulfil&&o.deposit_fils>0?'<p>'+T('Deposit','订金')+' · '+amount(o.deposit_fils)+(o.policy_forfeiture==='non_refundable'?'<br>'+T('Once paid, the deposit cannot be cancelled and is non-refundable if you cancel or do not show up.','订金一经支付不可取消；如您取消或未到店，订金不予退还。'):'')+'</p>':''}
  ${o.mode==='live'&&o.fulfil?({collected:T(' · Receipt recorded',' · 已登记收款'),refunded:T(' · Refunded',' · 已退款')})[o.payment_status]||'':''}
