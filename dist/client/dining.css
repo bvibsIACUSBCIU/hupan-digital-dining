@@ -85,7 +85,7 @@ body.telegram-apple{
 .coupon-chip{border:1px solid var(--line,#cbbfa5);background:#fff8e6;border-radius:999px;padding:6px 12px;cursor:pointer}
 
 /* ===== Guest redesign V2 (customer pack 2026-12-30) ===== */
-:root{--hp-ink:#20382e;--hp-pine:#3b5247;--hp-action:#294b3d;--hp-canvas:#f7f5ee;--hp-surface:#fffdf8;--hp-divider:#e1dacf;--hp-sage:#e8eee5;--hp-accent:#927e5f;--hp-secondary:#526459;--hp-warn:#775621;--hp-danger:#932f28;--hp-member:#233e54}
+:root{--hp-ink:#20382e;--hp-pine:#3b5247;--hp-action:#294b3d;--hp-canvas:#f7f5ee;--hp-surface:#fffdf8;--hp-divider:#e1dacf;--hp-sage:#e8eee5;--hp-accent:#927e5f;--hp-secondary:#526459;--hp-warn:#775621;--hp-danger:#932f28;--hp-member:#233e54;--brand:var(--hp-action);--card:var(--hp-surface);--muted:var(--hp-secondary)}
 .modes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:#e9e7db;border-radius:12px;padding:5px;margin:10px 0}
 .modes .btn{border-radius:9px;min-height:48px;border:0}
 .modes .btn.primary{background:var(--hp-action);color:#fff}
