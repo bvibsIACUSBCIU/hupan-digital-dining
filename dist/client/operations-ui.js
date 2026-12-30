@@ -198,7 +198,8 @@ function orderQueue(o){
 function drawQueues(){
  const queues={cancel:t('待取消审批','Cancel approval'),submitted:t('待核','Review'),guest:t('待客确认','Guest approval'),pos:t('待录 POS','POS entry'),
   preparing:data.kitchen?t('等待/备餐中','Waiting / preparing'):t('备餐中','Preparing'),ready:data.kitchen?t('已备妥','Ready'):t('待交付','Handover'),settle:t('待完结','Complete')};
- const options=data.kitchen?['preparing','ready']:Object.keys(queues);
+ const canCancel=['owner','manager'].includes(data.role);
+ const options=data.kitchen?['preparing','ready']:Object.keys(queues).filter(k=>k!=='cancel'||canCancel);
  $('queues').innerHTML=Object.entries({'':t('全部','All'),...Object.fromEntries(options.map(k=>[k,queues[k]]))}).map(([k,label])=>{
   const count=data.orders.filter(o=>(!data.kitchen||o.pos_ref)&&(!k||(data.kitchen?o.status===k:orderQueue(o)===k))).length;
   return `<button type="button" class="tertiary" data-queue="${k}" aria-pressed="${queue===k}" title="${t('本页计数（每页 50 单）','This page only (50 per page)')}">${label} · ${t('本页 ','page ')}${count}</button>`;
@@ -372,6 +373,14 @@ function drawList(){
 }
 function draw(){
  $('serviceMode').textContent=data.paused?t('暂停接单','Paused'):data.live?t('正式营业','Live service'):t('演练','Trial');
+ if(data.kitchen){
+  const sf=$('statusFilter');
+  if(sf&&!sf.dataset.kitchenTrimmed){sf.dataset.kitchenTrimmed='1';
+   [...sf.options].forEach(o=>{if(!['','preparing','ready','completed','cancelled'].includes(o.value))o.remove()});
+  }
+  const banner=document.querySelector('.trialBanner span');
+  if(banner)banner.textContent=t('备餐以已录 POS 批次为准；整单备妥后点「整单备妥」。冻结单停做，等待店长/老板审批。','Cook POS-entered batches only. Mark the whole order ready when done; frozen orders wait for manager approval.');
+ }
  const manager=['owner','manager'].includes(data.role);$('notify').checked=data.notify;
  const title=({owner:t('老板驾驶舱','Owner cockpit'),manager:t('店长指挥台','Manager command'),cashier:t('收银台','Cashier desk'),waiter:t('服务员 · 订单与上桌','Waiter · Orders & serving'),cashier_waiter:t('收银兼服务员 · 双模式','Cashier & waiter · Dual mode'),kitchen:t('厨房 KDS 出餐屏','Kitchen KDS')})[data.role];
  if(title)$('workspaceTitle').textContent=title;

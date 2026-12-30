@@ -217,6 +217,10 @@ html,body{overflow-x:clip}
 .res-stepper button:last-child{background:var(--brand);border-color:var(--brand);color:#fff}
 .res-stepper b{min-width:52px;text-align:center;font-size:16px}
 .res-times{display:flex;flex-wrap:wrap;gap:8px}
+.res-group{flex:1 1 100%}
+.res-group + .res-group{margin-top:6px}
+.res-group-title{font-size:13px;font-weight:700;letter-spacing:.04em;color:var(--brand);margin:2px 0 8px}
+.res-times-row{display:flex;flex-wrap:wrap;gap:8px}
 .res-time{min-width:76px;padding:11px 8px;border:1.5px solid var(--line);border-radius:11px;background:var(--card);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
 .res-time.active{background:var(--brand);border-color:var(--brand);color:#fff}
 .res-time.full{opacity:.45;text-decoration:line-through;cursor:not-allowed}

@@ -701,9 +701,13 @@ function renderTimeChips(form,times,selected){
  /* 只展示营业窗口内时段（服务端 inHours）；旧响应无此字段时不过滤。窗口内订满的仍以禁用态展示。 */
  const shown=times.filter(slot=>slot.inHours!==false);
  if(!shown.length){host.innerHTML='<span class="muted">'+T('No bookable times for this selection. Try another date or contact us.','该日期暂无可订时段，可换一天或联系餐厅。')+'</span>';return}
- host.innerHTML=shown.map(slot=>slot.available
+ const chip=slot=>slot.available
   ?'<button type="button" class="res-time'+(slot.time===selected?' active':'')+'" data-res-time="'+slot.time+'" '+actionAttrs(['resTime',slot.time])+'>'+slot.time+'</button>'
-  :'<button type="button" class="res-time full" disabled aria-disabled="true">'+slot.time+'</button>').join('');
+  :'<button type="button" class="res-time full" disabled aria-disabled="true">'+slot.time+'</button>';
+ /* 午/晚市分组：17:00 为界（Beta 2026-12-30 拍板），两市均可订；分组标题渲染，时段仍只取营业窗口内。 */
+ const lunch=shown.filter(slot=>slot.time<'17:00'),dinner=shown.filter(slot=>slot.time>='17:00');
+ const group=(title,rows)=>rows.length?'<div class="res-group"><div class="res-group-title">'+title+'</div><div class="res-times-row">'+rows.map(chip).join('')+'</div></div>':'';
+ host.innerHTML=group(T('Lunch','午市 · Lunch'),lunch)+group(T('Dinner','晚市 · Dinner'),dinner);
 }
 function reservePage(){
  const d=S.bookingDraft;
@@ -853,7 +857,7 @@ function requestCard(o,i,type,detail){
  ${o.fulfil?(o.feePending?'':'<b>'+T('Total','总额')+' · '+amount(o.total_fils)+'</b>'):'<b>'+Number(o.guests)+T(' guests',' 位')+'</b>'}
  ${o.mode==='live'&&o.fulfil?({collected:T(' · Receipt recorded',' · 已登记收款'),refunded:T(' · Refunded',' · 已退款')})[o.payment_status]||'':''}
  ${o.staff_note?'<p>'+E(o.staff_note)+'</p>':''}
- ${o.cancel_requested_at?'<p class="status-banner" role="status"><strong>'+T('Cancellation requested · awaiting manager approval','已申请取消 · 等待店长/老板确认')+'</strong></p>'+(detail?'<div class="cancel-pending"><p>'+T('Your order is paused while the restaurant reviews the request. If it is not approved, the order resumes its previous step. The result will arrive by Telegram.','订单处理已暂停，等待餐厅审批。若未通过，订单将恢复到申请前状态。审批结果会通过 Telegram 通知你。')+'</p>'+(o.cancel_requested_at?'<p class="small">'+T('Requested ','申请时间 ')+E(String(o.cancel_requested_at).replace('T',' ').slice(0,16))+'</p>':'')+contactLinks()+'</div>':''):
+ ${o.cancel_requested_at?'<p class="status-banner" role="status"><strong>'+T('Cancellation requested · awaiting manager approval','已申请取消 · 等待店长/老板确认')+'</strong></p>'+(detail?'<div class="cancel-pending"><p>'+T('Your order is paused while the restaurant reviews the request. If it is not approved, the order resumes its previous step. The result will arrive by Telegram.','订单处理已暂停，等待餐厅审批。若未通过，订单将恢复到申请前状态。审批结果会通过 Telegram 通知你。')+'</p>'+(o.cancel_requested_at?'<p class="small">'+T('Requested ','申请时间 ')+E(new Date(Number(o.cancel_requested_at)).toLocaleString(S.lang==='zh'?'zh-CN':'en-GB',{timeZone:'Asia/Dubai',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}))+'</p>':'')+contactLinks()+'</div>':''):
    (type==='order'&&['submitted','reviewed','preparing','ready'].includes(o.status)&&!o.delivered_at)?btn(T('Request cancellation','申请取消'),['updateRequest',type,i],'outline'):
    (type==='reservation'&&o.status==='submitted')?btn(T('Cancel booking','取消预约'),['updateRequest',type,i],'outline'):
    (type==='reservation'&&o.status==='reviewed')?btn(T('Request cancellation','申请取消预约'),['updateRequest',type,i],'outline'):''}
