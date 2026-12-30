@@ -194,7 +194,10 @@
     if(!renderShell(me))return;
     paintBadges(me.staff.role);
   }
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+  /* v83：脚本标签已前移到 <body> 后第一位（各管理页统一），body 存在即刻同步建壳，
+     不再等 DOMContentLoaded——录屏实证旧口径下外壳最后才蹦出、切页整页重排。
+     init() 在首个 await 前先用会话缓存 renderShell，外壳成为首绘的一部分。 */
+  if(document.body)init();else document.addEventListener('DOMContentLoaded',init);
   paintOffline();
 
   /* v70 统一语言机制：偏好存 localStorage hpLang；[data-zh][data-en] 单语切换。

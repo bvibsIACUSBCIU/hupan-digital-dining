@@ -431,7 +431,7 @@ function drawCockpit(){
   +'<article class="hp-kpi" data-hero="true"><small>'+t('今日净收','Net today')+' · AED</small><strong>'+money(today.net_fils)+'</strong><p>'+esc(today.day)+' · '+t('有效无差额小票 − 当日登记退款','Balanced receipts − refunds recorded today')+'</p></article>'
   +'<article class="hp-kpi"><small>'+t('今日订单','Orders today')+'</small><strong>'+today.orders+'</strong><p>'+t('不含已取消/已拒绝，不是已结单数','Excludes cancelled/declined; not a settled count')+'</p></article>'
   +'<article class="hp-kpi"><small>'+t('平均每单','Avg per order')+'</small><strong>'+money(today.avg_fils)+'</strong><p>'+t('按订单金额 ÷ 订单数','Order amount ÷ orders')+'</p></article>'
-  +'<a class="hp-kpi" href="/tables" style="text-decoration:none"><small>'+t('在用桌台','Tables in use')+'</small><strong data-cockpit-tables>—</strong><p data-cockpit-tables-note>'+t('读取桌台中…','Loading tables…')+'</p></a>'
+  +'<a class="hp-kpi" href="/tables" style="text-decoration:none"><small>'+t('在用桌台','Tables in use')+'</small><strong data-cockpit-tables>—</strong><p data-cockpit-tables-note>—</p></a>'
   +'</div>'
   +'<div class="hp-cockpit-cols"><div class="hp-cockpit-main"><h3>'+t('最新订单','Latest orders')+'</h3>'+latest+'</div>'
   +'<div class="hp-todo-list"><h3>'+t('异常与待办（本页计数，每页 50 单）','Exceptions & to-dos (this page, 50 orders)')+'</h3>'

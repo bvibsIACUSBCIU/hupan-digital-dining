@@ -110,7 +110,7 @@ function qAnswer(item,current,index){
  const times=current&&item.booking?.times;
  return `<article class="q-turn" ${current?'id="qreply" aria-live="polite"':''}>
   <div class="qq">${E(item.message)}</div>
-  <div class="q-model-reply">${waiting?T('Checking…','正在查询…'):item.reply?qMarkdown(item.reply):E(error)}</div>
+  <div class="q-model-reply">${waiting?'<span class="hp-spinner hp-spinner-sm" aria-hidden="true"></span>':item.reply?qMarkdown(item.reply):E(error)}</div>
   ${waiting?'':qDishCards(item,index)}${item.sources?.length?'<small class="q-source">'+T('References · ','参考资料 · ')+item.sources.map(E).join(' / ')+'</small>':''}
   ${times?.length?`<div class="qs q-times">${times.map((time,i)=>btn(E(time),['chooseQTime',i],'outline')).join('')}</div>
     <small>${T('Select a time to review your request.','点选时间，进入订位页核对。')}</small>`:''}

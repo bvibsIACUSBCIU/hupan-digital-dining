@@ -82,7 +82,7 @@ function tableInfo(){
   '<div class="bind-inline"><input id="bind-inline-input" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="'+T('Enter or paste the table code','输入或粘贴桌码')+'" aria-label="'+T('Table code','桌码')+'" value="'+E(bindTableDraft)+'">'+
   '<button type="button" class="btn primary bind-bar-btn" data-bind-bar-btn '+actionAttrs('bindBarPrimary')+'>'+E(bindBarLabel())+'</button></div>'+
   '<button type="button" class="bind-more" '+actionAttrs('openBindSheet')+'>'+T('More ways to bind','更多绑定方式')+'</button></div>';
- const state=tableLoading||!identityReady?T('Checking your table…','正在确认桌台…'):
+ const state=tableLoading||!identityReady?'<span class="hp-spinner hp-spinner-sm" aria-hidden="true"></span>':
   tableEnded?T('This visit has ended. Ask staff for the current QR code.','本轮用餐已结束，请向服务员获取当前桌码。'):
   !table?T('Table code unavailable. Ask staff or refresh.','桌码暂不可用，请联系服务员或刷新。'):
   !table.open?T('Ask staff to open the table','请联系服务员开台'):
@@ -202,8 +202,8 @@ function catalogNotice(){
  const retry=()=>S.page==='menu'?'<button type="button" class="btn outline" data-menu-retry>'+T('Try again','重新加载')+'</button>':btn(T('Try again','重新加载'),'refreshCatalog','outline');
  if(!catalogReady){
   if(catalogError)return '<div class="panel error-state" role="alert"><p>'+T('Menu could not be loaded.','菜单暂时无法加载。')+'</p>'+catalogDiagnostics()+retry()+contactLinks()+'</div>';
-  const loading=catalogSlow?T('Connection is slow. Still trying to load the menu…','网络较慢，正在重试加载菜单…'):T('Checking today’s menu…','正在确认今日菜单…');
-  return '<div class="panel blank loading-state" role="status"><span class="loading-dot"></span><p>'+loading+'</p></div>';
+  /* v83：加载中只用品牌转圈承接，不再出文字占位（慢网诊断仍在错误态呈现）。 */
+  return '<div class="panel blank loading-state" role="status" aria-label="Loading"><span class="hp-spinner"></span></div>';
  }
  if(referenceCatalog())return '<div class="notice" role="status">'+
   T('Showing the printed menu. Prices and availability are for reference. You can save dishes to your basket while we check today’s menu.','当前显示纸质菜单，价格和供应仅供参考。确认今日菜单期间可先把菜品加入购物车。')+

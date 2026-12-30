@@ -318,7 +318,7 @@ async function retryTelegramSignIn(){
  await resolveIdentity(web,session,false);
 }
 function telegramSignInNotice(){
- if(!identityReady)return '<p role="status">'+T('Checking your sign-in…','正在确认登录状态…')+'</p>';
+ if(!identityReady)return '<div class="hp-spinbox" role="status" aria-label="Loading"><span class="hp-spinner"></span></div>';
  if(!telegramSignInFailed)return '';
  return '<p role="alert">'+T('Telegram could not sign you in automatically. Retry or use a Hu Pan code.','Telegram 自动登录未完成，请重试或使用湖畔登录码。')+'</p>'+
   btn(T('Retry Telegram sign-in','重试 Telegram 登录'),"retryTelegramSignIn",'outline');
@@ -383,7 +383,7 @@ const stories=[
 function loginPageHTML(){
  return back(S.profileReturn==='member'?'home':S.profileReturn)+pageHeading(T('Your dining account','您的餐饮账户'))+
  (identityReady?telegramSignInNotice():'')+
- '<div class="panel blank" id="guestCode">'+T('Connecting…','正在连接…')+'</div>'+
+ '<div class="panel blank" id="guestCode"><span class="hp-spinner" aria-hidden="true"></span></div>'+
  btn(T('Continue browsing','继续浏览'),['go','home'],'outline',true)+
  '<div class="panel blank"><h2>'+T('No Telegram?','没有 Telegram？')+'</h2>'+contactLinks()+'</div>';
 }

@@ -198,24 +198,35 @@ function drawFilterChips(){
   }));
  }
 }
-async function refresh(note=''){
+function applyTables(data){
+ tables=data.tables.sort((a,b)=>a.area.localeCompare(b.area)||a.id.localeCompare(b.id,undefined,{numeric:true}));
+ canConfigure=data.canConfigure;
+ const previous=$('area').value;
+ $('area').replaceChildren(new Option(t('全部区域','All areas'),''),...[...new Set(tables.map(r=>r.area))].map(a=>new Option(a,a)));
+ if(tables.some(r=>r.area===previous))$('area').value=previous;
+ $('board').hidden=false;
+ $('login').hidden=true;
+ $('create').hidden=$('print').hidden=!canConfigure;
+ $('import').hidden=!canConfigure;
+ drawDualTables();draw();drawPlan();
+}
+async function refresh(note='',opts={}){
  if(busy||panel.open)return;
  busy=true;
  $('refresh').disabled=true;
  $('board').inert=true;
+ /* v83：首屏外壳与筛选静态先行、网格由 HTML 内置 spinner 承接；SWR 先用 60 秒
+    缓存秒开再以服务端结果替换；已有快照时刷新只挂状态行小转圈（自动刷新 quiet
+    不挂），不再整页 hidden 闪空、不再文字占位。 */
+ if(!tables.length){
+  const cached=window.hpCache?.get('tables');
+  if(cached)applyTables(cached);
+ }else if(!opts.quiet)window.hpSpin?.show($('status'),{inline:true});
  try{
   const data=await api();
-  tables=data.tables.sort((a,b)=>a.area.localeCompare(b.area)||a.id.localeCompare(b.id,undefined,{numeric:true}));
-  canConfigure=data.canConfigure;
-  const previous=$('area').value;
-  $('area').replaceChildren(new Option(t('全部区域','All areas'),''),...[...new Set(tables.map(r=>r.area))].map(a=>new Option(a,a)));
-  if(tables.some(r=>r.area===previous))$('area').value=previous;
-  $('board').hidden=false;
-  $('login').hidden=true;
-  $('create').hidden=$('print').hidden=!canConfigure;
-  $('import').hidden=!canConfigure;
+  window.hpCache?.set('tables',data);
+  applyTables(data);
   lastOkAt=Date.now();
-  drawDualTables();draw();drawPlan();
   const clock=new Date().toLocaleTimeString('en-GB',{timeZone:'Asia/Dubai'});
   message(note||t('迪拜时间 '+clock+' 更新','Updated '+clock+' Dubai time'))
  }catch(err){
@@ -223,15 +234,21 @@ async function refresh(note=''){
    /* 刷新失败保留快照并标时间，写操作前服务端 version 仍会复核。 */
    const when=lastOkAt?new Date(lastOkAt).toLocaleTimeString('en-GB',{timeZone:'Asia/Dubai'}):'—';
    message(t('刷新失败，显示上次快照（迪拜 '+when+'）。'+describe(err.message),'Refresh failed; showing snapshot ('+when+' Dubai). '+describe(err.message)),true);
-  }else{
+  }else if(['staff_login_required','staff_permission_denied'].includes(err.message)){
    tables=[];visible=[];canConfigure=false;
    $('grid').replaceChildren();
    $('board').hidden=$('create').hidden=$('print').hidden=true;
-   $('login').hidden=!['staff_login_required','staff_permission_denied'].includes(err.message);
+   $('login').hidden=false;
+   message(describe(err.message),true)
+  }else{
+   /* v83：无快照的首拉失败也不整页藏起——外壳保留，网格区落错误说明。 */
+   tables=[];visible=[];canConfigure=false;
+   $('grid').replaceChildren(node('p',describe(err.message),'empty'));
    message(describe(err.message),true)
   }
  }finally{
-  busy=false;$('board').inert=false;$('refresh').disabled=false
+  busy=false;$('board').inert=false;$('refresh').disabled=false;
+  window.hpSpin?.hide($('status'))
  }
 }
 function dialog(action,r){
@@ -303,7 +320,7 @@ function policyForm(r){
 async function historyFor(r){
  dialog('history',r);
  $('confirm').hidden=true;
- const log=node('div',t('正在读取…','Loading…'));
+ const log=node('div');log.innerHTML=window.hpSpin?.html||'';
  fields.append(log);
  try{
   const {events}=await api('/history?id='+encodeURIComponent(r.id));
@@ -507,5 +524,5 @@ window.hpAuth.verify().then(res=>res.ok?res.body:null).then(x=>{
 for(const id of ['query','state','area'])$(id).addEventListener('change',saveTablesContext);
 if(window.top===window){
  refresh();
- setInterval(()=>{if(!document.hidden&&!$('board').hidden&&!document.activeElement?.matches('input,select,button'))refresh()},15000)
+ setInterval(()=>{if(!document.hidden&&!$('board').hidden&&!document.activeElement?.matches('input,select,button'))refresh('',{quiet:true})},15000)
 }else message(t('请单独打开员工页面。','Open the staff page in its own tab.'),true);

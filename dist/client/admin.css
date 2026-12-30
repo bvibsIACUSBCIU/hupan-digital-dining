@@ -322,3 +322,23 @@ dialog::backdrop{background:rgb(18 35 30/.5);backdrop-filter:blur(2px)}
 .hp-auth-skeleton p{margin:0;color:var(--hp-muted);font-size:14px}
 html.hp-preverified .hp-auth-skeleton{display:none!important}
 html.hp-preverified #locked{display:none!important}
+
+/* ===== v83 丝滑切换（Beta 2026-12-31 录屏反馈）：统一品牌 spinner + 外壳首绘预留 =====
+   根因：各页数据区用文字版「正在加载…」占位、内容容器整页 hidden 到数据返回才整块出现；
+   岗位外壳（role-nav）等 DOMContentLoaded 后才注入，切页时旧顶栏先闪、外壳几何
+   （body padding）后生效，录屏可见侧栏消失、顶栏塌陷、标题与控件重叠、内容分段蹦入。
+   修法：1) 全站统一品牌转圈（深绿轨+金弧），数据区只许 spinner 承接，禁止文字加载占位；
+   2) auth-gate 在 <head> 同步给 <html> 加 hp-shell-site：旧顶栏首绘即隐藏（外壳接管后
+   本就隐藏），不再漂移闪现；3) 命中会话缓存（hp-preverified）时按外壳几何预留空间，
+   外壳插入前后布局零位移；4) role-nav 改到 <body> 后立即同步建壳（见 role-nav.js）。 */
+.hp-spinner{width:34px;height:34px;flex:none;border-radius:50%;border:3px solid rgb(36 56 47/.16);border-top-color:var(--hp-gold);border-right-color:var(--hp-pine);animation:hp-spin-rot .8s linear infinite}
+.hp-spinner-sm{width:16px;height:16px;border-width:2px}
+@keyframes hp-spin-rot{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.hp-spinner{animation-duration:1.8s}}
+.hp-spinbox{display:flex;align-items:center;justify-content:center;padding:44px 16px}
+.hp-spin-inline{display:inline-flex;vertical-align:-3px;padding:0 0 0 8px}
+.hp-spin-overlay{position:absolute;inset:0;align-items:flex-start;padding-top:64px;background:rgb(245 244 236/.55);z-index:5}
+.hp-spin-host{position:relative}
+html.hp-shell-site .hp-legacy-nav{display:none!important}
+@media(min-width:861px){html.hp-preverified body{padding-left:var(--hp-nav-w)}}
+@media(max-width:860px){html.hp-preverified body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}}

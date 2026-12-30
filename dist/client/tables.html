@@ -5,10 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <title>湖畔 HU PAN · 桌台管理 / Tables</title><link rel="icon" type="image/png" sizes="32x32" href="/assets/logo.png"><link rel="icon" type="image/png" sizes="192x192" href="/assets/logo.png"><link rel="apple-touch-icon" sizes="180x180" href="/assets/logo.png">
-<link rel="stylesheet" href="/tables.css?v=82"><link rel="stylesheet" href="/admin.css?v=82">
-<script src="/confirm-modal.js?v=82"></script><script type="module" src="/tables.js?v=82"></script>
-<script src="/auth-gate.js?v=82"></script></head>
+<link rel="stylesheet" href="/tables.css?v=83"><link rel="stylesheet" href="/admin.css?v=83">
+<script src="/confirm-modal.js?v=83"></script><script type="module" src="/tables.js?v=83"></script>
+<script src="/auth-gate.js?v=83"></script></head>
 <body>
+<script src="/role-nav.js?v=83"></script>
 <header>
  <strong class="hp-legacy-nav">HU PAN　湖畔</strong>
  <a class="hp-legacy-nav" href="/operations" data-zh="运营中心" data-en="Operations">运营中心</a>
@@ -28,9 +29,9 @@
    <button id="viewPlan" aria-pressed="false" data-zh="平面图" data-en="Floor plan">平面图</button>
   </span>
  </div>
- <p id="status" role="status" aria-live="polite">正在读取桌台…</p>
+ <p id="status" role="status" aria-live="polite"></p>
  <a hidden id="login" target="_blank" rel="noopener" href="/staff-login?next=tables" data-zh="员工登录后，返回此页刷新" data-en="Sign in as staff, then return and refresh">员工登录后，返回此页刷新</a>
- <section id="board" class="table-board" hidden>
+ <section id="board" class="table-board">
   <div class="row filters">
    <div id="areaTabs" class="hp-tabs" role="group" aria-label="区域"></div>
    <div id="stateChips" class="hp-chips" role="group" aria-label="状态"></div>
@@ -49,7 +50,7 @@
    <span id="counts"></span>
   </div>
   <div class="table-main">
-   <div id="grid"></div>
+   <div id="grid"><div class="hp-spinbox" role="status" aria-label="Loading"><span class="hp-spinner"></span></div></div>
    <aside id="tableDetail" class="table-detail" hidden aria-label="桌台详情"></aside>
   </div>
   <div id="planWrap" hidden>
@@ -93,5 +94,5 @@
  <div id="importResult"></div>
 </dialog>
 <div id="paper"></div>
-<script src="/role-nav.js?v=82"></script></body>
+</body>
 </html>

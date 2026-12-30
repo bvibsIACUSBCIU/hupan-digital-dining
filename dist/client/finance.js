@@ -58,16 +58,28 @@ function render(){
 }
 async function sync(){
   const q=new URLSearchParams({mode:$('mode').value,from:$('from').value,to:$('to').value});
-  notice(t('正在读取…','Loading…'));
+  /* v83：首屏外壳静态先行、汇总区 spinner 承接（HTML 内置）；切账本/日期时旧数据
+     保留 + 状态行小转圈，不再整页文字「正在读取…」。SWR：同参数 60 秒缓存先渲染。 */
+  const cacheKey='fin:'+q.toString();
+  if(!data){
+    const cached=window.hpCache?.get(cacheKey);
+    if(cached){data=cached;$('mode').value=data.mode;$('from').value=data.from;$('to').value=data.to;render()}
+  }else{
+    notice('');window.hpSpin?.show($('notice'),{inline:true});
+  }
   try{
     const res=await fetch(API+'?'+q,{headers:{accept:'application/json'}});
     const body=await res.json().catch(()=>null);
     if(res.status===401){$('login').hidden=false;$('book').hidden=true;notice(t('请先登录员工后台。','Sign in to the staff portal first.'),true);return}
     if(!res.ok||!body)throw Error(body?.error||res.status);
-    data=body;$('login').hidden=true;$('book').hidden=false;notice('');
+    data=body;window.hpCache?.set(cacheKey,body);
+    $('login').hidden=true;$('book').hidden=false;notice('');
     $('mode').value=data.mode;$('from').value=data.from;$('to').value=data.to;
     render();
-  }catch(e){notice(t('读取失败：','Failed to load: ')+e.message,true)}
+  }catch(e){
+    if(!data)$('kpis').replaceChildren(el('p',t('暂无数据。','No data.')));
+    notice(t('读取失败：','Failed to load: ')+e.message,true);
+  }finally{window.hpSpin?.hide($('notice'))}
 }
 /* B-03：切换走 hpI18n.set（持久化 + 广播 hp-lang-change）；静态文案由 hpI18n.apply
    按 [data-zh][data-en] 交换，本页只重渲染动态部分，账本/日期范围状态不丢。 */

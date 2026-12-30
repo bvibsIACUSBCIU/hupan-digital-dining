@@ -9,6 +9,14 @@
 
 ## 本次 AI 维护更新
 
+### 2026-12-31 v83 双端丝滑切换（Beta 2026-12-31 02:34 截图 + 02:37 录屏反馈；资源钉 82→83）
+
+- 录屏四点根因与对应修法：①点桌台管理瞬间侧栏消失、顶栏塌成深绿横条、EN 漂移——岗位外壳（role-nav）原在页尾、等 DOMContentLoaded 才注入，旧顶栏（.hp-legacy-nav）在此之前可见且 body 无外壳几何预留；修法：role-nav 脚本前移到 `<body>` 后第一位且 body 存在即同步 init 建壳，auth-gate 首绘给 `<html>` 加 `hp-shell-site`（CSS 首绘即隐藏旧顶栏）+ `hp-preverified` 时按外壳几何预留 padding（桌面左 224px/手机底部），外壳插入前后零位移。②桌台页标题与按钮重叠——同①的几何后生效所致，随①消除；桌台板改为静态先行 + 网格 spinner。③operations 先空白一行「正在验证 Telegram 管理员身份…」再分三段蹦入——状态行文字占位 + 工作区整块 hidden + 外壳最后注入；修法：状态行清空、订单列表区内置 spinner、外壳同步先行（数据仍为单个 overview 请求整块 draw）。④settlement 首绘顶栏错位、launch#loyalty 闪「正在验证员工权限…」——同①③；收银改为静态 #bookSpin 承接首拉、同步期间不再整本 hidden；launch 状态行清空 + #launchSpin 承接验证期。
+- 统一加载组件：`admin.css` 新增 `.hp-spinner`（深绿轨+金弧，34px/16px 两档）与 `.hp-spinbox/.hp-spin-overlay/.hp-spin-inline`；`auth-gate.js` 新增 `hpSpin`（show/hide/wrap，默认 150ms 延迟防闪）与 `hpCache`（sessionStorage `hpDataCacheV1`，默认 TTL 60 秒，只存业务列表数据、绝不存权限，退出登录经 hpAuth.clear() 连带清除）。各页文字占位清零：reservations（#message「正在加载」+ #board 整页 hidden）、finance（「正在读取…」+ #book hidden）、settlement（「正在核对…」+ 同步中整本 hidden）、tables（「正在读取桌台…」+ 历史弹窗「正在读取…」）、audit（「正在验证老板/店长权限…」+ 面板 hidden）、launch（「正在验证员工权限…」+ 菜单历史「读取中…」）、marketing（「正在验证员工身份…」/「正在读取频道状态…」，且活动与图片改并行拉取）、operations（状态行 + KPI「读取桌台中…」）、staff（状态行）；三页 authSkeleton 的文字条统一换品牌转圈。
+- SWR 接线：reservations 按 `res:<date>:<offset>`、finance 按 `fin:<参数>`、tables 按 `tables` 缓存最近响应，命中先渲染秒开、服务端结果回来替换并回写缓存；预约写后/手动刷新/分配前重查走 bust 跳过缓存渲染，桌台 15 秒自动刷新走 quiet 不挂转圈。服务端预约 overview 本已 Promise.all 并行，无串行可改；营销 status→campaigns→images 串行链已改并行（campaigns 与 images）。
+- 顾客端同口径：`style.css` 新增同款 `.hp-spinner/.hp-spinbox`（复用既有 hp-spin keyframes）；菜单目录等待面板改纯转圈（保留 .loading-state 类供 index.html 看门狗识别）、桌台确认改行内小转圈、账号登录确认与登录码「正在连接」改转圈、青瓷等待回复改小转圈、App 启动页改转圈 + 视觉隐藏文案。目录 SWR 沿用既有机制（服务端内嵌目录或 localStorage 快照同步先行 + refreshCatalog 后台刷新，90 秒内不重拉），未改其口径；切页不丢购物车口径与 v82 一致（SPA 内视图切换、本次未动购物车状态）。
+- 回归：新增 `tests/v83-smooth-test.mjs`（spinner/外壳预留静态口径、role-nav 前移位置、文字占位清零清单、外壳静态先行、SWR 接线、hpSpin/hpCache vm 行为、顾客端口径）；全量测试绿（见提交说明）。双端 GUI 实测（VM Telegram + Mac 逐页连点截图）由总控另行安排：验收要点为切换全程侧栏/顶栏不消失不漂移、中间态只有转圈、operations/launch 列首批必验、顾客端底部导航逐页 + 切页不丢购物车。
+
 ### 2026-12-31 v82 顾客端干净路由（Beta 2026-12-31 02:29 要求；已合入 main，资源钉已 bump 81→82）
 
 - 路由映射：home `/`、menu `/menu`、reserve `/reserve`、青瓷（ai）`/qingci`、我的（member）`/account`、cart `/cart`、checkout `/checkout`、orders `/orders`；子状态复用主视图路径（detail→/menu、login→/account、order→/orders、tea→/reserve、sandbox→/checkout），子状态仍由 history.state 携带。
