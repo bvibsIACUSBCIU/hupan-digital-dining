@@ -4,6 +4,7 @@
 
 - 线上地址：<https://hupan.getlantis.ai>（当前为**测试环境**，域名与数据均为测试用途，正式对外前需清理测试数据）
 - 顾客入口：Telegram Bot 小程序（桌码为 `t.me` startapp 深链，旧 `?table=` 链接兼容）
+- 顾客端干净路由（v82，待合并）：每个视图可直达/分享——首页 `/`、点餐 `/menu`、预订 `/reserve`、青瓷 `/qingci`、我的 `/account`、购物车 `/cart`、结算 `/checkout`、我的订单 `/orders`；旧 `?view=` 与 `#hp-menu` 链接继续兼容
 - 员工入口：`/staff-login`（用授权 Telegram 账号向 Bot 发送 `/stafflogin` 取码登录）
 - 当前版本：前端资源 v81（2026-12-31；要点见下「v81 行为变更」，其前为 v80）
 

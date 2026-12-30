@@ -21,9 +21,14 @@ import {brandApi} from './brand.js';
 const enc=new TextEncoder(),dec=new TextDecoder();
 const json=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store',...extra}});
 const bad=(code,status=400)=>json({ok:false,error:code},status);
+/* 顾客端干净路由：每个视图一个可直达/可分享的路径，全部由同一个 SPA 入口
+   承接（guestApp 按路径无关地取根文档，再由前端按 pathname 定位视图）。
+   与管理端独立页面（/tables、/reservations 等）不重名。 */
+const CUSTOMER_ROUTES=new Set(['/menu','/reserve','/qingci','/account','/cart','/checkout','/orders']);
 async function guestApp(r,e){
  // Static HTML validators cannot validate the live catalog inserted into the page.
- const asset=await e.ASSETS.fetch(new Request(r.url));
+ // 干净路由本身没有对应静态文件，统一取根文档资产。
+ const asset=await e.ASSETS.fetch(new Request(new URL('/',r.url)));
  if(asset.status!==200||!asset.headers.get('content-type')?.startsWith('text/html'))return asset;
  let timer;
  const {source,catalog}=await Promise.race([
@@ -62,7 +67,7 @@ const tooMany=windowMs=>json({ok:false,error:'rate_limited'},429,{'retry-after':
 async function handler(r,e,execution){
  const SITE=typeof e.SITE==='string'?e.SITE.replace(/\/$/,''):'';
  if(!SITE)return bad('site_not_configured',503);
- const menuButtons=[[{text:'Open Hu Pan · 打开湖畔',web_app:{url:SITE+'/?from=tg'}}],[{text:'Menu · 菜单',web_app:{url:SITE+'/?from=tg&view=menu'}},{text:'Reserve · 订位',web_app:{url:SITE+'/?from=tg&view=reserve'}}],[{text:'Qingci · 青瓷管家',web_app:{url:SITE+'/?from=tg&view=ai'}},{text:'Orders · 我的订单',web_app:{url:SITE+'/?from=tg&view=orders'}}],[{text:'WhatsApp · 人工服务',url:'https://wa.me/971585886266?text=Hello%20HU%20PAN'}]];
+ const menuButtons=[[{text:'Open Hu Pan · 打开湖畔',web_app:{url:SITE+'/?from=tg'}}],[{text:'Menu · 菜单',web_app:{url:SITE+'/menu?from=tg'}},{text:'Reserve · 订位',web_app:{url:SITE+'/reserve?from=tg'}}],[{text:'Qingci · 青瓷管家',web_app:{url:SITE+'/qingci?from=tg'}},{text:'Orders · 我的订单',web_app:{url:SITE+'/orders?from=tg'}}],[{text:'WhatsApp · 人工服务',url:'https://wa.me/971585886266?text=Hello%20HU%20PAN'}]];
  const u=new URL(r.url),p=u.pathname;
  if(r.method==='POST'&&p.startsWith('/api/')&&!p.startsWith('/api/telegram/webhook')){
   const ipRule=IP_LIMITS[p];
@@ -198,7 +203,7 @@ async function handler(r,e,execution){
  }
  if(p.startsWith('/api/telegram/'))return bad('not_found',404);
  if(!e.ASSETS)return new Response('Site assets unavailable',{status:503});
- if(r.method==='GET'&&(p==='/'||p==='/index.html'))return guestApp(r,e);
+ if(r.method==='GET'&&(p==='/'||p==='/index.html'||CUSTOMER_ROUTES.has(p)))return guestApp(r,e);
  const versionedScript=p.match(/^\/v\d+\/(app\.js|dining\.js)$/);
  if(versionedScript&&(r.method==='GET'||r.method==='HEAD'))return e.ASSETS.fetch(new Request(new URL('/'+versionedScript[1],u),r));
  return e.ASSETS.fetch(r);
