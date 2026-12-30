@@ -1,9 +1,12 @@
 'use strict';
 const $=id=>document.getElementById(id),status=$('launchStatus'),escapeHTML=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const money=v=>'AED '+(Number(v||0)/100).toFixed(2);let role,config,menu=[],ledger=[];
+/* B-04：动态文案按统一语言机制 hpI18n 取当前语言单语显示，不再中英并排。 */
+const langIsEn=()=>window.hpI18n?.lang==='en';
+const catName=c=>langIsEn()?(c.nameEn||c.nameZh):(c.nameZh||c.nameEn);
 async function api(p,body){const r=await fetch('/api/operations/launch/'+p,body===undefined?{}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error||'request_failed');return j}
 function inform(msg){status.textContent=msg}
-const message=e=>({open_orders:'请先暂停接单，待正式订单处理完毕后再切换演练。',staff_permission_denied:'当前角色无权执行此操作；退款仅限店长或老板。',launch_requirements:'正式模式缺少已核定菜品、桌位、双语条款或餐厅确认。',active_booking_conflict:'存在未来已确认预约，暂不能调整桌位或时段长度。',product_conflict:'菜品或库存已发生变化，请刷新后重新编辑。',settlement_conflict:'订单非正式、金额不一致、已入账或状态不符合。',invalid_settings:'请检查营业时段、桌位与费用。',invalid_import:'请检查 JSON 数组、菜品内容、重复编号和文件大小（最多 1 MB）。',invalid_wait:'请完整填写等待时间范围，最短时间不能超过最长时间。',invalid_product:'请检查编号、中英文名称、售价及数量。',staff_permission_denied:'权限不足。'})[e.message]||'操作未完成 / Request failed: '+e.message;
+const message=e=>({open_orders:'请先暂停接单，待正式订单处理完毕后再切换演练。',staff_permission_denied:'当前角色无权执行此操作；退款仅限店长或老板。',launch_requirements:'正式模式缺少已核定菜品、桌位、双语条款或餐厅确认。',active_booking_conflict:'存在未来已确认预约，暂不能调整桌位或时段长度。',product_conflict:'菜品或库存已发生变化，请刷新后重新编辑。',settlement_conflict:'订单非正式、金额不一致、已入账或状态不符合。',invalid_settings:'请检查营业时段、桌位与费用。',invalid_import:'请检查 JSON 数组、菜品内容、重复编号和文件大小（最多 1 MB）。',invalid_wait:'请完整填写等待时间范围，最短时间不能超过最长时间。',invalid_product:'请检查编号、中英文名称、售价及数量。',staff_permission_denied:'权限不足。'})[e.message]||(langIsEn()?'Request failed: '+e.message:'操作未完成：'+e.message);
 function choosePanel(panel){for(const el of document.querySelectorAll('.launch-panel'))el.hidden=el.id!==panel;for(const el of document.querySelectorAll('[data-panel]'))el.classList.toggle('selected',el.dataset.panel===panel);if(panel==='finance')location.assign('/finance');if(panel==='crm')loadCRM();if(panel==='loyalty')loadLoyalty()}
 const productForm=$('productForm'),settingsForm=$('settingsForm'),f=(form,k)=>form.elements[k];
 const field=k=>f(productForm,k);
@@ -81,9 +84,11 @@ function showProducts(){
   $('menuCount').textContent='显示 '+list.childElementCount+' / '+menu.length+' 项（含规格和做法）';
 }
 $('menuQuery').oninput=$('menuGroup').onchange=$('menuFilter').onchange=showProducts;
+let menuData=null;
 function loadMenu(a){
+  menuData=a;
   menu=a.products;
-  const groups=new Map(a.categories.map(c=>[c.id,c.nameZh+' / '+c.nameEn]));
+  const groups=new Map(a.categories.map(c=>[c.id,catName(c)]));
   for(const p of menu)if(!groups.has(p.group))groups.set(p.group,p.group+'（旧分类）');
   for(const el of [$('menuGroup'),field('group')]){
     const previous=el.value;
@@ -132,7 +137,7 @@ productForm.onsubmit=async e=>{
     showProducts();
     if(editing===selected){
       editProduct(j.product);
-      $('productNotice').textContent=j.pricePending?'新价格已提交待审：该菜继续按现价对顾客可见，老板/店长核定后切换新价。':j.priceChanged?'新价格已直接生效。':'菜品已保存 / Product saved';
+      $('productNotice').textContent=j.pricePending?'新价格已提交待审：该菜继续按现价对顾客可见，老板/店长核定后切换新价。':j.priceChanged?'新价格已直接生效。':(langIsEn()?'Product saved':'菜品已保存');
     }
   }catch(err){$('productNotice').textContent=message(err)}
   finally{btn.disabled=false}
@@ -185,7 +190,7 @@ settingsForm.onsubmit=async e=>{e.preventDefault();const btn=e.submitter;btn.dis
  if(config&&(x.live!==config.live||x.paused!==config.paused)){
   const scope='正式开关变更范围：新订单/预约将记入'+(x.live?'正式账本':'演练账本')+(x.paused?'，且暂停新申请（已有订单与收银继续）':'，并开放新申请')+'。历史记录不转换。确认保存？';
   if(!await hpConfirm(scope))return;
- }await api('settings',x);await loadSettings();inform('营业配置已保存 / Saved')}catch(e){inform(message(e))}finally{btn.disabled=false}};
+ }await api('settings',x);await loadSettings();inform(langIsEn()?'Settings saved':'营业配置已保存')}catch(e){inform(message(e))}finally{btn.disabled=false}};
 let crmCache=[];
 function drawCRM(){
  const q=($('crmQuery')?.value||'').trim().toLowerCase();
@@ -256,3 +261,5 @@ $('couponForm').onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries
 /* v70 语言切换：静态文案经统一 hpI18n（role-nav）交换并持久化；本页动态文案暂为中文。 */
 (()=>{const b=$('lang');if(!b)return;b.textContent=window.hpI18n?.lang==='en'?'中文':'EN';
  b.onclick=()=>{const next=(window.hpI18n?.lang||'zh')==='zh'?'en':'zh';window.hpI18n?.set(next);b.textContent=next==='en'?'中文':'EN'};})();
+/* B-04：语言切换后分类下拉按新语言重建（loadMenu 保留当前选中分类）。 */
+window.addEventListener('hp-lang-change',()=>{if(menuData)loadMenu(menuData)});

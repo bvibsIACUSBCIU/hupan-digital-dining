@@ -1,7 +1,8 @@
 'use strict';
 const API='/api/operations/settlement';
 const $=id=>document.getElementById(id);
-let en=false, book=null, correction=null, tab='register', busy=false, refundId=null;
+/* B-03：语言取统一机制 hpI18n（localStorage hpLang），跨页一致。 */
+let en=window.hpI18n?.lang==='en', book=null, correction=null, tab='register', busy=false, refundId=null;
 /* 页面内弹窗（confirm-modal.js 须排在本文件之前加载），不用原生 confirm。 */
 const hpConfirm=(m,o)=>window.hpConfirm(m,o);
 /* 从运营页「去收银页登记」跳来时预选该批：/settlement?order=<id> */
@@ -348,20 +349,23 @@ async function sync(body=null){
     if(book&&!$('book').hidden) preview();
   }
 }
-$('lang').onclick=()=>{
-  en=!en;
-  $('lang').textContent=t('English','中文');
+/* B-03：切换走 hpI18n.set（持久化 + 广播）；静态文案由 hpI18n.apply 按 [data-zh][data-en]
+   交换，输入框 placeholder 在此同步；动态部分原地重渲染，账本/营业日/草稿状态不丢。 */
+function applyLang(){
+  $('lang').textContent=en?'中文':'English';
   document.documentElement.lang=en?'en':'zh-Hans';
-  document.querySelectorAll('[data-en]').forEach(node=>{
-    const key=node.tagName==='INPUT'?'placeholder':'textContent';
-    node.dataset.zh??=node[key];
-    node[key]=t(node.dataset.zh,node.dataset.en);
-  });
+  document.querySelectorAll('input[data-zh][data-en]').forEach(node=>{node.placeholder=en?node.dataset.en:node.dataset.zh});
   if(book&&!$('book').hidden){
     renderBatches(new Set(draft().allocations.map(l=>l.order_id)));
     render();
   }
+}
+$('lang').onclick=()=>{
+  const next=en?'zh':'en';
+  if(window.hpI18n)window.hpI18n.set(next);else{en=next==='en';applyLang()}
 };
+window.addEventListener('hp-lang-change',e=>{en=e.detail.lang==='en';applyLang()});
+applyLang();
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>selectTab(b.dataset.tab));
 $('refresh').onclick=$('day').onchange=$('mode').onchange=()=>sync();
 $('register').oninput=preview;
