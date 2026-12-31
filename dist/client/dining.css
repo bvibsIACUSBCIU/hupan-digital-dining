@@ -21,6 +21,9 @@ body.telegram-apple{
 .telegram-apple .shell{min-height:100%;padding-bottom:16px}
 .telegram-apple #app-controls{position:static;width:100%}
 .telegram-apple #live{position:absolute;pointer-events:none}
+/* Software keyboard open (app.js drives body.kb-open): the bottom controls
+   must not float over the form — hide them until the keyboard closes. */
+body.kb-open #app-controls{display:none}
 .telegram-apple :is(a,button,summary){touch-action:manipulation}
 .menu-has-basket:not(.telegram-apple) .shell{padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))}
 .lookup{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}

@@ -9,7 +9,7 @@ function telegramLaunch(web=window.Telegram?.WebApp){
  const initData=telegramParams.get('tgWebAppData')||web?.initData||'';
  const data=new URLSearchParams(initData);
  let user=null;try{user=JSON.parse(data.get('user'))}catch{}
- return {initData,user,start:data.get('start_param')||'',platform:telegramParams.get('tgWebAppPlatform')||web?.platform};
+ return {initData,user,start:data.get('start_param')||'',platform:telegramParams.get('tgWebAppPlatform')||new URLSearchParams(location.search).get('tgWebAppPlatform')||web?.platform};
 }
 function preferredLanguage(){
  const saved=get('language',null);
@@ -332,7 +332,9 @@ function activateTelegram(web){
  setTelegramLayout(telegramLaunch(web).platform);
  try{web.ready?.()}catch{}
  try{if(web.initData&&!document.body.classList.contains('telegram-apple'))web.expand?.()}catch{}
+ try{web.onEvent?.('viewportChanged',()=>syncKeyboardViewport())}catch{}
  syncTelegramBackButton();
+ syncKeyboardViewport();
 }
 function initTelegram(){
  const identity=startTelegram();
@@ -412,7 +414,7 @@ function followTab(event){
  else go(target);
 }
 function drawNav(page){
- if(bar.lang!==S.lang){
+ if(bar.lang!==S.lang||!bar.children.length){
   bar.lang=S.lang;
   bar.innerHTML=nav.map(([key,glyph,en,zh])=>'<a href="'+pageHref(key)+'" data-page="'+key+'">'+icon(glyph)+T(en,zh)+'</a>').join('');
   for(const link of bar.children)link.addEventListener('click',followTab);
@@ -502,7 +504,11 @@ function mountApp(){
  window.addEventListener('online',()=>{updateNetworkStatus();refreshCatalog({force:true})});
  window.addEventListener('pageshow',event=>{if(event.persisted){updateNetworkStatus();refreshCatalog()}});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshCatalog()});
- window.visualViewport?.addEventListener('resize',updateKeyboardViewport);
+ window.visualViewport?.addEventListener('resize',syncKeyboardViewport);
+ window.visualViewport?.addEventListener('scroll',syncKeyboardViewport);
+ document.addEventListener('focusin',()=>{syncKeyboardViewport();clearTimeout(kbTimer);kbTimer=setTimeout(syncKeyboardViewport,320)});
+ document.addEventListener('focusout',()=>{clearTimeout(kbTimer);kbTimer=setTimeout(syncKeyboardViewport,140)});
+ drawNav(S.page);
  if(typeof IntersectionObserver==='function')videoObserver=new IntersectionObserver(entries=>{
   for(const {target,isIntersecting} of entries){
    if(!isIntersecting)continue;
@@ -510,12 +516,43 @@ function mountApp(){
   }
  },{rootMargin:'240px'});
 }
-function updateKeyboardViewport(){
- if(!document.body.classList.contains('telegram-apple'))return;
- const viewport=window.visualViewport;
- const editing=document.activeElement?.matches('input:not([type=checkbox]):not([type=radio]),textarea');
- if(editing&&viewport.scale===1&&viewport.height<window.innerHeight-80)document.body.style.setProperty('--hp-visible-height',Math.floor(viewport.height)+'px');
- else document.body.style.removeProperty('--hp-visible-height');
+/* Keyboard & viewport sync (Telegram WebView, above all iOS). While the
+   software keyboard is up, the layout viewport stays taller than the visible
+   one: the bottom controls then float over the form and the focused field can
+   sit in the invisible strip (Qingci's input was fully covered). We track the
+   real visible height (visualViewport, falling back to Telegram's own metrics
+   and its viewportChanged event), shrink the Apple grid to it via
+   --hp-visible-height, hide the bottom controls (body.kb-open) and scroll the
+   focused field into the visible area. When the keyboard closes, class and
+   variable are removed again, so no stale height or hidden nav can linger. */
+let kbTimer=0,kbScrollTimer=0;
+const editableField=el=>!!el&&!!el.matches&&el.matches('input:not([type=checkbox]):not([type=radio]):not([type=hidden]),textarea,select');
+function focusedField(){return editableField(document.activeElement)?document.activeElement:null}
+function visibleViewportHeight(){
+ const vv=window.visualViewport;
+ if(vv&&vv.scale===1)return vv.height;
+ return window.Telegram?.WebApp?.viewportHeight||window.innerHeight;
+}
+function stableViewportHeight(){
+ const stable=window.Telegram?.WebApp?.viewportStableHeight;
+ if(stable)return stable;
+ const vv=window.visualViewport;
+ return Math.max(window.innerHeight,vv&&vv.scale===1?Math.round(vv.height+vv.offsetTop):0);
+}
+function revealFocusedField(){
+ clearTimeout(kbScrollTimer);
+ kbScrollTimer=setTimeout(()=>{
+  const el=focusedField();if(!el)return;
+  try{el.scrollIntoView({block:'nearest'})}catch{try{el.scrollIntoView()}catch{}}
+ },90);
+}
+function syncKeyboardViewport(){
+ const open=!!focusedField()&&stableViewportHeight()-visibleViewportHeight()>80;
+ document.body.classList.toggle('kb-open',open);
+ if(document.body.classList.contains('telegram-apple')){
+  if(open){document.body.style.setProperty('--hp-visible-height',Math.floor(visibleViewportHeight())+'px');revealFocusedField()}
+  else document.body.style.removeProperty('--hp-visible-height');
+ }else if(open)revealFocusedField();
 }
 function updateNetworkStatus(){
  const node=document.getElementById('network-status');
@@ -532,6 +569,11 @@ function render(){
  document.documentElement.lang=lang==='zh'?'zh-CN':'en';
  const title=PAGE_TITLES[page];document.title=Array.isArray(title)?T(title[0],title[1]):(title||PAGE_TITLES.home);
  updateNetworkStatus();
+ /* Draw the tab bar first: it must survive a failure in any page template
+    below (#main-nav:empty is display:none, so a late draw can strand the
+    session with no navigation at all). */
+ drawNav(page);
+ syncKeyboardViewport();
  const header=appRoot.querySelector('header'),main=appRoot.querySelector('main');
  setMarkup(header,'<button type="button" class="brand" '+actionAttrs(['go','home'])+'><img class="brand-logo" src="/assets/logo.png" alt="HU PAN 湖畔"><span class="brand-word"><b>HU PAN</b><small>DUBAI</small></span></button>'+
   '<div class="tools"><button type="button" class="tool lang" '+actionAttrs('language')+' aria-label="Change language">'+T('中文','EN')+'</button>'+
@@ -556,7 +598,6 @@ function render(){
  }else if(page==='home'&&mountedPage===page&&mountedLanguage===lang){
   setMarkup(main.querySelector('.service-links'),homeServiceLinks());
   setMarkup(main.querySelector('#home-status'),typeof homeStatus==='function'?homeStatus():'');
-  setMarkup(main.querySelector('#home-signature'),typeof homeSignature==='function'?homeSignature():'');
   setMarkup(main.querySelector('#home-menu-status'),warning());
   setMarkup(main.querySelector('#home-channel'),homeChannel());
  }else{
@@ -572,7 +613,6 @@ function render(){
  mountedPage=page;mountedLanguage=lang;
  renderMenuBasket();
  appRoot.querySelector('.status-note').textContent=!catalogReady||referenceCatalog()?'':liveMode()?T('HU PAN · Pay at the restaurant or on delivery','湖畔 · 到店或货到付款'):T('Trial only · No actual orders or payments','试运营演练 · 不实际出餐或收款');
- drawNav(page);
  bindPrimaryNavigation();
  if(page==='login'&&identityReady){
   const node=document.getElementById('guestCode'),key=JSON.stringify([tgConfig.configured,tgConfig.username,lang]);

@@ -9,6 +9,14 @@
 
 ## 本次 AI 维护更新
 
+### 2026-12-31 v89 顾客端三项修复（Beta 2026-12-31 21:39 拍板，附 iPhone 实拍；资源钉 88→89；仅 dev 线）
+
+- 首页移除「湖畔招牌」区块：gallery.js 删除 homeSignature() 与 home() 中的整段 section，app.js 删除对应的 #home-signature 局部刷新调用；首页其余区块（状态行/服务入口/青瓷入口/到店指南/频道）与菜单页点菜不受影响。v63/v66 两处招牌断言按新决定改写。
+- 底部导航偶发不显示（根因）：① 链接只在 render() 最尾端由 drawNav 注入，且被「语言未变就不重建」的门闩把关——任一页面模板在 drawNav 之前抛错，#main-nav 即整场保持 :empty{display:none} 的空导航；② 平台识别只读 hash 里的 tgWebAppPlatform，query 启动（直达链接类入口）时先落入非 Apple 布局，固定底栏锚在过高的布局视口上、被推出可见区，且要等异步 SDK 到位才纠正。修复：render() 开头先 drawNav、drawNav 在导航为空时必重建、mountApp 启动即画一次、telegramLaunch 平台识别兼读 query 参数。
+- 键盘遮挡输入框（根因）：旧 updateKeyboardViewport 只监听 visualViewport resize 单信号、只缩高度不清状态，且从不把聚焦输入框滚入可见区——青瓷输入框在长页底部时缩高后仍在不可见带，导航则浮在键盘上方盖住表单。修复：新增 syncKeyboardViewport 状态管理——visualViewport resize/scroll + focusin/focusout + Telegram viewportChanged 三路信号，以「有聚焦输入框且稳定高−可见高>80px」判定键盘开合；开时 body.kb-open 隐藏底部控件（dining.css）、telegram-apple 网格高收缩到 --hp-visible-height=可见高、聚焦框 scrollIntoView({block:'nearest'})；合时 class 与变量全部清除。覆盖订位表单、桌码输入、青瓷输入、菜单搜索。
+- 回归：新增 tests/v89-customer-3fixes-test.mjs；optimization/v81 钉断言同步 89；全量测试绿。
+- 状态：已提交待验（dev 自动部署 hupandev）。iOS 真机键盘行为（Telegram iOS WebView 的键盘动画与 visualViewport 时序）无法在本地 rig 完整复现，条目 3/4 的真机判定留待 Beta iPhone 复核与独立验收。
+
 ### 2026-12-31 v87 删除旧 40 桌 + 营销编辑器空正文修复（Beta 2026-12-31 16:26 拍板；资源钉 86→87）
 
 - 删除旧 40 桌（生产数据，Beta 明确授权）：对象为 v86 导入 75 桌之前的旧桌（id 01–40）。执行前全量备份 115 桌至 Mac /tmp/hupan-d1/backup-tables-pre-v87-delete-20261231.json（VM 副本 ~/workspace/hupan-v87-delete/）。引用核查：guest_orders/guest_reservations 的 table_id 为纯文本无外键，历史单展示直接用 table_id 文本、预约页 area 为优雅降级（table?.area||''），硬删不破坏历史页；旧桌关联订单 10 条全终态（9 completed + 1 cancelled）、预约 2 条全 cancelled、无 seating_policies。旧 05 桌遗留一个无单幽灵会话（开台后从未下单），按清台口径先清会话（留 dining_table_events clear 痕，actor=deployment-v87）再删。删除后核对：总数 115→75、旧 40 残留 0、分区计数与标准数据集逐项一致（GF_HALL 11 / GF_JAPANESE_COUNTER 2 / GF_TERRACE 17 / FF_HALL 9 / FF_BAR_COUNTER 2 / FF_PRIVATE_ROOM 4 / FF_TERRACE 30）、75 桌全启用、历史订单 table_id 关联 10 条未丢；实测旧桌码查绑桌接口返回 404 table_not_found、新 T1 码返回 200。dining_table_events 中旧桌 78 条审计日志按日志完整性保留未删。

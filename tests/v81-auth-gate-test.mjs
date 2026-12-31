@@ -28,7 +28,7 @@ assert(gate.includes("classList.add('hp-preverified')"),'fresh cache must mark <
 // 2) 全部管理页在 head 引入共享引导（且早于各自页面脚本）
 for(const p of PAGES){
   const h=htmls[p];
-  assert(h.includes('<script src="/auth-gate.js?v=88"></script>'),`${p}.html must load auth-gate.js`);
+  assert(h.includes('<script src="/auth-gate.js?v=89"></script>'),`${p}.html must load auth-gate.js`);
   assert(h.indexOf('auth-gate.js')<h.indexOf('role-nav.js'),`${p}.html auth-gate must precede role-nav`);
 }
 
