@@ -196,7 +196,7 @@ function drawChecklist(){
   const image=$('image').value;
   const imageOk=!image||!AVAILABLE_IMAGES.size||AVAILABLE_IMAGES.has(image);
   const items=[
-    [!!($('title').value.trim()&&$('body').value.trim()),t('已填写标题与正文','Title and message filled')],
+    [!!($('title').value.trim()&&$('body').value.trim()),($('title').value.trim()&&$('body').value.trim())?t('已填写标题与正文','Title and message filled'):t('尚未填写标题与正文','Title and message not filled yet')],
     [imageOk,image?t('配图可用：','Image available: ')+(imageLibrary.find(x=>x.value===image)?.label||image):t('纯文字发布（无配图）','Text-only post')],
     [!!channelStatus?.ready,t('实际频道：','Actual channel: ')+(channelStatus?.channel||channelStatus?.title||t('未绑定','not bound'))+(channelStatus?.ready?t(' · 机器人可发帖',' · bot can post'):t(' · 机器人暂无发帖权限',' · bot cannot post yet'))],
     [null,t('发布权限维持现状：有 marketing 权限即可发布，保存草稿不会发送；发布需再次确认','Publishing permission unchanged: marketing permission may publish; saving a draft sends nothing; publishing needs confirmation')],
@@ -478,6 +478,12 @@ $('imageUpload').addEventListener('change', event => { uploadImage(event.target.
 
 $('compose').addEventListener('submit', async event => {
   event.preventDefault();
+  if (!$('title').value.trim() || !$('body').value.trim()) {
+    toast(t('标题和正文都要填写后才能保存草稿。', 'Fill in both the title and message before saving the draft.'));
+    ($('title').value.trim() ? $('body') : $('title')).focus();
+    drawChecklist();
+    return;
+  }
   const button = $('saveCampaign');
   button.disabled = true;
   const payload = Object.fromEntries(['title', 'body', 'image', 'target'].map(id => [id, $(id).value]));
