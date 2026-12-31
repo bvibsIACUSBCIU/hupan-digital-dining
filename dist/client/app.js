@@ -332,7 +332,7 @@ function activateTelegram(web){
  setTelegramLayout(telegramLaunch(web).platform);
  try{web.ready?.()}catch{}
  try{if(web.initData&&!document.body.classList.contains('telegram-apple'))web.expand?.()}catch{}
- try{web.onEvent?.('viewportChanged',()=>syncKeyboardViewport())}catch{}
+ try{web.onEvent?.('viewportChanged',data=>{if(data?.isStateStable&&!keyboardShrunk())kbFocusHeld=false;syncKeyboardViewport()})}catch{}
  syncTelegramBackButton();
  syncKeyboardViewport();
 }
@@ -506,8 +506,8 @@ function mountApp(){
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshCatalog()});
  window.visualViewport?.addEventListener('resize',syncKeyboardViewport);
  window.visualViewport?.addEventListener('scroll',syncKeyboardViewport);
- document.addEventListener('focusin',()=>{syncKeyboardViewport();clearTimeout(kbTimer);kbTimer=setTimeout(syncKeyboardViewport,320)});
- document.addEventListener('focusout',()=>{clearTimeout(kbTimer);kbTimer=setTimeout(syncKeyboardViewport,140)});
+ document.addEventListener('focusin',event=>{if(editableField(event.target))kbFocusHeld=true;syncKeyboardViewport();clearTimeout(kbTimer);kbTimer=setTimeout(()=>{syncKeyboardViewport();revealFocusedField('center')},320)});
+ document.addEventListener('focusout',()=>{clearTimeout(kbTimer);kbTimer=setTimeout(()=>{if(!focusedField())kbFocusHeld=false;syncKeyboardViewport()},140)});
  drawNav(S.page);
  if(typeof IntersectionObserver==='function')videoObserver=new IntersectionObserver(entries=>{
   for(const {target,isIntersecting} of entries){
@@ -516,22 +516,52 @@ function mountApp(){
   }
  },{rootMargin:'240px'});
 }
-/* Keyboard & viewport sync (Telegram WebView, above all iOS). While the
-   software keyboard is up, the layout viewport stays taller than the visible
-   one: the bottom controls then float over the form and the focused field can
-   sit in the invisible strip (Qingci's input was fully covered). We track the
-   real visible height (visualViewport, falling back to Telegram's own metrics
-   and its viewportChanged event), shrink the Apple grid to it via
-   --hp-visible-height, hide the bottom controls (body.kb-open) and scroll the
-   focused field into the visible area. When the keyboard closes, class and
-   variable are removed again, so no stale height or hidden nav can linger. */
-let kbTimer=0,kbScrollTimer=0;
+/* Keyboard & viewport sync (Telegram WebView, above all iOS).
+   Round 2 (v90) — why v89 failed Beta's iPhone check: v89 gated
+   body.kb-open on stableViewportHeight() - visibleViewportHeight() > 80,
+   but visibleViewportHeight() read window.visualViewport first, and in
+   Telegram's iOS WKWebView the software keyboard never shrinks the
+   visual viewport (nor window.innerHeight). The Telegram fallback only
+   ran when visualViewport was missing entirely, which never happens on
+   iOS — so the diff stayed ~0, kb-open never engaged, --hp-visible-height
+   was never set, and the bottom bar kept floating over the keyboard.
+   The hide rule itself was fine: body.kb-open #app-controls targets the
+   <footer id="app-controls"> that wraps <nav id="main-nav">. The class
+   simply never arrived.
+   Qingci's composer and the reservation fields share one mechanism:
+   both are ordinary in-flow fields inside the single #app scroller
+   (telegram-apple body is a grid: #app 1fr + footer auto, footer
+   position:static). Neither has a fixed bar of its own; both get
+   covered because the grid height stays at the stable (keyboard-free)
+   height while iOS pans the visible area up, parking the footer row
+   right above the keyboard.
+   Round 2 layers three independent signals, any one is enough:
+   1) Telegram's native metric first: WebApp.viewportHeight is the real
+      visible height and drops when the keyboard opens; the
+      viewportChanged handler re-runs the sync, and a stable report of
+      full height clears the focus hold (dismissed keyboard restores
+      the bar even if the field keeps focus).
+   2) Hard focus rule: focusin on any editable field raises
+      kbFocusHeld and hides the bottom bar immediately — no height
+      threshold is consulted. focusout to a non-field clears it.
+   3) While open, --hp-visible-height mirrors the Telegram visible
+      height, so the telegram-apple grid (and the #app scroller inside
+      it) is exactly as tall as what the user can see, and the focused
+      field is scrolled into that area — a second, centred pass runs
+      ~320ms after focusin, once the keyboard animation has settled.
+   When everything closes, class and variable are removed again, so no
+   stale height or hidden nav can linger. */
+let kbTimer=0,kbScrollTimer=0,kbFocusHeld=false;
 const editableField=el=>!!el&&!!el.matches&&el.matches('input:not([type=checkbox]):not([type=radio]):not([type=hidden]),textarea,select');
 function focusedField(){return editableField(document.activeElement)?document.activeElement:null}
 function visibleViewportHeight(){
+ /* Telegram first (round 2): WebApp.viewportHeight tracks the keyboard;
+    visualViewport in the iOS WebView does not. */
+ const tgH=window.Telegram?.WebApp?.viewportHeight;
+ if(tgH&&tgH>0)return Math.round(tgH);
  const vv=window.visualViewport;
  if(vv&&vv.scale===1)return vv.height;
- return window.Telegram?.WebApp?.viewportHeight||window.innerHeight;
+ return window.innerHeight;
 }
 function stableViewportHeight(){
  const stable=window.Telegram?.WebApp?.viewportStableHeight;
@@ -539,18 +569,21 @@ function stableViewportHeight(){
  const vv=window.visualViewport;
  return Math.max(window.innerHeight,vv&&vv.scale===1?Math.round(vv.height+vv.offsetTop):0);
 }
-function revealFocusedField(){
+function keyboardShrunk(){return stableViewportHeight()-visibleViewportHeight()>80}
+function revealFocusedField(block='nearest'){
  clearTimeout(kbScrollTimer);
  kbScrollTimer=setTimeout(()=>{
   const el=focusedField();if(!el)return;
-  try{el.scrollIntoView({block:'nearest'})}catch{try{el.scrollIntoView()}catch{}}
+  try{el.scrollIntoView({block})}catch{try{el.scrollIntoView()}catch{}}
  },90);
 }
 function syncKeyboardViewport(){
- const open=!!focusedField()&&stableViewportHeight()-visibleViewportHeight()>80;
+ const field=focusedField();
+ const shrunk=keyboardShrunk();
+ const open=!!field&&(kbFocusHeld||shrunk);
  document.body.classList.toggle('kb-open',open);
  if(document.body.classList.contains('telegram-apple')){
-  if(open){document.body.style.setProperty('--hp-visible-height',Math.floor(visibleViewportHeight())+'px');revealFocusedField()}
+  if(open||shrunk){document.body.style.setProperty('--hp-visible-height',Math.floor(visibleViewportHeight())+'px');if(field)revealFocusedField()}
   else document.body.style.removeProperty('--hp-visible-height');
  }else if(open)revealFocusedField();
 }

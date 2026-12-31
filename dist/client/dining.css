@@ -22,8 +22,14 @@ body.telegram-apple{
 .telegram-apple #app-controls{position:static;width:100%}
 .telegram-apple #live{position:absolute;pointer-events:none}
 /* Software keyboard open (app.js drives body.kb-open): the bottom controls
-   must not float over the form — hide them until the keyboard closes. */
+   must not float over the form — hide them until the keyboard closes.
+   Round 2 (v90): the nav element itself is named as well, so the bar is
+   hidden even if the footer wrapper is ever restyled, and the sticky
+   reservation submit bar drops to the visible bottom edge instead of
+   hovering at the (now hidden) nav bar's offset. */
 body.kb-open #app-controls{display:none}
+body.kb-open #main-nav{display:none}
+body.kb-open .res-submit-bar{bottom:12px}
 .telegram-apple :is(a,button,summary){touch-action:manipulation}
 .menu-has-basket:not(.telegram-apple) .shell{padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))}
 .lookup{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}

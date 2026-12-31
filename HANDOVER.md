@@ -9,6 +9,14 @@
 
 ## 本次 AI 维护更新
 
+### 2026-12-31 v90 键盘遮挡第二轮（Beta iPhone 真机判定 v89 不通过后重修；资源钉 89→90；仅 dev 线）
+
+- v89 失效根因（逐项核实）：① 判定链断裂——syncKeyboardViewport 以「稳定高−可见高>80px」为唯一开合条件，而 visibleViewportHeight() 先读 window.visualViewport，仅在其缺失时回退 Telegram.WebApp.viewportHeight；iOS 的 visualViewport 恒存在（scale=1），且 Telegram iOS 的 WKWebView 中软件键盘不收缩 visualViewport、也不动 innerHeight，于是差值恒≈0、body.kb-open 在真机上从未加上、--hp-visible-height 从未写入。viewportChanged 监听虽在，回调读的仍是同一块不动的表。桌面模拟里 visualViewport 会动，所以 v89 自查假绿。② 隐藏目标本身没错：body.kb-open #app-controls 指向 index.html 的 <footer id="app-controls">，其内含 <nav id="main-nav"> 五项导航与 #menu-basket，特异性亦足够——错在 class 从未到达。③ 青瓷与订位是同一机制：#qing-form 与订位字段都是单一滚动容器 #app 内的流式元素（telegram-apple 下 body 为 grid：#app 1fr 可滚 + footer auto 行、position:static），均无 fixed 输入栏；键盘弹起时网格高停在稳定高，iOS 把可见区上移，footer 行恰停在键盘正上方，青瓷表单在长对话末尾被双重挤压而全不可见。
+- v90 改为三路冗余信号（任一成立即开）：① visibleViewportHeight() 改为先读 Telegram 原生 WebApp.viewportHeight（随键盘升降），visualViewport 降为回退；viewportChanged 复跑同步，且稳定态回到全高时清 kbFocusHeld（键盘被划掉收起、字段仍聚焦也能恢复导航）。② 硬规则：任意可编辑字段 focusin 即置 kbFocusHeld 并立刻加 kb-open，不查任何高度阈值；focusout 到非字段才清除。③ 打开时 --hp-visible-height 写入 Telegram 可见高度（px，非 dvh/vh），根容器（body 网格）高度 min(100dvh, --tg-viewport-stable-height, --hp-visible-height) 由此驱动，#app 随之等高可见区；聚焦字段 scrollIntoView，+320ms 再跑一程居中pass（键盘动画落定后）。CSS 冗余：kb-open 除 #app-controls 外点名 #main-nav{display:none}，订位吸底提交条 .res-submit-bar 在 kb-open 时 bottom 落到 12px。
+- 回归：新增 tests/v90-keyboard-round2-test.mjs（指标读取顺序、硬规则开合表达式、视口变量驱动根容器、导航本体隐藏断言）；v89/optimization/v81 钉断言同步 90；全量 57 个测试文件全绿。
+- 自查（本地 rig，证据 ~/workspace/hupan-new-pack/evidence/customer-3fixes-v89/ r2- 前缀 + r2-state-log.txt）：390×844、Telegram iOS 桩（viewportHeight 可控）。菜单搜索与桌码输入两处实测：A 仅聚焦、TG 高度纹丝不动（精确复刻 v89 失效场景）→ kb-open=true、导航 display=none；B TG 高度降到 508 → --hp-visible-height=508px、body/app 高 508、聚焦框矩形完整落在可见带内、截图中导航消失且输入框带焦点环完整可见；C 失焦+高度恢复 → kb-open 摘除、变量清除、导航恢复 grid 显示。青瓷/订位输入框在 rig 内为登录墙后元素（file:// 镜像无法完成 Telegram 登录，与 v89 轮同一限制），未取得聚焦截图；两者与已验输入同为 #app 流内字段、走同一套文档级 focusin 监听，代码路径一致。真机判定仍归 Beta iPhone 复核（订位/桌码/青瓷三处）。
+- 状态：已提交待验（dev 自动部署 hupandev，线上核对 data-release=90）；生产未动。
+
 ### 2026-12-31 v89 顾客端三项修复（Beta 2026-12-31 21:39 拍板，附 iPhone 实拍；资源钉 88→89；仅 dev 线）
 
 - 首页移除「湖畔招牌」区块：gallery.js 删除 homeSignature() 与 home() 中的整段 section，app.js 删除对应的 #home-signature 局部刷新调用；首页其余区块（状态行/服务入口/青瓷入口/到店指南/频道）与菜单页点菜不受影响。v63/v66 两处招牌断言按新决定改写。
