@@ -9,6 +9,12 @@
 
 ## 本次 AI 维护更新
 
+### 2026-12-31 v87 删除旧 40 桌 + 营销编辑器空正文修复（Beta 2026-12-31 16:26 拍板；资源钉 86→87）
+
+- 删除旧 40 桌（生产数据，Beta 明确授权）：对象为 v86 导入 75 桌之前的旧桌（id 01–40）。执行前全量备份 115 桌至 Mac /tmp/hupan-d1/backup-tables-pre-v87-delete-20261231.json（VM 副本 ~/workspace/hupan-v87-delete/）。引用核查：guest_orders/guest_reservations 的 table_id 为纯文本无外键，历史单展示直接用 table_id 文本、预约页 area 为优雅降级（table?.area||''），硬删不破坏历史页；旧桌关联订单 10 条全终态（9 completed + 1 cancelled）、预约 2 条全 cancelled、无 seating_policies。旧 05 桌遗留一个无单幽灵会话（开台后从未下单），按清台口径先清会话（留 dining_table_events clear 痕，actor=deployment-v87）再删。删除后核对：总数 115→75、旧 40 残留 0、分区计数与标准数据集逐项一致（GF_HALL 11 / GF_JAPANESE_COUNTER 2 / GF_TERRACE 17 / FF_HALL 9 / FF_BAR_COUNTER 2 / FF_PRIVATE_ROOM 4 / FF_TERRACE 30）、75 桌全启用、历史订单 table_id 关联 10 条未丢；实测旧桌码查绑桌接口返回 404 table_not_found、新 T1 码返回 200。dining_table_events 中旧桌 78 条审计日志按日志完整性保留未删。
+- 营销编辑器空正文修复（分支 feat/muse-marketing-empty-body 合入）：「发布前检查」第一项文案随标题/正文真实状态变（任一为空含纯空格显示「尚未填写标题与正文」）；保存时前端先拦，明确提示并聚焦缺失字段，不再静默失败；服务端校验不变。回归 tests/v87-marketing-empty-body-test.mjs。
+- 状态：已提交待验（执行方自测证据见本轮报告），独立验收另行执行。
+
 ### 2026-12-31 v86 配送费预估展示（Beta 2026-12-31 拍板；资源钉 85→86）
 
 - 背景：此前配送结账页只显示「配送费待员工核实」，顾客下单时看不到含运费总额（全功能测试发现 2）。Beta 拍板改为下单即显示预估，费率口径为餐厅官方：≤15km 50 AED、>15km 100 AED、Dubai Creek Harbour 满 300 免运、20km 内满 500 免运。
