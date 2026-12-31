@@ -12,7 +12,11 @@
    its south edge) and the terrace wrapping east + south.
    T59 is a hall table (not a private room): minimum spend applies, its
    deposit exception is still unconfirmed, so deposit stays null.
-   Terrace tables never carry private-room policies. */
+   Terrace tables never carry private-room policies.
+   v92 (independent-verification fix): SE terrace cluster on FF re-spaced —
+   T72 (80,72)->(79,72.5), T75 (81,76)->(84,80), T77 (80,67)->(79,65),
+   T78 (88,65)->(88,64), T76 (88,70)->(88,71.5) — so no chips overlap and
+   every seat label stays fully visible around T69-T78. */
 export const ZONE_LABELS={"GF_HALL":["一楼大厅","GF Hall"],"GF_JAPANESE_COUNTER":["一楼日料吧台","GF Japanese Counter"],"GF_TERRACE":["一楼露台","GF Terrace"],"FF_HALL":["二楼大厅","FF Hall"],"FF_BAR_COUNTER":["二楼吧台","FF Bar Counter"],"FF_PRIVATE_ROOM":["二楼包厢","Private Rooms"],"FF_TERRACE":["二楼露台","FF Terrace"]};
 export const SEATING_TABLES=[
  {id:'T1',floor:1,zone:'GF_HALL',type:'hall',capacityMin:2,capacityMax:2,posX:26,posY:20,minSpendAed:null,depositAed:null,note:""},
@@ -72,13 +76,13 @@ export const SEATING_TABLES=[
  {id:'T69',floor:2,zone:'FF_TERRACE',type:'terrace',capacityMin:4,capacityMax:4,posX:69,posY:85,minSpendAed:null,depositAed:null,note:""},
  {id:'T70',floor:2,zone:'FF_TERRACE',type:'terrace',capacityMin:4,capacityMax:4,posX:72,posY:74,minSpendAed:null,depositAed:null,note:""},
  {id:'T71',floor:2,zone:'FF_TERRACE',type:'terrace',capacityMin:4,capacityMax:4,posX:78,posY:84,minSpendAed:null,depositAed:null,note:""},
- {id:'T72',floor:2,zone:'FF_TERRACE',type:'terrace',capacityMin:4,capacityMax:4,posX:80,posY:72,minSpendAed:null,depositAed:null,note:""},
+ {id:'T72',floor:2,zone:'FF_TERRACE',type:'terrace',capacityMin:4,capacityMax:4,posX:79,posY:72.5,minSpendAed:null,depositAed:null,note:""},
  {id:'T73',floor:2,zone:'FF_TERRACE',type:'terrace',capacityMin:8,capacityMax:8,posX:88,posY:93,minSpendAed:null,depositAed:null,note:""},
  {id:'T74',floor:2,zone:'FF_TERRACE',type:'terrace',capacityMin:4,capacityMax:4,posX:90,posY:82,minSpendAed:null,depositAed:null,note:""},
- {id:'T75',floor:2,zone:'FF_TERRACE',type:'terrace',capacityMin:4,capacityMax:4,posX:81,posY:76,minSpendAed:null,depositAed:null,note:""},
- {id:'T76',floor:2,zone:'FF_TERRACE',type:'terrace',capacityMin:4,capacityMax:4,posX:88,posY:70,minSpendAed:null,depositAed:null,note:""},
- {id:'T77',floor:2,zone:'FF_TERRACE',type:'terrace',capacityMin:4,capacityMax:4,posX:80,posY:67,minSpendAed:null,depositAed:null,note:""},
- {id:'T78',floor:2,zone:'FF_TERRACE',type:'terrace',capacityMin:4,capacityMax:4,posX:88,posY:65,minSpendAed:null,depositAed:null,note:""},
+ {id:'T75',floor:2,zone:'FF_TERRACE',type:'terrace',capacityMin:4,capacityMax:4,posX:84,posY:80,minSpendAed:null,depositAed:null,note:""},
+ {id:'T76',floor:2,zone:'FF_TERRACE',type:'terrace',capacityMin:4,capacityMax:4,posX:88,posY:71.5,minSpendAed:null,depositAed:null,note:""},
+ {id:'T77',floor:2,zone:'FF_TERRACE',type:'terrace',capacityMin:4,capacityMax:4,posX:79,posY:65,minSpendAed:null,depositAed:null,note:""},
+ {id:'T78',floor:2,zone:'FF_TERRACE',type:'terrace',capacityMin:4,capacityMax:4,posX:88,posY:64,minSpendAed:null,depositAed:null,note:""},
  {id:'T79',floor:2,zone:'FF_TERRACE',type:'terrace',capacityMin:4,capacityMax:4,posX:78,posY:57,minSpendAed:null,depositAed:null,note:""},
  {id:'T80',floor:2,zone:'FF_TERRACE',type:'terrace',capacityMin:4,capacityMax:4,posX:86,posY:55,minSpendAed:null,depositAed:null,note:""},
  {id:'T81',floor:2,zone:'FF_TERRACE',type:'terrace',capacityMin:4,capacityMax:4,posX:76,posY:47,minSpendAed:null,depositAed:null,note:""},

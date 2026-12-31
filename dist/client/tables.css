@@ -129,7 +129,7 @@ dialog::backdrop{background:rgb(18 35 30/.5)}
 .plan-table .plan-meta{color:#476b57;font-weight:700}
 .plan-table.shape-round{border-radius:50%;min-width:58px;min-height:58px}
 .plan-table.shape-long{min-width:104px;min-height:44px;border-radius:12px}
-.plan-table.shape-counter{min-width:88px;min-height:38px;border-radius:8px}
+.plan-table.shape-counter{min-width:112px;min-height:34px;border-radius:8px;flex-direction:row;gap:6px;border-bottom-width:4px}
 .plan-table.shape-room{min-width:78px;min-height:56px;border-radius:14px}
 .plan-zone{position:absolute;border:1.5px dashed #d8d2c0;border-radius:12px;background:rgb(255 255 255/.45)}
 .plan-zone>span{position:absolute;top:4px;left:8px;font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.04em}

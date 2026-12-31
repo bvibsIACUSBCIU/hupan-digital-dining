@@ -136,12 +136,16 @@ function draw(){
    一楼日料吧台北、开放式厨房西、大厅居中、露台环绕东与南、入口南侧中部；
    二楼包间西、酒吧吧台北、大厅居中、T59 长桌厅南、露台环绕东与南。
    桌形按桌型/容量近似图上形状；用餐中直显开桌时长与本餐次金额/单量。 */
+/* v92：一楼补哈利法塔景观方向地标（v91 只加了二楼）；入口箭头按设计图改 ↑
+   （指向室内）；二楼景观地标从 (93,96) 移到 (78,97.5)——原位置左半被 T73
+   圆桌芯片盖住、右半贴画布边，移到南侧空区后完整可见。 */
 const PLAN_LANDMARKS={
  1:[{x:37,y:3.5,text:['日料吧台','Sushi counter']},
     {x:4.5,y:34,text:['开放式厨房','Open kitchen'],vertical:true},
-    {x:40,y:95.5,text:['入口 Entrance ↓','Entrance ↓']}],
+    {x:40,y:95.5,text:['入口 Entrance ↑','Entrance ↑']},
+    {x:88,y:96,text:['哈利法塔景观方向 ↓','Burj Khalifa view ↓']}],
  2:[{x:45,y:4.5,text:['酒吧吧台','Bar counter']},
-    {x:93,y:96,text:['哈利法塔景观方向 ↓','Burj Khalifa view ↓']}]
+    {x:78,y:97.5,text:['哈利法塔景观方向 ↓','Burj Khalifa view ↓']}]
 };
 const planShapeOf=r=>r.type==='counter'?'counter':(r.id==='T59'||r.id==='T27')?'long':
  r.type==='private_room'?'room':(r.capacity>=6&&(r.type==='hall'||r.type==='terrace'))?'round':'square';
@@ -170,8 +174,11 @@ function drawPlan(){
   if(zone==='GF_TERRACE'||zone==='FF_TERRACE')continue;
   const xs=members.map(r=>r.posX),ys=members.map(r=>r.posY);
   const block=node('div',null,'plan-zone');
-  block.style.left=Math.max(0,Math.min(...xs)-8)+'%';block.style.top=Math.max(0,Math.min(...ys)-7)+'%';
-  block.style.width=Math.min(100,Math.max(...xs)+8)-Math.max(0,Math.min(...xs)-8)+'%';
+  /* v92：横向内边距 8→5——二楼包厢点云右界 28 与大厅点云左界 39 间隔仅 11，
+     两侧各 8 时两框交叠（33..36 段）；改 5 后包厢框右界 33、大厅框左界 34，
+     脱开 1 个百分点；纵向仍 7（吧台/大厅纵向间隔足够且框标签不与芯片相撞）。 */
+  block.style.left=Math.max(0,Math.min(...xs)-5)+'%';block.style.top=Math.max(0,Math.min(...ys)-7)+'%';
+  block.style.width=Math.min(100,Math.max(...xs)+5)-Math.max(0,Math.min(...xs)-5)+'%';
   block.style.height=Math.min(100,Math.max(...ys)+7)-Math.max(0,Math.min(...ys)-7)+'%';
   block.append(node('span',zone?(ZONE_NAMES[zone]?t(...ZONE_NAMES[zone]):zone):''));
   canvas.append(block);
