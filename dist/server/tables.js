@@ -360,6 +360,68 @@ async function change(db,ctx,staff,action,x){
  return json({ok:true})
 }
 
+/* v91 扫码自动开桌（Beta 2026-12-31 定版）：营业时间内顾客以有效桌码提交
+   堂食单时，桌台尚无餐次则系统自动开台（与员工开台同一事件口径），后续
+   加单并入同一餐次，员工手动开台不再是下单前置。边界不变：桌码无效、
+   停用或轮换后仍拒；餐次已存在时仍要求 diningId 精确匹配，旧餐次的
+   购物车不得串入新餐次。调用方须先完成营业时段校验（submit 的
+   currentServiceDay 在本函数之前），非营业时段不会走到这里。 */
+export async function guestAutoOpen(db,{code,claimedDiningId,actor}){
+ const row=await db.prepare('SELECT id,area,capacity,dining_id FROM dining_tables WHERE code=? AND enabled=1').bind(code).first();
+ if(!row)return null;
+ /* 餐次已存在：未带 diningId 的扫码顾客凭桌码并入当前餐次；带了不匹配的
+    diningId 说明是旧餐次残留购物车，拒（防串单）。 */
+ if(row.dining_id)return (!claimedDiningId||row.dining_id===claimedDiningId)?{id:row.id,diningId:row.dining_id,autoOpened:false}:null;
+ if(claimedDiningId)return null; /* 桌未开台却带旧餐次号——残留购物车，先拒后重新绑桌 */
+ const diningId=crypto.randomUUID(),event=crypto.randomUUID(),now=Date.now();
+ const [log]=await db.batch([
+  db.prepare(`INSERT INTO dining_table_events(event_id,actor,action,created_at,table_id,target_id,dining_id,result_dining_id,area,capacity)
+   SELECT ?,?,?,?, t.id,NULL,NULL,?,?,? FROM dining_tables t WHERE t.id=? AND t.enabled=1 AND t.dining_id IS NULL`)
+   .bind(event,String(actor||'guest'),'open',now,diningId,row.area,row.capacity,row.id),
+  db.prepare('UPDATE dining_tables SET dining_id=? WHERE id=? AND EXISTS (SELECT 1 FROM dining_table_events WHERE event_id=?)')
+   .bind(diningId,row.id,event)
+ ]);
+ if(log.meta.changes!==1){
+  /* 并发扫码：另一请求刚替本桌开台——有效桌码即凭证，并入其餐次。 */
+  const again=await db.prepare('SELECT id,dining_id FROM dining_tables WHERE id=? AND enabled=1').bind(row.id).first();
+  return again?.dining_id?{id:again.id,diningId:again.dining_id,autoOpened:false}:null;
+ }
+ await logAudit({DB:db},{actor:String(actor||'guest'),module:'table',entityType:'table',entityId:row.id,
+  objectLabel:'桌台 '+row.id,action:'table_open',field:'status',oldValue:'empty',newValue:'occupied',
+  note:'扫码下单自动开桌 (auto-open on guest order)'});
+ return {id:row.id,diningId,autoOpened:true};
+}
+
+/* v91 结账后自动清台（Beta 2026-12-31 追加第 9 条）：餐次内订单全部进入
+   终态、且已完成订单全部结清（settlement_order_state.settled=1 或平台
+   已付）时，收款确认后自动关闭餐次、桌台回到空桌待客，可直接接受下一
+   批顾客扫码下单；手动清台保留为兜底。空餐次（员工刚开台 0 单）不自动
+   清，避免误关员工预开的桌。 */
+export async function autoClearIfSettled(e,ctx,tableId,diningId){
+ const db=e.DB;
+ if(!db||!tableId||!diningId)return false;
+ const event=crypto.randomUUID(),now=Date.now();
+ const guard=`NOT EXISTS (SELECT 1 FROM guest_orders WHERE dining_id=? AND ${pending})
+  AND EXISTS (SELECT 1 FROM guest_orders WHERE dining_id=?)
+  AND NOT EXISTS (SELECT 1 FROM guest_orders o WHERE o.dining_id=? AND o.status='completed' AND o.external_paid=0
+   AND NOT EXISTS (SELECT 1 FROM settlement_order_state s WHERE s.order_id=o.id AND s.settled=1))`;
+ const [log]=await db.batch([
+  db.prepare(`INSERT INTO dining_table_events(event_id,actor,action,created_at,table_id,target_id,dining_id,result_dining_id,area,capacity)
+   SELECT ?,?,?,?, t.id,NULL,t.dining_id,NULL,t.area,t.capacity FROM dining_tables t
+   WHERE t.id=? AND t.dining_id=? AND ${guard}`)
+   .bind(event,'auto:settlement','clear',now,tableId,diningId,diningId,diningId,diningId),
+  db.prepare('UPDATE dining_tables SET dining_id=NULL WHERE id=? AND EXISTS (SELECT 1 FROM dining_table_events WHERE event_id=?)')
+   .bind(tableId,event)
+ ]);
+ if(log.meta.changes!==1)return false;
+ await logAudit({DB:db},{actor:'auto:settlement',module:'table',entityType:'table',entityId:tableId,
+  objectLabel:'桌台 '+tableId,action:'table_clear',field:'status',oldValue:'occupied',newValue:'empty',
+  note:'结账收款确认后自动清台 (auto-clear after settlement)'});
+ if(ctx)await queueAlert({DB:db},ctx,'table',tableId+':'+diningId,'cleared',{id:tableId});
+ await revokeTableGuests({DB:db},{diningId}).catch(()=>{});
+ return true;
+}
+
 export async function tablesApi(r,e,ctx){
  const {bad,json}=ctx,url=new URL(r.url),p=url.pathname;
  if(!e.DB)return bad('database_unavailable',503);

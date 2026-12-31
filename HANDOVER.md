@@ -9,6 +9,15 @@
 
 ## 本次 AI 维护更新
 
+### 2026-12-31 v91 桌台管理重设计 + 扫码自动开桌 + 结账自动清台（Beta 2026-12-31 22:44 拍板、22:46 追加第 9 条；资源钉 90→91；仅 dev 线）
+
+- 契约：`~/workspace/proactivity/hupan-tables-redesign-contract-2026-12-31.md`（9 条）。设计图原件：`~/workspace/user/media_library/image/image-d64009ea.png`（一楼座位图）、`image-c6992cf8.png`（二楼座位图）、`image-ced3b45c.png`（改前桌台页）。
+- A 平面图：坐标仍存数据层（`dining_tables.pos_x/pos_y`，标准数据集 `dist/server/seating-data.js` 为源），75 桌坐标按座位图逐桌重排（北向：一楼日料吧台北/开放厨房西/大厅居中/露台环东+南/入口南中；二楼包间西/酒吧吧台北/大厅居中/T59 厅南长桌/露台环东+南）。桌台页改平面图优先默认视图（1F/2F 页签），列表退次级（筛选/搜索/卡片动作不变）；图上加地标（日料吧台、开放式厨房、入口、酒吧吧台、哈利法塔景观方向），桌形按桌型与容量区分（吧台位宽条、T59/T27 长桌、包间大圆角、≥6 人厅/露台桌圆桌），用餐中芯片直显开桌时长（列表接口 since）与本餐次金额/单量；露台区域框取消（环绕布局包围盒会盖住大厅）。点桌详情面板与全部既有动作保留。注意：dev/生产库内坐标需执行一次座位图导入（桌台页「导入座位图」）才更新到新排布，代码上线本身不改库内坐标。
+- B 扫码自动开桌：耦合点在 `service.js submit()`——原口径要求 code 与 dining_id 精确匹配现行餐次，无餐次即 table_closed，顾客端 orderingBlocked 也以 table.open 拦截。现改为：只读核桌码（无效/停用/轮换仍 table_closed）→ 金额/库存/时段校验全过后、入账前由 `tables.js guestAutoOpen()` 自动开台（与员工开台同一事件+审计口径，actor=下单顾客，竞态落败方并入胜者餐次）；餐次已存在时未带 diningId 的扫码单凭桌码并入、带不匹配 diningId（旧餐次残留购物车）仍拒；桌未开台却带旧餐次号同样拒。校验失败的提交不产生开台事件。自提/配送不触发。顾客端：未开台不再拦截下单，绑桌提示与桌台信息改「提交订单时自动开台」，下单成功后自动刷新桌态拿新 diningId。
+- 第 9 条结账自动清台：`tables.js autoClearIfSettled()`——餐次内订单全部终态、已完成单全部结清（settlement_order_state.settled=1 或平台已付）、且餐次至少有一单时，自动写 clear 事件（actor=auto:settlement）关餐次、吊销桌客凭证、发 cleared 提醒，与员工清台同一口径。挂钩点为 `service.js changeOrder` 的终态流转（含取消审批分支与顾客拒运费撤单）；空餐次（员工预开 0 单）不自动清；自动清台失败不影响订单动作本身，手动清台兜底。
+- 回归：新增 tests/v91-tables-redesign-test.mjs（自动开桌全链、拒扫四边界、失败提交不开台、自提不触发、结清→自动清台→同桌再扫码新餐次、拒单后自动关餐次、员工预开/手动清台保留、平面图数据与前端渲染断言）；shift-test 原「手动清台成功」断言按第 9 条新口径改写（自动清台后旧版本手动清台 409、手动开台仍可用）。全量测试文件全绿。
+- 状态：已提交待验（dev 自动部署 hupandev）；生产未动。真链自查（dev 环境顾客下单→图上变用餐中→结账→自动恢复空桌→再扫码）与平面图实拍对照留待独立验收。
+
 ### 2026-12-31 v90 键盘遮挡第二轮（Beta iPhone 真机判定 v89 不通过后重修；资源钉 89→90；仅 dev 线）
 
 - v89 失效根因（逐项核实）：① 判定链断裂——syncKeyboardViewport 以「稳定高−可见高>80px」为唯一开合条件，而 visibleViewportHeight() 先读 window.visualViewport，仅在其缺失时回退 Telegram.WebApp.viewportHeight；iOS 的 visualViewport 恒存在（scale=1），且 Telegram iOS 的 WKWebView 中软件键盘不收缩 visualViewport、也不动 innerHeight，于是差值恒≈0、body.kb-open 在真机上从未加上、--hp-visible-height 从未写入。viewportChanged 监听虽在，回调读的仍是同一块不动的表。桌面模拟里 visualViewport 会动，所以 v89 自查假绿。② 隐藏目标本身没错：body.kb-open #app-controls 指向 index.html 的 <footer id="app-controls">，其内含 <nav id="main-nav"> 五项导航与 #menu-basket，特异性亦足够——错在 class 从未到达。③ 青瓷与订位是同一机制：#qing-form 与订位字段都是单一滚动容器 #app 内的流式元素（telegram-apple 下 body 为 grid：#app 1fr 可滚 + footer auto 行、position:static），均无 fixed 输入栏；键盘弹起时网格高停在稳定高，iOS 把可见区上移，footer 行恰停在键盘正上方，青瓷表单在长对话末尾被双重挤压而全不可见。

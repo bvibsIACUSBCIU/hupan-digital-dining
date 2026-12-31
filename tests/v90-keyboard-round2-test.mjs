@@ -1,11 +1,11 @@
-/* v90 键盘遮挡第二轮（Beta iPhone 真机判定 v89 不通过：键盘弹起时底部导航
+/* v91 键盘遮挡第二轮（Beta iPhone 真机判定 v89 不通过：键盘弹起时底部导航
    仍浮在键盘上方、打字看不到输入框）：
    v89 根因——syncKeyboardViewport 的开合判定依赖
    stableViewportHeight()-visibleViewportHeight()>80，而 visibleViewportHeight
    先读 window.visualViewport；iOS Telegram 的 WKWebView 里软件键盘不收缩
    visualViewport（也不动 innerHeight），Telegram 指标只在 visualViewport
    缺失时才作回退、永不轮到，于是差值恒≈0、body.kb-open 从未生效。
-   v90 改为多重冗余信号，任一成立即算键盘打开：
+   v91 改为多重冗余信号，任一成立即算键盘打开：
    1) visibleViewportHeight 先读 Telegram 原生 WebApp.viewportHeight
       （随键盘升降），viewportChanged 复跑同步；稳定态回到全高时清掉
       聚焦保持（键盘被划掉收起也能恢复导航）；
@@ -48,6 +48,6 @@ assert(!app.includes('#home-signature'),'signature section stays removed');
 assert(app.includes('drawNav(S.page)'),'nav still drawn at boot');
 
 /* 资源钉 = 90 */
-assert(index.includes('data-release="90"')&&index.includes('/v90/app.js?v=90'),'index pins v90');
+assert(index.includes('data-release="91"')&&index.includes('/v91/app.js?v=91'),'index pins v91');
 
-console.log('v90 keyboard round-2: PASS');
+console.log('v91 keyboard round-2: PASS');

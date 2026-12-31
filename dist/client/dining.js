@@ -112,7 +112,7 @@ function tableInfo(){
  const state=tableLoading||!identityReady?'<span class="hp-spinner hp-spinner-sm" aria-hidden="true"></span>':
   tableEnded?T('This visit has ended. Ask staff for the current QR code.','本轮用餐已结束，请向服务员获取当前桌码。'):
   !table?T('Table code unavailable. Ask staff or refresh.','桌码暂不可用，请联系服务员或刷新。'):
-  !table.open?T('Ask staff to open the table','请联系服务员开台'):
+  !table.open?T('This table opens automatically when you submit your order','本桌将在提交订单时自动开台'):
   T('Bound to this visit','已绑定当前餐次');
  return '<div class="notice table-context" role="status"><strong>'+fulfilLabel('dinein')+
   (table?' · '+T('Table ','桌号 ')+E(table.id):'')+'</strong><span>'+state+'</span>'+
@@ -203,7 +203,7 @@ async function bindTable(raw){
  restoreBasket();
  closeBindSheet();
  render();
- toast(table.open?T('Bound to table ','已绑定桌号 ')+table.id:T('Table found. Ask staff to open it.','已找到桌台，请联系服务员开台。'));
+ toast(table.open?T('Bound to table ','已绑定桌号 ')+table.id:T('Table found. It opens automatically when you submit your order.','已找到桌台，提交订单时自动开台。'));
 }
 async function refreshTable(){
  const request=readTable();render();await request;render();
@@ -213,7 +213,9 @@ function selectionBlocked(){
   (S.fulfil==='delivery'&&liveMode()&&!launchCfg.deliveryLive);
 }
 function orderingBlocked(){
- return referenceCatalog()||selectionBlocked()||S.fulfil==='dinein'&&(!table?.open||tableEnded||tableLoading);
+ /* v91 扫码自动开桌：已绑定有效桌码但尚未开台，不再拦截下单——提交时
+    服务端自动开台；未绑定（table 为空）、餐次已结束或桌态加载中仍拦。 */
+ return referenceCatalog()||selectionBlocked()||S.fulfil==='dinein'&&(!table||tableEnded||tableLoading);
 }
 function deliveryClosed(){
  return catalogReady&&liveMode()&&!launchCfg.deliveryLive;
@@ -870,6 +872,9 @@ async function sendRequest(event,booking){
   S.qNote='';
   if(booking){S.bookingDraft={};go('orders',{replace:true});return}
   S.cart={};clearOrderDraft();couponList=null;persist();
+  /* v91：本单触发了自动开桌时刷新桌态，拿到新餐次 diningId，后续加单
+     与购物车作用域都并入同一餐次。 */
+  if(S.fulfil==='dinein'&&table&&!table.open)await readTable();
   const order=result.order;
   S.orders=[order,...S.orders.filter(entry=>entry.id!==order.id)];
   showOrder(order.id,true);

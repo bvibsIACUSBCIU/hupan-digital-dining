@@ -6,6 +6,7 @@ import {queueAlert,guestNotice} from './notifications.js';
 import {permitted} from './staff.js';
 import {logAudit} from './audit.js';
 import {pricingConfig,computeTotals,retotalWithFee,MANUAL_SOURCES,isPlatformSource} from './pricing.js';
+import {guestAutoOpen,autoClearIfSettled} from './tables.js';
 
 const text=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
 const dispatch=o=>JSON.parse(o.dispatch_json||'{}');
@@ -120,10 +121,20 @@ export async function submit(e,ctx,user,x,helpers,manual){
  if(!serviceDay)return bad('outside_hours',409);
  const when=ts(day,time),days=(Date.parse(day)-Date.parse(local.date))/86400000;
  if(!Number.isInteger(days)||days<0||days>7||!Number.isFinite(when)||(!dine&&when<Date.now()))return bad('outside_hours',409);
- let table=null;
+ let table=null,autoOpen=false;
  if(dine){
-  table=await e.DB.prepare('SELECT id,dining_id FROM dining_tables WHERE code=? AND dining_id=? AND enabled=1').bind(text(x.code,120),text(x.diningId,80)).first();
-  if(!table)return bad('table_closed',409);
+  /* v91 扫码自动开桌：先只读核桌码——餐次已存在仍要求 diningId 精确匹配；
+     无餐次时先标记，待金额校验全过、真正入账前才自动开台，避免失败的
+     提交凭空开台。桌码无效/停用/轮换在此仍拒（table_closed）。 */
+  const row=await e.DB.prepare('SELECT id,dining_id FROM dining_tables WHERE code=? AND enabled=1').bind(text(x.code,120)).first();
+  if(!row)return bad('table_closed',409);
+  if(row.dining_id){
+   /* 已开台：未带 diningId 的扫码单凭桌码并入当前餐次；带不匹配的
+      diningId 是旧餐次残留，拒。 */
+   if(text(x.diningId,80)&&row.dining_id!==text(x.diningId,80))return bad('table_closed',409);
+   table={id:row.id,dining_id:row.dining_id};
+  }else if(text(x.diningId,80))return bad('table_closed',409);
+  else{table={id:row.id,dining_id:null};autoOpen=true}
  }
  let reservationId=null;
  if(x.reservation_id){
@@ -156,6 +167,13 @@ export async function submit(e,ctx,user,x,helpers,manual){
  const totals=computeTotals({subtotalFils:sub,discountFils:discount,feeFils:fee},
   externalPaid?{...(await pricingConfig(e)),vatEnabled:false}:await pricingConfig(e));
  if(x.expected_total_fils!==totals.total_fils)return bad('stock_or_price_changed',409);
+ if(autoOpen){
+  /* 金额/优惠/时段校验全过，此刻才真正开台；开台失败（桌码刚被轮换等）
+     整单按 table_closed 拒，绝不写入无餐次的堂食单。 */
+  const opened=await guestAutoOpen(e.DB,{code:text(x.code,120),claimedDiningId:text(x.diningId,80),actor:uid});
+  if(!opened)return bad('table_closed',409);
+  table={id:opened.id,dining_id:opened.diningId};
+ }
  const m=meta(x),id='HP-'+crypto.randomUUID().toUpperCase(),now=Date.now();
  const record={id,user_id:uid,client_key:x.key,telegram_name:manual?'':text(user.name,120),telegram_username:manual?'':text(user.username,64),
  contact_name:c.name,phone:c.phone,fulfil:f,address,preferred_time:time,notes:text(x.note,800),items_json:JSON.stringify(lines),subtotal_fils:totals.subtotal_fils,fee_fils:totals.fee_fils,total_fils:totals.total_fils,payment_method:x.pay,
@@ -231,6 +249,8 @@ export async function changeOrder(e,ctx,user,x,guest=false){
    await e.DB.prepare("DELETE FROM cancel_requests WHERE entity_type='order' AND entity_id=?").bind(o.id).run();
    await queueAlert(e,ctx,'order',o.id,action==='cancel_approve'?'cancel_approved':'cancel_rejected');
    await notify(e,ctx,{...o,...set},action);
+   /* v91 第 9 条：审批后若本餐次已全部终态且结清，自动清台回空桌。 */
+   if(o.dining_id&&o.table_id)await autoClearIfSettled(e,ctx,o.table_id,o.dining_id).catch(()=>false);
    return json({ok:true});
   }
   if(pendingCancel)return bad('cancel_pending',409);
@@ -316,6 +336,10 @@ export async function changeOrder(e,ctx,user,x,guest=false){
   if(action==='completed'&&o.fulfil==='dinein'&&o.table_id)await queueAlert(e,ctx,'table',o.table_id+':'+(o.dining_id||o.id),'clear_needed',{id:o.table_id});
   await notify(e,ctx,{...o,...set},action);
  }
+ /* v91 第 9 条：本单进入终态后，若所属餐次已全部终态且已完成单全部结清，
+    自动清台回空桌待客（失败不影响订单动作本身，手动清台兜底）。 */
+ if(o.dining_id&&o.table_id&&['completed','cancelled','rejected'].includes(set.status||action))
+  await autoClearIfSettled(e,ctx,o.table_id,o.dining_id).catch(()=>false);
  return json(action==='preparing'?{ok:true,pos_ref:set.pos_ref}:{ok:true});
 }
 

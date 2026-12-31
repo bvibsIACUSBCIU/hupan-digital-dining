@@ -123,7 +123,14 @@ dialog::backdrop{background:rgb(18 35 30/.5)}
 
 /* v76 B 两层平面图：区域块 + 桌位芯片（状态色与卡片口径一致），点选与详情面板联动 */
 #planWrap{margin-top:18px}
-.plan-canvas{position:relative;height:min(68dvh,640px);min-height:420px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(180deg,#fffdf8,#f7f4ea);overflow:hidden}
+.plan-canvas{position:relative;height:min(78dvh,760px);min-height:520px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(180deg,#fffdf8,#f7f4ea);overflow:hidden}
+.plan-landmark{position:absolute;transform:translate(-50%,-50%);color:#a5915f;font-size:12px;font-weight:700;letter-spacing:.18em;pointer-events:none;white-space:nowrap;z-index:0}
+.plan-landmark.vertical{writing-mode:vertical-rl}
+.plan-table .plan-meta{color:#476b57;font-weight:700}
+.plan-table.shape-round{border-radius:50%;min-width:58px;min-height:58px}
+.plan-table.shape-long{min-width:104px;min-height:44px;border-radius:12px}
+.plan-table.shape-counter{min-width:88px;min-height:38px;border-radius:8px}
+.plan-table.shape-room{min-width:78px;min-height:56px;border-radius:14px}
 .plan-zone{position:absolute;border:1.5px dashed #d8d2c0;border-radius:12px;background:rgb(255 255 255/.45)}
 .plan-zone>span{position:absolute;top:4px;left:8px;font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.04em}
 .plan-table{position:absolute;transform:translate(-50%,-50%);min-width:52px;min-height:40px;padding:4px 7px;border-radius:10px;border:1.5px solid #c8d0d1;background:#fff;font-size:13px;font-weight:700;line-height:1.15;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0}
