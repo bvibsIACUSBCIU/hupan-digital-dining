@@ -112,8 +112,8 @@ function tableInfo(){
  const state=tableLoading||!identityReady?'<span class="hp-spinner hp-spinner-sm" aria-hidden="true"></span>':
   tableEnded?T('This visit has ended. Ask staff for the current QR code.','本轮用餐已结束，请向服务员获取当前桌码。'):
   !table?T('Table code unavailable. Ask staff or refresh.','桌码暂不可用，请联系服务员或刷新。'):
-  !table.open?T('This table opens automatically when you submit your order','本桌将在提交订单时自动开台'):
-  T('Bound to this visit','已绑定当前餐次');
+  !table.open?T('Table bound — ready to order','已绑定桌号，可直接下单'):
+  T('Table bound','已绑定桌号');
  return '<div class="notice table-context" role="status"><strong>'+fulfilLabel('dinein')+
   (table?' · '+T('Table ','桌号 ')+E(table.id):'')+'</strong><span>'+state+'</span>'+
   (tableCode&&!tableEnded&&!tableLoading&&!table?.open?btn(T('Refresh table','刷新桌台'),"refreshTable",'outline'):'')+
@@ -203,7 +203,7 @@ async function bindTable(raw){
  restoreBasket();
  closeBindSheet();
  render();
- toast(table.open?T('Bound to table ','已绑定桌号 ')+table.id:T('Table found. It opens automatically when you submit your order.','已找到桌台，提交订单时自动开台。'));
+ toast(T('Bound to table ','已绑定桌号 ')+table.id);
 }
 async function refreshTable(){
  const request=readTable();render();await request;render();
@@ -214,7 +214,7 @@ function selectionBlocked(){
 }
 function orderingBlocked(){
  /* v91 扫码自动开桌：已绑定有效桌码但尚未开台，不再拦截下单——提交时
-    服务端自动开台；未绑定（table 为空）、餐次已结束或桌态加载中仍拦。 */
+    服务端自动开台；未绑定（table 为空）、本桌已结束或桌态加载中仍拦。 */
  return referenceCatalog()||selectionBlocked()||S.fulfil==='dinein'&&(!table||tableEnded||tableLoading);
 }
 function deliveryClosed(){
@@ -350,7 +350,7 @@ function channel(fulfil){
   openMenu();return toast(T('Checking sign-in. Select the service again in a moment.','正在确认登录状态，请稍后选择点餐方式。'));
  }
  if(tableCode||qtyTotal()){
-  const message=tableCode?T('Leave this dining visit and start a new order? The current basket will be cleared.','退出当前餐次并新开一单？本次已选菜品将清空。'):
+  const message=tableCode?T('Leave this table and start a new order? The current basket will be cleared.','离开当前桌台并新开一单？本次已选菜品将清空。'):
    T('Start a new order in this service? The current basket will be cleared.','切换点餐方式并新开一单？本次已选菜品将清空。');
   return confirmAction(message,()=>switchService(fulfil));
  }
@@ -371,7 +371,7 @@ function serviceButton(fulfil){
 }
 function channels(){
  const choices=(manual?['pickup','delivery']:['dinein','pickup','delivery']).map(serviceButton).join('');
- return tableCode?tableInfo()+'<details class="new-order"><summary>'+T('Leave table and start a new order','退出餐次并新开一单')+'</summary><div class="modes">'+serviceButton('pickup')+serviceButton('delivery')+'</div></details>':
+ return tableCode?tableInfo()+'<details class="new-order"><summary>'+T('Leave table and start a new order','离开桌台并新开一单')+'</summary><div class="modes">'+serviceButton('pickup')+serviceButton('delivery')+'</div></details>':
   '<div class="modes">'+choices+'</div>'+tableInfo();
 }
 function dishCardLabel(d){
@@ -887,7 +887,7 @@ async function sendRequest(event,booking){
    invalid_address:T('Check the community, building, floor and unit.','请核对小区、楼栋、楼层和房号。'),
    outside_delivery_area:T('Outside the delivery area. Please contact the restaurant.','超出配送范围，请联系餐厅。'),
    minimum_order:T('Minimum food subtotal ','起送金额 ')+amount(launchCfg.minDeliveryFils),
-   table_closed:T('This visit ended. Please ask staff for the current QR code.','餐次已结束，请向服务员获取当前桌码。'),
+   table_closed:T('This visit has ended. Please ask staff for the current QR code.','本次用餐已结束，请向服务员获取当前桌码。'),
    outside_hours:T('Choose a future time within service hours.','请选择营业时段内的未来时间。'),
    slot_unavailable:T('This time is full. Choose another.','该时段已满，请重选。'),
    stock_or_price_changed:T('Menu changed. Check the refreshed prices and quantities before submitting again.','菜单已更新，请重新核对价格、数量及可售状态后再提交。'),
@@ -931,7 +931,7 @@ async function applyRequestChange(o,type,accept,decline){
 }
 function showOrder(id,replace=false){focusedOrder=id;go('order',{replace})}
 function requestCard(o,i,type,detail){
- const state={submitted:T('Awaiting staff review','待员工核单'),reviewed:T('Reviewed','已核单'),preparing:T('In POS · preparing','已录收银机 · 备餐中'),ready:T('Ready','已备妥'),completed:T('Completed','已完成'),cancelled:T('Cancelled','已撤销'),rejected:T('Declined','未接受')};
+ const state={submitted:T('Awaiting confirmation','待餐厅确认'),reviewed:T('Confirmed','已确认'),preparing:T('Preparing','备餐中'),ready:T('Ready','已备妥'),completed:T('Completed','已完成'),cancelled:T('Cancelled','已撤销'),rejected:T('Declined','未接受')};
  const delivery=o.fulfil==='delivery';
  const status=o.status==='ready'&&o.delivered_at?T('Handed over','已交付'):o.status==='ready'&&o.enRoute?T('On the way','配送中'):
   o.status==='reviewed'&&!o.fulfil?T('Confirmed','已确认'):
@@ -964,7 +964,7 @@ function requestCard(o,i,type,detail){
 }
 function orderTimeline(o){
  if(o.fulfil&&o.cancel_requested_at)return '';
- const steps=[['submitted',T('Submitted','已提交')],['reviewed',T('Reviewed','已核单')],['preparing',T('Preparing','备餐中')],
+ const steps=[['submitted',T('Submitted','已提交')],['reviewed',T('Confirmed','已确认')],['preparing',T('Preparing','备餐中')],
   [o.fulfil==='dinein'?'served':o.fulfil==='pickup'?'pickup':'delivery',o.fulfil==='dinein'?T('Served','已上桌'):o.fulfil==='pickup'?T('Picked up','已取餐'):T('Delivered','已送达')]];
  const rank={submitted:0,reviewed:1,preparing:2,ready:3,completed:4};
  let current=rank[o.status]??0;

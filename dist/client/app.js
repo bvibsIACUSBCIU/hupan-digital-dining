@@ -244,7 +244,7 @@ async function loadMyActivity(){
   S.orders=x.orders||[];S.reservations=x.reservations||[];activityLoaded=true;
   const after=S.orders.find(o=>o.id===focusedOrder);
   if(before&&after&&signature(before)!==signature(after)&&['orders','order'].includes(S.page)){
-   const labels={submitted:T('Awaiting staff review','待员工核单'),reviewed:T('Reviewed','已核单'),preparing:T('In POS · preparing','已录收银机 · 备餐中'),ready:T('Ready','已备妥'),completed:T('Completed','已完成'),cancelled:T('Cancelled','已撤销'),rejected:T('Declined','未接受')};
+   const labels={submitted:T('Awaiting confirmation','待餐厅确认'),reviewed:T('Confirmed','已确认'),preparing:T('Preparing','备餐中'),ready:T('Ready','已备妥'),completed:T('Completed','已完成'),cancelled:T('Cancelled','已撤销'),rejected:T('Declined','未接受')};
    const label=after.status==='ready'&&after.delivered_at?T('Handed over','已交付'):after.status==='ready'&&after.enRoute?T('On the way','配送中'):labels[after.status];
    if(label)toast(T('Order status: ','订单状态：')+label);
   }

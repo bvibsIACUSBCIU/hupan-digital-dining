@@ -39,7 +39,7 @@ assert(app.includes("classList.toggle('kb-open',open)"),'keyboard state toggles 
 assert(app.includes("setProperty('--hp-visible-height'")&&app.includes("removeProperty('--hp-visible-height')"),'visible height var is set while open and removed when closed');
 assert(diningCss.includes('body.kb-open #app-controls{display:none}'),'kb-open hides the bottom controls');
 
-/* 资源钉 = 92（v92 轮随全仓钉号前进；本文件其余断言仍为 v89 三项修复的回归） */
-assert(index.includes('data-release="92"')&&index.includes('/v92/app.js?v=92')&&index.includes('/v92/dining.js?v=92'),'index pins v92');
+/* 资源钉 = 93（v93 轮随全仓钉号前进；本文件其余断言仍为 v89 三项修复的回归） */
+assert(index.includes('data-release="93"')&&index.includes('/v93/app.js?v=93')&&index.includes('/v93/dining.js?v=93'),'index pins v93');
 
 console.log('v89 customer 3-fixes: PASS');

@@ -150,6 +150,6 @@ assert.ok(tablesJs.includes('plan-meta')&&tablesJs.includes('r.since')&&tablesJs
 assert.ok(tablesJs.includes('setView')&&tablesJs.includes("$('viewList')"),'列表保留为次级入口');
 const diningJs=fs.readFileSync('dist/client/dining.js','utf8');
 assert.ok(!diningJs.includes('请联系服务员开台'),'顾客端不再要求联系服务员开台');
-assert.ok(diningJs.includes('自动开台'),'顾客端自动开台文案在位');
+assert.ok(!diningJs.includes('本桌将在提交订单时自动开台')&&!diningJs.includes('提交订单时自动开台')&&!diningJs.includes('当前餐次')&&!diningJs.includes('退出餐次'),'顾客端不暴露开台/餐次等内部概念（v93 文案口径，Beta 2027-01-01）');
 
 console.log('PASS v91: scan auto-open chain, rejection boundaries, settle-to-auto-clear, rescan, floor-plan data.');
