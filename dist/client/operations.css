@@ -77,3 +77,10 @@
 .hp-todo{border-radius:14px;background:#fbf8ee;border-color:#e2dbc4;box-shadow:0 1px 2px rgb(23 50 71/.04)}
 #orderAction{border-radius:18px;box-shadow:0 24px 60px rgb(18 35 30/.28)}
 .trialBanner{border-radius:14px;background:#fdf6e0;border-color:#e5cf8f}
+
+/* v88 顶部指标：五等列、标签独行、数字不折行（原 small 与 strong 同行且金额折行错位） */
+#opmetrics{grid-template-columns:repeat(5,minmax(0,1fr))}
+#opmetrics article{min-width:0}
+#opmetrics small{display:block;margin-bottom:2px}
+#opmetrics strong{display:block;white-space:nowrap;overflow-wrap:normal}
+@media(max-width:720px){#opmetrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
