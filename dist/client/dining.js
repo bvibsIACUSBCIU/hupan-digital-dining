@@ -119,9 +119,32 @@ function tableInfo(){
   (tableCode&&!tableEnded&&!tableLoading&&!table?.open?btn(T('Refresh table','刷新桌台'),"refreshTable",'outline'):'')+
   (table?.open?'<span class="table-change-note">'+T('To change tables, please ask staff.','更换桌台请联系服务员。')+'</span>':'')+'</div>';
 }
+/* v95 P6⑤：菜品详情页顶部不再整卡渲染绑桌卡——未绑时整卡（输入框+按钮+
+   更多方式）占首屏约 1/4（VM 实测），把菜品图挤下去。详情页只保留一行
+   条：未绑时一句话 +「绑定桌台」按钮（点开绑桌弹层，输码/扫码功能不减），
+   已绑时一句话显示桌号与状态。菜单页与结算页仍用完整 tableInfo()。 */
+function tableInfoCompact(){
+ if(S.fulfil!=='dinein')return '';
+ if(!tableCode)return '<div class="notice table-context bind-strip" role="status"><span>'+T('Dine in — bind your table before submitting.','到店用餐 · 提交前绑定桌台即可。')+'</span>'+btn(T('Bind table','绑定桌台'),'openBindSheet','outline')+'</div>';
+ const state=tableLoading||!identityReady?'<span class="hp-spinner hp-spinner-sm" aria-hidden="true"></span>':
+  tableEnded?T('This visit has ended. Ask staff for the current QR code.','本轮用餐已结束，请向服务员获取当前桌码。'):
+  !table?T('Table code unavailable. Ask staff or refresh.','桌码暂不可用，请联系服务员或刷新。'):
+  !table.open?T('Table bound — ready to order','已绑定桌号，可直接下单'):
+  T('Table bound','已绑定桌号');
+ return '<div class="notice table-context bind-strip" role="status"><strong>'+fulfilLabel('dinein')+
+  (table?' · '+T('Table ','桌号 ')+E(table.id):'')+'</strong><span>'+state+'</span></div>';
+}
 let bindSheetOpen=false;
+/* v95 P3：绑桌错误改为弹层内常驻内联错误行（此前只有一闪而过的 toast，
+   toast 消失后弹层静默、顾客不知发生了什么）。错误保留到下一次输入、
+   绑桌成功或关闭弹层为止。 */
+let bindError='';
+function setBindError(message){
+ bindError=message;
+ if(bindSheetOpen)renderBindSheet();
+}
 function openBindSheet(){bindSheetOpen=true;renderBindSheet()}
-function closeBindSheet(){bindSheetOpen=false;const sheet=document.getElementById('bind-sheet');if(sheet)sheet.remove();document.body.classList.remove('sheet-locked')}
+function closeBindSheet(){bindSheetOpen=false;bindError='';const sheet=document.getElementById('bind-sheet');if(sheet)sheet.remove();document.body.classList.remove('sheet-locked')}
 function renderBindSheet(){
  const oldSheet=document.getElementById('bind-sheet');if(oldSheet)oldSheet.remove();document.body.classList.remove('sheet-locked');
  if(!bindSheetOpen)return;
@@ -136,7 +159,11 @@ function renderBindSheet(){
   '<div class="bind-table"><input id="bind-table-input" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="'+
   T('Paste your table QR link or enter the table code','粘贴桌码链接或输入桌码')+'" aria-label="'+
   T('Table code','桌码')+'" value="'+E(bindTableDraft)+'"><button type="button" class="btn outline" data-bind-paste>'+T('Paste','粘贴')+'</button></div>'+
-  btn(T('Bind table','绑定桌台'),'bindTable')+
+  (bindError?'<p class="bind-error" role="alert">'+E(bindError)+'</p>':'')+
+  /* v95 P3 连带修复：弹层在 #app 之外（挂在 body 上），旧按钮走 data-action
+     委托（只挂在 #app 上）永远点不响——输完码点「绑定桌台」毫无反应，
+     连 toast 都没有。改直连监听，与扫码/粘贴同口径。 */
+  '<button type="button" class="btn primary wide" data-bind-submit>'+T('Bind table','绑定桌台')+'</button>'+
   '<p class="small">'+T('A table number alone cannot bind. If you have trouble, please ask staff.','仅输入桌号无法绑定。如遇问题，请联系服务员。')+'</p></div>';
  document.body.append(sheet);document.body.classList.add('sheet-locked');
  sheet.addEventListener('click',event=>{if(event.target===sheet)closeBindSheet()});
@@ -147,7 +174,12 @@ function renderBindSheet(){
  sheet.querySelector('[data-bind-scan]').addEventListener('click',()=>{
   scanTableQr(text=>{const input=sheet.querySelector('#bind-table-input');if(input){input.value=text;bindTableDraft=text}bindTable(text)});
  });
- sheet.querySelector('#bind-table-input').addEventListener('input',event=>{bindTableDraft=event.target.value});
+ sheet.querySelector('[data-bind-submit]').addEventListener('click',()=>bindTable());
+ sheet.querySelector('#bind-table-input').addEventListener('input',event=>{
+  bindTableDraft=event.target.value;
+  /* v95 P3：错误保留到下一次输入——一输入就清掉错误行。 */
+  if(bindError){bindError='';sheet.querySelector('.bind-error')?.remove()}
+ });
  sheet.querySelector('#bind-table-input').focus();
 }
 // Only a full 32-hex table code binds a table; a table number alone is guessable.
@@ -184,7 +216,11 @@ function bindBarPrimary(){
 }
 async function bindTable(raw){
  const code=parseTableCodeInput(raw??document.getElementById('bind-table-input')?.value??document.getElementById('bind-inline-input')?.value??bindTableDraft);
- if(!code)return toast(T('Table code not recognised. Paste the QR link or the full code — a table number alone cannot bind.','未识别桌码。请粘贴桌码链接或输入完整桌码，仅输入桌号无法绑定。'));
+ if(!code){
+  const message=T('Table code not recognised. Paste the QR link or the full code — a table number alone cannot bind.','未识别桌码。请粘贴桌码链接或输入完整桌码，仅输入桌号无法绑定。');
+  setBindError(message);
+  return toast(message);
+ }
  tableCode=code;table=null;tableEnded=false;S.fulfil='dinein';
  try{
   const url=new URL(location.href);url.searchParams.set('table',code);history.replaceState(history.state,'',url);
@@ -197,9 +233,11 @@ async function bindTable(raw){
    const url=new URL(location.href);url.searchParams.delete('table');history.replaceState(history.state,'',url);
   }catch{}
   render();
-  return toast(T('That table code is invalid, expired, or unreachable. Check it, retry, or ask staff.','桌码无效、已失效或网络异常，请核对后重试或联系服务员。'));
+  const message=T('That table code is invalid, expired, or unreachable. Check it, retry, or ask staff.','桌码无效、已失效或网络异常，请核对后重试或联系服务员。');
+  setBindError(message);
+  return toast(message);
  }
- bindTableDraft='';
+ bindTableDraft='';bindError='';
  restoreBasket();
  closeBindSheet();
  render();
@@ -397,7 +435,7 @@ function selectDish(i){if(menu[i]){S.item=menu[i].id;go('detail')}}
 function foodPage(id){
  const i=menu.findIndex(d=>d.id===id),d=menu[i];
  if(!d)return back('menu')+pageHeading(T('Dish unavailable','菜品暂不可用'))+catalogNotice();
- return back('menu')+serviceNotice()+catalogNotice()+tableInfo()+`<div class="food-view"><div>${picture(d)}</div><section>
+ return back('menu')+serviceNotice()+catalogNotice()+tableInfoCompact()+`<div class="food-view"><div>${picture(d)}</div><section>
  <small>${E(tags(d))}</small><h1>${E(tm(d,'name'))}</h1><h2>${amount(d.priceFils)}</h2>
  <p>${E(tm(d,'desc'))}</p><p>${E(d.allergens||T('Please tell staff about any allergies or spice preferences.','如有过敏或辣度要求，请告知服务员。'))}</p>
  ${!d.available||!d[S.fulfil]||selectionBlocked()?contactLinks():`<textarea id="item-note" maxlength="300" placeholder="${T('Special requests','做法要求')}"></textarea>${btn(T('Add to basket','加入购物车'),['addFromDetail',i])}${basketLink(T('View basket','查看购物车'),'btn outline')}`}</section></div>`;
@@ -577,7 +615,20 @@ const signIn=p=>btn(T('Sign in with Telegram','使用 Telegram 登录'),['loginP
 const field=(key,label,type='text',extra='',value='')=>`<label>${label}<input required name="${key}" type="${type}" value="${E(value)}" maxlength="90" ${extra}></label>`;
 const contactFields=draft=>field('name',T('Name','称呼'),'text','autocomplete="name"',draft.name??(manual?'':String(S.user?.name||'').slice(0,90)))+
  field('phone',T('Contact phone · unverified','联系电话 · 未验证，仅供联系'),'tel','autocomplete="tel" inputmode="tel"',draft.phone);
-const whenField=(offset=0,date=dateDubai(offset))=>field('date',T('Dubai date','迪拜日期'),'date',`min="${dateDubai(offset)}" max="${dateDubai(7)}"`,date);
+const whenField=(offset=0,date=dateDubai(offset))=>field('date',T('Dubai date','迪拜日期'),'date',`min="${dateDubai(offset)}" max="${dateDubai(7)}" lang="${S.lang==='zh'?'zh-CN':'en-GB'}"`,date)+
+ '<p class="small date-display" data-date-display>'+E(fmtDateDisplay(date))+'</p>';
+/* v95 P6③：原生 date 控件的显示格式跟随浏览器界面语言而非页面语言
+   （VM 实测英文环境显示美式 12/31/2026，中文顾客读感差）。控件本身加
+   lang 提示（部分浏览器会据此本地化），并在字段下方常驻一行按界面
+   语言格式化的日期——中文「2026年12月31日」/ 英文「31 Dec 2026」，
+   选值变化时由 bindRequestDraft 的 input 监听同步刷新，保证读到的
+   日期永远与界面语言一致。 */
+const fmtDateDisplay=value=>{
+ if(!value)return '';
+ const day=new Date(value+'T12:00:00Z');
+ if(Number.isNaN(day.getTime()))return '';
+ return S.lang==='zh'?day.toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',timeZone:'Asia/Dubai'}):day.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Dubai'});
+};
 const notesField=draft=>`<label>${T('Allergies or requests (optional)','过敏提示或其他要求（选填）')}<textarea name="note" maxlength="800">${E(draft.note??S.qNote??'')}</textarea></label>`;
 function submitButton(label,draft){
  const policy=T(launchCfg.policyEn,launchCfg.policyZh);
@@ -673,6 +724,8 @@ function bindRequestDraft(){
   draft[field.name]=field.type==='checkbox'?field.checked:field.value;
   if(booking&&['date','guests'].includes(field.name))draft.time='';
   if(order&&['est_zone','est_band'].includes(field.name))render();
+  /* v95 P6③：日期选值变化时同步下方格式化日期行。 */
+  if(order&&field.name==='date'){const hint=form.querySelector('[data-date-display]');if(hint)hint.textContent=fmtDateDisplay(field.value)}
  });
  if(booking){
   for(const name of ['date','guests'])form.elements[name].addEventListener('change',()=>checkAvailability());
@@ -940,7 +993,8 @@ function requestCard(o,i,type,detail){
  return `<article class="panel request">
  <h3>${o.fulfil?fulfilLabel(o.fulfil):T('Booking','预约')}</h3>
  ${status?'<p class="status-banner status-'+E(o.status)+'"><strong>'+E(status)+'</strong></p>':''}
- <p class="order-number">${o.mode==='live'?'':T('Trial · ','演练 · ')}${o.table_id?T('Table ','桌号 ')+E(o.table_id)+' · ':''}${E(o.id)} <button type="button" class="copy-id" data-copy-id="${E(o.id)}" aria-label="${T('Copy order number','复制订单号')}">⧉</button></p>
+ <p class="order-number">${o.mode==='live'?'':T('Trial · ','演练 · ')}${o.table_id?T('Table ','桌号 ')+E(o.table_id)+' · ':''}<span title="${E(o.id)}">${E(shortOrderId(o.id))}</span> <button type="button" class="copy-id" data-copy-id="${E(o.id)}" aria-label="${T('Copy order number','复制订单号')}">⧉</button></p>
+ ${detail&&o.fulfil?'<p class="small">'+T('Full order no. ','完整订单号 ')+E(o.id)+'</p>':''}
  ${detail&&o.status==='submitted'?'<p>'+T('Request received. The restaurant will confirm before preparation.','申请已提交，餐厅确认后才会处理。')+'</p>':''}
  <p>${E(o.pickup_date||o.date||'')} ${E(o.preferred_time||o.time)}</p>
  <p>${(o.items||o.preorder||[]).map(l=>E(tm(l,'name'))+' × '+l.qty).join(' · ')}</p>

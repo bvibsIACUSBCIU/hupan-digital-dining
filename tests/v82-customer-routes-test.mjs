@@ -60,7 +60,10 @@ try{
     assert.ok(app.includes(page+":'"+path+"'"),'PAGE_PATHS 缺 '+page+'->'+path);
   for(const [path,page] of Object.entries({'/menu':'menu','/reserve':'reserve','/qingci':'ai','/account':'member','/cart':'cart','/checkout':'checkout','/orders':'orders'}))
     assert.ok(app.includes("'"+path+"':'"+page+"'"),'PATH_PAGES 缺 '+path+'->'+page);
-  assert.ok(app.includes('pageFromPath()||params.get'), '启动定位应先按路径、再回落 ?view=');
+  /* v95 P4 起：冷开落点只认入口意图（sessionStorage 标记 hp3-booted 区分
+     冷开/会话内重载），会话内重载才按路径定位；?view= 仍为显式意图回落。 */
+  assert.ok(app.includes("sessionStorage.getItem('hp3-booted')"), '启动定位应以 hp3-booted 标记区分冷开与会话内重载');
+  assert.ok(app.includes("(coldBoot?null:pageFromPath())||params.get('view')"), '冷开不按路径落点、会话内重载按路径，?view= 为显式回落');
   assert.ok(app.includes("go(dest,{replace:!!pageFromPath()})"),'干净路径直达的启动定位应 replace 不重复推条目');
   assert.ok(!app.includes("key==='menu'?menuHash:pageHref(key)"),'底部导航菜单项应走干净路径而非 #hp-menu');
   assert.ok(app.includes("'预订 · HU PAN'")&&app.includes("'菜单 · HU PAN'")&&app.includes("'青瓷 · HU PAN'"),'每视图标题应随视图设置');

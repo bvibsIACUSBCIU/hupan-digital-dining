@@ -29,8 +29,8 @@ for (const [file, src] of [['dining.js', diningJs], ['app.js', appJs]]) {
 assert.ok(diningJs.includes("submitted:T('Awaiting confirmation','待餐厅确认')"), 'submitted 改「待餐厅确认」');
 assert.ok(diningJs.includes("preparing:T('Preparing','备餐中')"), 'preparing 只说「备餐中」');
 
-/* 4) 资源钉 = 94 */
-assert.ok(index.includes('data-release="94"') && index.includes('/v94/app.js?v=94') && index.includes('/v94/dining.js?v=94'), 'index pins v94');
+/* 4) 资源钉 = 95 */
+assert.ok(index.includes('data-release="95"') && index.includes('/v95/app.js?v=95') && index.includes('/v95/dining.js?v=95'), 'index pins v95');
 
 /* 5) v94 收尾（Beta 2027-01-01 00:36 拍板）：「员工核单/核准/员工确认」统一改「餐厅确认」，
    顾客端（含青瓷事实回复）不得再出现员工核单类表述，信息不丢。 */
@@ -46,4 +46,4 @@ assert.ok(diningJs.includes('餐厅确认后才会处理'), '订单详情改餐�
 assert.ok(diningJs.includes('须经餐厅确认') && diningJs.includes('由餐厅确认'), '预约说明与期望时间改餐厅确认口径');
 assert.ok(qingFacts.includes('提交申请后须经餐厅确认'), '青瓷回复改餐厅确认口径');
 
-console.log('PASS v93+v94: customer copy hides internal ops concepts (auto-open notice removed, sitting/核单/POS wording gone, 员工核单类统一改餐厅确认), pins 94.');
+console.log('PASS v93+v94: customer copy hides internal ops concepts (auto-open notice removed, sitting/核单/POS wording gone, 员工核单类统一改餐厅确认), pins 95.');

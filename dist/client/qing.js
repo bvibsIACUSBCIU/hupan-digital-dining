@@ -120,6 +120,11 @@ function qAnswer(item,current,index){
 function ai(){
  const intro=`<div class="qhero"><small>HU PAN　 /　 DUBAI</small><h1>${T('Qingci · 青瓷','青瓷 · Qingci')}</h1>
   <div>${T('Your dining concierge','湖畔用餐管家')}</div></div>`;
+ /* v95 P1：身份恢复未完成（identityReady=false）时只显示品牌转圈，不先闪
+    登录墙。根因见 app.js resolveIdentity 末尾的竞态说明：冷启动会话恢复
+    慢或瞬时失败时 S.user 尚为空，旧逻辑只看 S.user 就渲染登录墙，令牌
+    其实并未失效。登录墙从此只在身份解析已定案且确无用户时出现。 */
+ if(!S.user&&!identityReady)return `<section class="qing">${intro}<div class="qbody"><div class="hp-spinbox" role="status" aria-label="Loading"><span class="hp-spinner"></span></div></div></section>`;
  if(!S.user)return `<section class="qing">${intro}<div class="qbody" id="qsignin">
   <h2>${T('Sign in to chat with Qingci','登录后与青瓷对话')}</h2>
   <p>${T('Browse the menu without signing in, or contact our team.','无需登录即可浏览菜单，也可直接联系餐厅。')}</p>

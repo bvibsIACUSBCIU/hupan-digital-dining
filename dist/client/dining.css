@@ -316,3 +316,24 @@ body.telegram-apple .res-submit-bar{bottom:10px}
 
 /* ===== v74: reserve terms row left-aligned like design 07 (checkbox + text adjacent) ===== */
 .res-form .term-check{justify-content:flex-start;gap:10px}
+
+/* ===== v95: VM 专项测试问题打包（P1/P3/P4/P6）顾客端小修 ===== */
+/* P6① 首页服务入口：5 个按钮改 6 列网格——首行三等分（堂食/自提/配送）、
+   次行二等分（我的订单/我的账户），不再 flex 居中换行让第 5 个单独成行居中。 */
+.service-links{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;justify-content:stretch}
+.service-links .btn{grid-column:span 2}
+.service-links .btn:nth-child(4),.service-links .btn:nth-child(5){grid-column:span 3}
+.service-links .btn+.btn{border-left:0}
+/* P6② 费用明细行：.summary-row 的 flex 规则此前只存在于 min-width:1100px
+   的桌面摘要卡媒体查询内，手机上标签与金额无分隔贴在一起（实测
+   「菜品小计AED 20」）。提为全局规则：左右对齐、金额不换行；桌面口径不变。 */
+.summary-row{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--hp-divider);font-size:14px}
+.summary-row.total{border-bottom:0;font-size:15px}
+.summary-row b{font-variant-numeric:tabular-nums;white-space:nowrap}
+/* P3 绑桌弹层内联错误行：常驻显示，直到下一次输入/成功/关闭。 */
+.bind-error{color:var(--hp-warn);background:#f6efdd;border:1px solid var(--hp-divider);border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.45;text-align:left}
+/* P6⑤ 菜品详情页的一行绑桌条：比整卡矮得多，不占首屏。 */
+.bind-strip{padding-top:8px;padding-bottom:8px;font-size:13px}
+.bind-strip .btn{min-height:40px;padding:8px 14px}
+/* P6③ 结算日期字段下方的格式化日期行 */
+.date-display{margin-top:6px}
