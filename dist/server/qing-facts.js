@@ -46,7 +46,7 @@ function slotsReply(result,date,guests,time,t){
  const choices=slots.sort((a,b)=>distance(a)-distance(b)).slice(0,5).sort();
  const status=!time?t('Suggested times','可申请时段'):slots.includes(time)?time+t(' is available to request',' 可申请'):
   time+t(' unavailable. Nearby times',' 不可选，可选附近时段');
- return {reply:heading+'\n'+status+'\n'+t('No table has been held. Staff confirmation is required.','还未预留餐桌，提交申请后须经员工确认。'),
+ return {reply:heading+'\n'+status+'\n'+t('No table has been held. Restaurant confirmation is required.','还未预留餐桌，提交申请后须经餐厅确认。'),
   sources,booking:{date,guests,times:choices}};
 }
 

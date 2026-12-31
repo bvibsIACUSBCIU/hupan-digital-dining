@@ -115,6 +115,6 @@ assert(dining.includes('function reserveWhen(d)')&&dining.includes('data-res-dat
  'reserve uses same-screen date chips, guest stepper and time chips (design 07)');
 assert(dining.includes('basket-thumb'),'checkout rows carry dish thumbnails (design 03)');
 assert(css.includes('.plate-bottom b{white-space:nowrap'),'dish price never wraps onto two lines (design 02)');
-assert(gallery.includes('function homeSignature()')&&gallery.includes('home-status')&&gallery.includes('ai-entry'),
- 'home has status line, signature dishes and the Qingci entry card (design 01)');
+assert(gallery.includes('home-status')&&gallery.includes('ai-entry')&&!gallery.includes('homeSignature'),
+ 'home has status line and the Qingci entry card; signature section removed in v89 (design 01, Beta 2026-12-31)');
 console.log('v63 guest fixes test PASS');

@@ -16,14 +16,6 @@ function homeStatus(){
  const cutoff=['Fri','Sat','Sun'].includes(wd)?'23:45':'22:45';
  return '<span class="home-status-dot'+(paused?' paused':'')+'"></span><b>'+(paused?T('Ordering paused','暂停接单'):T('Open now','营业中'))+'</b><span class="muted">'+(paused?T('You can still browse the menu and check orders.','仍可浏览菜单与查看订单。'):T('Last order today '+cutoff,'今日 '+cutoff+' 截单'))+'</span><a class="home-guide-link" href="#home-visit">'+T('Visit guide','到店指南')+' ›</a>';
 }
-function homeSignature(){
- if(typeof menu==='undefined'||!catalogReady)return '';
- const signed=menu.filter(d=>d.active&&Array.isArray(d.tags)&&d.tags.includes('signature'));
- const dishes=(signed.length?signed:menu.filter(d=>d.active)).slice(0,4);
- if(!dishes.length)return '';
- return '<div class="home-signature-head"><h2>'+T('Hu Pan signatures','湖畔招牌')+'</h2><a href="'+menuHash+'" data-menu-entry>'+T('Full menu','全部菜单')+' ›</a></div><div class="home-signature-grid">'+
-  dishes.map(d=>'<article class="sig-card">'+picture(d)+'<div class="sig-card-body"><h3>'+E(tm(d,'name'))+'</h3><div class="sig-card-foot"><b>'+E(amount(d.priceFils??(Number(d.price)||0)*100))+'</b><span class="plate-action" data-plate-action="'+d.id+'">'+dishActionHtml(d)+'</span></div></div></article>').join('')+'</div>';
-}
 /* 到店指南优先用公共品牌模块（brand.js，已确认公开事实）；模块未加载时回落原有文案。 */
 function visitSection(){
  if(window.HuPanBrand?.visitHtml)return window.HuPanBrand.visitHtml();
@@ -40,7 +32,6 @@ function home(){
  <div class="home-status" id="home-status">${homeStatus()}</div>
  <div class="service-links">${homeServiceLinks()}</div>
  <div id="home-menu-status">${warning()}</div>
- <section class="home-signature" id="home-signature">${homeSignature()}</section>
  <a class="ai-entry" href="#/ai" ${actionAttrs(['go','ai'])}><span class="ai-entry-icon">${icon('spark')}</span><span class="ai-entry-text"><b>${T('Ask Qingci','问问青瓷')}</b><small>${T('Tell us your party size and budget — we will compose a table for you.','按人数和预算，帮你搭配一桌菜')}</small></span><span class="ai-entry-arrow">↗</span></a>
  <section class="creek"><div><small>HU PAN · 湖畔</small><h2>${T('From dim sum to dusk','从午市点心到水岸晚宴')}</h2>
  <p>${T('Overlooking the Dubai skyline, Hu Pan brings Cantonese roasts, fresh seafood and the Japanese counter together at the waterfront. Ask our team about a private room or a terrace table.','在云溪港望向迪拜天际线。明炉烧味、生猛海鲜、日式板前，从午后的一笼点心到晚间的围桌家宴。包间及露台座位请联系餐厅。')}</p>

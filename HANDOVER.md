@@ -9,6 +9,57 @@
 
 ## 本次 AI 维护更新
 
+### 2027-01-01 v94 顾客端文案收尾：「员工核单/核准/员工确认」统一改「餐厅确认」（Beta 2027-01-01 00:36 拍板；资源钉 93→94；仅 dev 线）
+
+- 承接 v93 挂账两类：① 配送费预估说明「员工核单时按实际距离核定…」→「餐厅确认时按实际距离核定…」（信息不丢）；订单详情「员工核准后才会处理」→「餐厅确认后才会处理」。② 提交条款勾选「申请须经员工确认」→「申请须经餐厅确认」。
+- 全量复扫顾客端同口径一并改（dining.js）：运费预估图例「以员工核实为准」→「以餐厅确认为准」；结算页「员工核实配送信息后…」→「餐厅确认配送信息后…」；费用行「待员工核实」→「待餐厅确认」；「配送费将在员工核实最终总额后另行加上」→「餐厅确认最终总额后」；定位失败 toast「由员工核实距离」→「由餐厅确认距离」；期望时间「由员工确认」→「由餐厅确认」；预约说明「须经员工确认」→「须经餐厅确认」；结账提交按钮「提交给服务员核单」→「提交给餐厅确认」（含失败复位文案）。青瓷事实回复（qing-facts.js）「提交申请后须经员工确认」→「须经餐厅确认」。英文同步改 restaurant 口径。管理端文案未动；员工代录入口（仅员工可见）与描述服务端内部流程的开发者注释未动。功能零改动。
+- 回归：tests/v93-customer-copy-test.mjs 扩展 v94 断言（员工核单类措辞在 dining.js/app.js/qing-facts.js 全断言消失、新口径在位、钉 94）；v86 图例断言同步；optimization/v81/v89/v90 钉断言同步 94。全量 60 个测试文件全绿。
+- 状态：已提交待验（dev 自动部署 hupandev）；生产未动。
+
+### 2027-01-01 v93 顾客端文案口径：删内部管理概念明示（Beta 2027-01-01 00:21「用户不需要知道管理需要知道的」；资源钉 92→93；仅 dev 线）
+
+- 点名删除：绑桌后桌台信息条「本桌将在提交订单时自动开台」与绑桌成功 toast「已找到桌台，提交订单时自动开台。」（均 v91 引入）。桌台信息条未开台态改「已绑定桌号，可直接下单」、已开台态「已绑定当前餐次」改「已绑定桌号」；绑桌 toast 两种状态统一只报「已绑定桌号 X」。信息条仍保留「到店用餐 · 桌号 X」与刷新桌台按钮，功能行为不变（服务端自动开桌逻辑未动）。
+- 顺带全量排查顾客端（dining.js / app.js）后一并改：①「退出当前餐次并新开一单？」→「离开当前桌台并新开一单？」；②「退出餐次并新开一单」→「离开桌台并新开一单」；③ table_closed 报错「餐次已结束」→「本次用餐已结束」；④ 订单状态名（订单卡、进度条、app.js 状态 toast 三处）「待员工核单」→「待餐厅确认」、「已核单」→「已确认」、「已录收银机 · 备餐中」→「备餐中」（英文同步：Awaiting confirmation / Confirmed / Preparing，去 In POS）。员工侧 operations-ui.js 的同名状态标签未动（那是管理端）。
+- 未改、留待拍板：配送费说明「员工核单时按实际距离核定，最终总额经您同意后才开始备餐」与订单详情「员工核准后才会处理」等——内容是顾客需要知道的费用确认流程（总额未定、须顾客同意），只是带「核单/核准」字样，是否一并换成「餐厅核实/确认」口径待 Beta 定。
+- 回归：新增 tests/v93-customer-copy-test.mjs（删除句与餐次/核单/收银机措辞全断言消失、桌号信息在位、钉 93）；v91 测试原「顾客端自动开台文案在位」断言按新口径反转为「不暴露开台/餐次概念」；optimization/v81/v89/v90 钉断言同步 93。全量 60 个测试文件全绿。
+- 状态：已提交待验（dev 自动部署 hupandev）；生产未动。
+
+### 2026-12-31 v92 桌台平面图验收缺陷小修（v91 独立验收确认清单；资源钉 91→92；仅 dev 线）
+
+- 缺陷 1【必修】二楼东南露台 T72/T75 芯片重叠、T72 座位字样被遮：`dist/server/seating-data.js` 坐标重排——T72 (80,72)→(79,72.5)、T75 (81,76)→(84,80)、T77 (80,67)→(79,65)、T78 (88,65)→(88,64)、T76 (88,70)→(88,71.5)；T69/T71/T73/T74/T70 核对后不需动。新增 tests/v92-tables-plan-fix-test.mjs 按 tables.css 桌形足迹（参考画布 1100×640）逐对断言全场 75 桌芯片零重叠。
+- 缺陷 2 一楼漏「哈利法塔景观方向」地标（v91 只加到二楼 PLAN_LANDMARKS）：一楼补在 (88,96)；二楼该地标原 (93,96) 左半被 T73 圆桌芯片盖住、右半贴画布边，移到 (78,97.5) 南侧空区完整可见。
+- 缺陷 3 一楼「入口 Entrance」箭头 ↓→↑（按设计图指向室内）。
+- 缺陷 4 吧台位 T13/T14/T90/T91 与普通桌无区别：`.plan-table.shape-counter` 改明确宽条——min-width 112px、单行横排（flex-direction:row）、高 34px、底边加粗 4px（台面前缘）。
+- 缺陷 5 二楼包厢框与大厅框中部交叠：区域框横向内边距 8→5（包厢点云右界 28 与大厅点云左界 39 间隔仅 11，两侧各 8 必交叠；改 5 后两框脱开 1 个百分点；纵向内边距仍 7）。
+- 坐标变更生效方式（与 v91 同口径）：代码上线不改库内坐标，须在桌台页走一次「导入座位图」（预览→执行）把新坐标写进 dev 库；本轮已由验收方在 v91 导入过一次，本次坐标变更需再导入一次才在页面生效。
+- 自查：本地 harness（抽取 tables.js 真实 drawPlan + 真实 tables.css + 标准数据集，沙盒 Chromium 渲染）两层实拍存 `~/workspace/hupan-redesign-v2/evidence-tables-redesign-v91/fix92-plan-1f.png / fix92-plan-2f.png / fix92-2f-se-terrace-closeup.png`：东南露台一带芯片全部分开、地标两层齐全且完整、入口 ↑、吧台宽条明确、包厢/大厅框脱开。全量 59 个测试文件全绿。
+- 状态：已提交待验（dev 自动部署 hupandev）；生产未动。线上页面终验（导入后实拍）由独立验收方复核。
+
+### 2026-12-31 v91 桌台管理重设计 + 扫码自动开桌 + 结账自动清台（Beta 2026-12-31 22:44 拍板、22:46 追加第 9 条；资源钉 90→91；仅 dev 线）
+
+- 契约：`~/workspace/proactivity/hupan-tables-redesign-contract-2026-12-31.md`（9 条）。设计图原件：`~/workspace/user/media_library/image/image-d64009ea.png`（一楼座位图）、`image-c6992cf8.png`（二楼座位图）、`image-ced3b45c.png`（改前桌台页）。
+- A 平面图：坐标仍存数据层（`dining_tables.pos_x/pos_y`，标准数据集 `dist/server/seating-data.js` 为源），75 桌坐标按座位图逐桌重排（北向：一楼日料吧台北/开放厨房西/大厅居中/露台环东+南/入口南中；二楼包间西/酒吧吧台北/大厅居中/T59 厅南长桌/露台环东+南）。桌台页改平面图优先默认视图（1F/2F 页签），列表退次级（筛选/搜索/卡片动作不变）；图上加地标（日料吧台、开放式厨房、入口、酒吧吧台、哈利法塔景观方向），桌形按桌型与容量区分（吧台位宽条、T59/T27 长桌、包间大圆角、≥6 人厅/露台桌圆桌），用餐中芯片直显开桌时长（列表接口 since）与本餐次金额/单量；露台区域框取消（环绕布局包围盒会盖住大厅）。点桌详情面板与全部既有动作保留。注意：dev/生产库内坐标需执行一次座位图导入（桌台页「导入座位图」）才更新到新排布，代码上线本身不改库内坐标。
+- B 扫码自动开桌：耦合点在 `service.js submit()`——原口径要求 code 与 dining_id 精确匹配现行餐次，无餐次即 table_closed，顾客端 orderingBlocked 也以 table.open 拦截。现改为：只读核桌码（无效/停用/轮换仍 table_closed）→ 金额/库存/时段校验全过后、入账前由 `tables.js guestAutoOpen()` 自动开台（与员工开台同一事件+审计口径，actor=下单顾客，竞态落败方并入胜者餐次）；餐次已存在时未带 diningId 的扫码单凭桌码并入、带不匹配 diningId（旧餐次残留购物车）仍拒；桌未开台却带旧餐次号同样拒。校验失败的提交不产生开台事件。自提/配送不触发。顾客端：未开台不再拦截下单，绑桌提示与桌台信息改「提交订单时自动开台」，下单成功后自动刷新桌态拿新 diningId。
+- 第 9 条结账自动清台：`tables.js autoClearIfSettled()`——餐次内订单全部终态、已完成单全部结清（settlement_order_state.settled=1 或平台已付）、且餐次至少有一单时，自动写 clear 事件（actor=auto:settlement）关餐次、吊销桌客凭证、发 cleared 提醒，与员工清台同一口径。挂钩点为 `service.js changeOrder` 的终态流转（含取消审批分支与顾客拒运费撤单）；空餐次（员工预开 0 单）不自动清；自动清台失败不影响订单动作本身，手动清台兜底。
+- 回归：新增 tests/v91-tables-redesign-test.mjs（自动开桌全链、拒扫四边界、失败提交不开台、自提不触发、结清→自动清台→同桌再扫码新餐次、拒单后自动关餐次、员工预开/手动清台保留、平面图数据与前端渲染断言）；shift-test 原「手动清台成功」断言按第 9 条新口径改写（自动清台后旧版本手动清台 409、手动开台仍可用）。全量测试文件全绿。
+- 状态：已提交待验（dev 自动部署 hupandev）；生产未动。真链自查（dev 环境顾客下单→图上变用餐中→结账→自动恢复空桌→再扫码）与平面图实拍对照留待独立验收。
+
+### 2026-12-31 v90 键盘遮挡第二轮（Beta iPhone 真机判定 v89 不通过后重修；资源钉 89→90；仅 dev 线）
+
+- v89 失效根因（逐项核实）：① 判定链断裂——syncKeyboardViewport 以「稳定高−可见高>80px」为唯一开合条件，而 visibleViewportHeight() 先读 window.visualViewport，仅在其缺失时回退 Telegram.WebApp.viewportHeight；iOS 的 visualViewport 恒存在（scale=1），且 Telegram iOS 的 WKWebView 中软件键盘不收缩 visualViewport、也不动 innerHeight，于是差值恒≈0、body.kb-open 在真机上从未加上、--hp-visible-height 从未写入。viewportChanged 监听虽在，回调读的仍是同一块不动的表。桌面模拟里 visualViewport 会动，所以 v89 自查假绿。② 隐藏目标本身没错：body.kb-open #app-controls 指向 index.html 的 <footer id="app-controls">，其内含 <nav id="main-nav"> 五项导航与 #menu-basket，特异性亦足够——错在 class 从未到达。③ 青瓷与订位是同一机制：#qing-form 与订位字段都是单一滚动容器 #app 内的流式元素（telegram-apple 下 body 为 grid：#app 1fr 可滚 + footer auto 行、position:static），均无 fixed 输入栏；键盘弹起时网格高停在稳定高，iOS 把可见区上移，footer 行恰停在键盘正上方，青瓷表单在长对话末尾被双重挤压而全不可见。
+- v90 改为三路冗余信号（任一成立即开）：① visibleViewportHeight() 改为先读 Telegram 原生 WebApp.viewportHeight（随键盘升降），visualViewport 降为回退；viewportChanged 复跑同步，且稳定态回到全高时清 kbFocusHeld（键盘被划掉收起、字段仍聚焦也能恢复导航）。② 硬规则：任意可编辑字段 focusin 即置 kbFocusHeld 并立刻加 kb-open，不查任何高度阈值；focusout 到非字段才清除。③ 打开时 --hp-visible-height 写入 Telegram 可见高度（px，非 dvh/vh），根容器（body 网格）高度 min(100dvh, --tg-viewport-stable-height, --hp-visible-height) 由此驱动，#app 随之等高可见区；聚焦字段 scrollIntoView，+320ms 再跑一程居中pass（键盘动画落定后）。CSS 冗余：kb-open 除 #app-controls 外点名 #main-nav{display:none}，订位吸底提交条 .res-submit-bar 在 kb-open 时 bottom 落到 12px。
+- 回归：新增 tests/v90-keyboard-round2-test.mjs（指标读取顺序、硬规则开合表达式、视口变量驱动根容器、导航本体隐藏断言）；v89/optimization/v81 钉断言同步 90；全量 57 个测试文件全绿。
+- 自查（本地 rig，证据 ~/workspace/hupan-new-pack/evidence/customer-3fixes-v89/ r2- 前缀 + r2-state-log.txt）：390×844、Telegram iOS 桩（viewportHeight 可控）。菜单搜索与桌码输入两处实测：A 仅聚焦、TG 高度纹丝不动（精确复刻 v89 失效场景）→ kb-open=true、导航 display=none；B TG 高度降到 508 → --hp-visible-height=508px、body/app 高 508、聚焦框矩形完整落在可见带内、截图中导航消失且输入框带焦点环完整可见；C 失焦+高度恢复 → kb-open 摘除、变量清除、导航恢复 grid 显示。青瓷/订位输入框在 rig 内为登录墙后元素（file:// 镜像无法完成 Telegram 登录，与 v89 轮同一限制），未取得聚焦截图；两者与已验输入同为 #app 流内字段、走同一套文档级 focusin 监听，代码路径一致。真机判定仍归 Beta iPhone 复核（订位/桌码/青瓷三处）。
+- 状态：已提交待验（dev 自动部署 hupandev，线上核对 data-release=90）；生产未动。
+
+### 2026-12-31 v89 顾客端三项修复（Beta 2026-12-31 21:39 拍板，附 iPhone 实拍；资源钉 88→89；仅 dev 线）
+
+- 首页移除「湖畔招牌」区块：gallery.js 删除 homeSignature() 与 home() 中的整段 section，app.js 删除对应的 #home-signature 局部刷新调用；首页其余区块（状态行/服务入口/青瓷入口/到店指南/频道）与菜单页点菜不受影响。v63/v66 两处招牌断言按新决定改写。
+- 底部导航偶发不显示（根因）：① 链接只在 render() 最尾端由 drawNav 注入，且被「语言未变就不重建」的门闩把关——任一页面模板在 drawNav 之前抛错，#main-nav 即整场保持 :empty{display:none} 的空导航；② 平台识别只读 hash 里的 tgWebAppPlatform，query 启动（直达链接类入口）时先落入非 Apple 布局，固定底栏锚在过高的布局视口上、被推出可见区，且要等异步 SDK 到位才纠正。修复：render() 开头先 drawNav、drawNav 在导航为空时必重建、mountApp 启动即画一次、telegramLaunch 平台识别兼读 query 参数。
+- 键盘遮挡输入框（根因）：旧 updateKeyboardViewport 只监听 visualViewport resize 单信号、只缩高度不清状态，且从不把聚焦输入框滚入可见区——青瓷输入框在长页底部时缩高后仍在不可见带，导航则浮在键盘上方盖住表单。修复：新增 syncKeyboardViewport 状态管理——visualViewport resize/scroll + focusin/focusout + Telegram viewportChanged 三路信号，以「有聚焦输入框且稳定高−可见高>80px」判定键盘开合；开时 body.kb-open 隐藏底部控件（dining.css）、telegram-apple 网格高收缩到 --hp-visible-height=可见高、聚焦框 scrollIntoView({block:'nearest'})；合时 class 与变量全部清除。覆盖订位表单、桌码输入、青瓷输入、菜单搜索。
+- 回归：新增 tests/v89-customer-3fixes-test.mjs；optimization/v81 钉断言同步 89；全量测试绿。
+- 状态：已提交待验（dev 自动部署 hupandev）。iOS 真机键盘行为（Telegram iOS WebView 的键盘动画与 visualViewport 时序）无法在本地 rig 完整复现，条目 3/4 的真机判定留待 Beta iPhone 复核与独立验收。
+
 ### 2026-12-31 v87 删除旧 40 桌 + 营销编辑器空正文修复（Beta 2026-12-31 16:26 拍板；资源钉 86→87）
 
 - 删除旧 40 桌（生产数据，Beta 明确授权）：对象为 v86 导入 75 桌之前的旧桌（id 01–40）。执行前全量备份 115 桌至 Mac /tmp/hupan-d1/backup-tables-pre-v87-delete-20261231.json（VM 副本 ~/workspace/hupan-v87-delete/）。引用核查：guest_orders/guest_reservations 的 table_id 为纯文本无外键，历史单展示直接用 table_id 文本、预约页 area 为优雅降级（table?.area||''），硬删不破坏历史页；旧桌关联订单 10 条全终态（9 completed + 1 cancelled）、预约 2 条全 cancelled、无 seating_policies。旧 05 桌遗留一个无单幽灵会话（开台后从未下单），按清台口径先清会话（留 dining_table_events clear 痕，actor=deployment-v87）再删。删除后核对：总数 115→75、旧 40 残留 0、分区计数与标准数据集逐项一致（GF_HALL 11 / GF_JAPANESE_COUNTER 2 / GF_TERRACE 17 / FF_HALL 9 / FF_BAR_COUNTER 2 / FF_PRIVATE_ROOM 4 / FF_TERRACE 30）、75 桌全启用、历史订单 table_id 关联 10 条未丢；实测旧桌码查绑桌接口返回 404 table_not_found、新 T1 码返回 200。dining_table_events 中旧桌 78 条审计日志按日志完整性保留未删。

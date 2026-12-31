@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id);
 const panel=$('panel'),fields=$('fields');
 /* B-03：语言取统一机制 hpI18n（localStorage hpLang），跨页一致。 */
 let english=window.hpI18n?.lang==='en',tables=[],canConfigure=false,busy=false,visible=[],submit,myRole='',selectedTable=null,lastOkAt=null;
-let planFloor=1,planVisible=false;
+let planFloor=1,planVisible=true;
 const ZONE_NAMES={GF_HALL:['一楼大厅','GF Hall'],GF_JAPANESE_COUNTER:['一楼日料吧台','GF Japanese Counter'],GF_TERRACE:['一楼露台','GF Terrace'],FF_HALL:['二楼大厅','FF Hall'],FF_BAR_COUNTER:['二楼吧台','FF Bar Counter'],FF_PRIVATE_ROOM:['二楼包厢','Private Rooms'],FF_TERRACE:['二楼露台','FF Terrace']};
 const TYPE_NAMES={hall:['大厅','Hall'],counter:['吧台','Counter'],terrace:['露台','Terrace'],private_room:['包厢','Private room']};
 const t=(zh,en)=>english?en:zh;
@@ -131,8 +131,24 @@ function draw(){
    clear.onclick=()=>{$('area').value=$('state').value=$('query').value='';draw()};guide.append(clear)}
   $('grid').append(guide)}
 }
-/* v76 B 两层平面图：按 posX/posY 渲染区域块与桌位芯片，状态口径与卡片一致；
-   点选芯片与卡片/详情面板共用 selectedTable。无坐标的旧桌列在图下清单里。 */
+/* v91 平面图优先（Beta 2026-12-31 按真实座位图重设计）：默认平面图视图，
+   列表退为次级入口。布局按座位图真实相对位置（坐标在服务端标准数据集）：
+   一楼日料吧台北、开放式厨房西、大厅居中、露台环绕东与南、入口南侧中部；
+   二楼包间西、酒吧吧台北、大厅居中、T59 长桌厅南、露台环绕东与南。
+   桌形按桌型/容量近似图上形状；用餐中直显开桌时长与本餐次金额/单量。 */
+/* v92：一楼补哈利法塔景观方向地标（v91 只加了二楼）；入口箭头按设计图改 ↑
+   （指向室内）；二楼景观地标从 (93,96) 移到 (78,97.5)——原位置左半被 T73
+   圆桌芯片盖住、右半贴画布边，移到南侧空区后完整可见。 */
+const PLAN_LANDMARKS={
+ 1:[{x:37,y:3.5,text:['日料吧台','Sushi counter']},
+    {x:4.5,y:34,text:['开放式厨房','Open kitchen'],vertical:true},
+    {x:40,y:95.5,text:['入口 Entrance ↑','Entrance ↑']},
+    {x:88,y:96,text:['哈利法塔景观方向 ↓','Burj Khalifa view ↓']}],
+ 2:[{x:45,y:4.5,text:['酒吧吧台','Bar counter']},
+    {x:78,y:97.5,text:['哈利法塔景观方向 ↓','Burj Khalifa view ↓']}]
+};
+const planShapeOf=r=>r.type==='counter'?'counter':(r.id==='T59'||r.id==='T27')?'long':
+ r.type==='private_room'?'room':(r.capacity>=6&&(r.type==='hall'||r.type==='terrace'))?'round':'square';
 function drawPlan(){
  const wrap=$('planWrap');if(!wrap||!planVisible)return;
  const tabs=$('floorTabs');
@@ -144,35 +160,61 @@ function drawPlan(){
  }));
  const canvas=$('planCanvas');canvas.replaceChildren();
  const stateOf=r=>!r.enabled?'disabled':r.ready>0?'ready':clearState(r)?'clear':r.diningId?'open':'empty';
+ for(const mark of PLAN_LANDMARKS[planFloor]||[]){
+  const el=node('div',null,'plan-landmark'+(mark.vertical?' vertical':''));
+  el.style.left=mark.x+'%';el.style.top=mark.y+'%';
+  el.append(node('span',t(...mark.text)));
+  canvas.append(el);
+ }
  const placed=tables.filter(r=>r.floor===planFloor&&r.posX!=null&&r.posY!=null);
  const zones=new Map();
  for(const r of placed){if(!zones.has(r.zone))zones.set(r.zone,[]);zones.get(r.zone).push(r)}
  for(const [zone,members] of zones){
+  /* 露台环绕东、南两边，包围盒会盖住大厅——不画区域框，只靠桌位与地标示意。 */
+  if(zone==='GF_TERRACE'||zone==='FF_TERRACE')continue;
   const xs=members.map(r=>r.posX),ys=members.map(r=>r.posY);
   const block=node('div',null,'plan-zone');
-  block.style.left=Math.max(0,Math.min(...xs)-8)+'%';block.style.top=Math.max(0,Math.min(...ys)-7)+'%';
-  block.style.width=Math.min(100,Math.max(...xs)+8)-Math.max(0,Math.min(...xs)-8)+'%';
+  /* v92：横向内边距 8→5——二楼包厢点云右界 28 与大厅点云左界 39 间隔仅 11，
+     两侧各 8 时两框交叠（33..36 段）；改 5 后包厢框右界 33、大厅框左界 34，
+     脱开 1 个百分点；纵向仍 7（吧台/大厅纵向间隔足够且框标签不与芯片相撞）。 */
+  block.style.left=Math.max(0,Math.min(...xs)-5)+'%';block.style.top=Math.max(0,Math.min(...ys)-7)+'%';
+  block.style.width=Math.min(100,Math.max(...xs)+5)-Math.max(0,Math.min(...xs)-5)+'%';
   block.style.height=Math.min(100,Math.max(...ys)+7)-Math.max(0,Math.min(...ys)-7)+'%';
   block.append(node('span',zone?(ZONE_NAMES[zone]?t(...ZONE_NAMES[zone]):zone):''));
   canvas.append(block);
-  for(const r of members){
-   const chip=node('button',null,'plan-table state-'+stateOf(r)+(r.type?' type-'+r.type:''));
-   chip.style.left=r.posX+'%';chip.style.top=r.posY+'%';
-   chip.setAttribute('aria-selected',String(selectedTable===r.id));
-   chip.append(node('span',r.id),node('small',(r.capacityMin&&r.capacityMin!==r.capacity?r.capacityMin+'–':'')+r.capacity+t(' 位','')));
-   chip.onclick=()=>{selectedTable=r.id;draw();drawPlan()};
-   canvas.append(chip);
+ }
+ for(const r of placed){
+  const chip=node('button',null,'plan-table state-'+stateOf(r)+' shape-'+planShapeOf(r)+(r.type?' type-'+r.type:''));
+  chip.style.left=r.posX+'%';chip.style.top=r.posY+'%';
+  chip.setAttribute('aria-selected',String(selectedTable===r.id));
+  chip.append(node('span',r.id),node('small',(r.capacityMin&&r.capacityMin!==r.capacity?r.capacityMin+'–':'')+r.capacity+t(' 位','')));
+  if(r.diningId){
+   const meta=[];
+   if(r.since){const mins=Math.max(0,Math.round((Date.now()-r.since)/60000));
+    meta.push(mins>=60?Math.floor(mins/60)+'h'+String(mins%60).padStart(2,'0')+'m':mins+'m')}
+   if(r.amount)meta.push('AED '+(r.amount/100).toFixed(0));
+   else if(r.orders)meta.push(r.orders+t(' 单',' orders'));
+   if(meta.length)chip.append(node('small',meta.join(' · '),'plan-meta'));
   }
+  chip.onclick=()=>{selectedTable=r.id;draw();drawPlan()};
+  canvas.append(chip);
  }
  const unplaced=tables.filter(r=>r.floor===planFloor&&(r.posX==null||r.posY==null));
  $('planUnplaced').textContent=unplaced.length?t('未定位桌位（旧数据，导入座位图后补齐）：','Unplaced tables (legacy data): ')+unplaced.map(r=>r.id).join('、'):'';
 }
-$('planToggle').onclick=()=>{
- planVisible=!planVisible;
- $('planWrap').hidden=!planVisible;
- $('planToggle').textContent=planVisible?t('收起平面图','Hide floor plan'):t('平面图','Floor plan');
- if(planVisible)drawPlan();
-};
+/* v91 视图切换：平面图（默认）/ 列表（次级）共用同一选中态与详情面板。 */
+function setView(plan){
+ planVisible=plan;
+ $('planWrap').hidden=!plan;
+ $('grid').hidden=plan;
+ $('planToggle').textContent=plan?t('收起平面图','Hide floor plan'):t('平面图','Floor plan');
+ $('viewPlan').setAttribute('aria-pressed',String(plan));
+ $('viewList').setAttribute('aria-pressed',String(!plan));
+ if(plan)drawPlan();
+}
+$('planToggle').onclick=()=>setView(!planVisible);
+$('viewPlan').onclick=()=>setView(true);
+$('viewList').onclick=()=>setView(false);
 
 /* v64 筛选改区域 tabs + 状态 chips（参考图结构）；原生 select 保留为状态载体，chips 与其双向同步。 */
 function drawFilterChips(){
@@ -523,6 +565,7 @@ window.hpAuth.verify().then(res=>res.ok?res.body:null).then(x=>{
 }).catch(()=>{});
 for(const id of ['query','state','area'])$(id).addEventListener('change',saveTablesContext);
 if(window.top===window){
+ setView(true);
  refresh();
  setInterval(()=>{if(!document.hidden&&!$('board').hidden&&!document.activeElement?.matches('input,select,button'))refresh('',{quiet:true})},15000)
 }else message(t('请单独打开员工页面。','Open the staff page in its own tab.'),true);

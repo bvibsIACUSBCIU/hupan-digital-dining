@@ -103,7 +103,8 @@ body.hp-shell .hp-legacy-nav{display:none!important}
 .hp-excluded{border:1px dashed #d8c690;background:#fdf6e0;border-radius:10px;padding:10px 14px;margin:10px 0;font-size:14px}
 .hp-excluded ul{margin:6px 0;padding-left:20px}
 @media(min-width:1280px){
- .hp-queue-layout{grid-template-columns:minmax(0,1fr) minmax(340px,440px)}
+ /* v88：详情未打开时不预留详情列，队列占满整行；打开详情才切双列。 */
+ .hp-queue-layout.hp-detail-on{grid-template-columns:minmax(0,1fr) minmax(340px,440px)}
  #orderDetail{position:sticky;top:16px;max-height:calc(100dvh - 32px);overflow:auto}
 }
 @media(min-width:861px) and (max-width:1279px){
@@ -342,3 +343,24 @@ html.hp-preverified #locked{display:none!important}
 html.hp-shell-site .hp-legacy-nav{display:none!important}
 @media(min-width:861px){html.hp-preverified body{padding-left:var(--hp-nav-w)}}
 @media(max-width:860px){html.hp-preverified body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}}
+
+/* ===== v88 订单队列布局修复（Beta 2026-12-31 录屏反馈） =====
+   根因：#queueState 与 #hpBulk 按 $('list').before() 插入，#list 被移入
+   .hp-queue-layout 网格后，这两个辅助条成了网格项，把订单列表挤进
+   440px 详情列、左侧留空；且详情未打开时网格仍预留详情列。
+   修法：辅助条改插到网格之前（JS）；此处保证卡片标题单行省略、状态徽标
+   不被挤压竖排、hidden 的批量条真正隐藏、空状态条不占位。 */
+.entry-select{flex-wrap:wrap}
+.entry-select>span:first-child{flex:1 1 auto;min-width:0}
+.entry-select strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.entry-card .hp-tag{flex:none;white-space:nowrap}
+#orderDetail .detail-head .hp-tag{flex:none;white-space:nowrap}
+#hpBulk[hidden]{display:none!important}
+#queueState:empty{display:none}
+/* v88 终态折叠区（契约条目 8）：列表下方、默认收起、计数在折叠头，展开卡片与主队列一致 */
+.hp-done-fold{margin-top:20px;border-top:1px dashed var(--hp-line);padding-top:6px}
+.hp-done-fold>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;min-height:44px;font-weight:650;color:var(--hp-muted)}
+.hp-done-fold>summary::-webkit-details-marker{display:none}
+.hp-done-fold>summary::before{content:"▸";color:var(--hp-gold-deep);font-size:13px}
+.hp-done-fold[open ]>summary::before{content:"▾"}
+.hp-done-cards .entry-card{opacity:.92}

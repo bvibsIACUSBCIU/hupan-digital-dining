@@ -9,7 +9,7 @@ function telegramLaunch(web=window.Telegram?.WebApp){
  const initData=telegramParams.get('tgWebAppData')||web?.initData||'';
  const data=new URLSearchParams(initData);
  let user=null;try{user=JSON.parse(data.get('user'))}catch{}
- return {initData,user,start:data.get('start_param')||'',platform:telegramParams.get('tgWebAppPlatform')||web?.platform};
+ return {initData,user,start:data.get('start_param')||'',platform:telegramParams.get('tgWebAppPlatform')||new URLSearchParams(location.search).get('tgWebAppPlatform')||web?.platform};
 }
 function preferredLanguage(){
  const saved=get('language',null);
@@ -244,7 +244,7 @@ async function loadMyActivity(){
   S.orders=x.orders||[];S.reservations=x.reservations||[];activityLoaded=true;
   const after=S.orders.find(o=>o.id===focusedOrder);
   if(before&&after&&signature(before)!==signature(after)&&['orders','order'].includes(S.page)){
-   const labels={submitted:T('Awaiting staff review','待员工核单'),reviewed:T('Reviewed','已核单'),preparing:T('In POS · preparing','已录收银机 · 备餐中'),ready:T('Ready','已备妥'),completed:T('Completed','已完成'),cancelled:T('Cancelled','已撤销'),rejected:T('Declined','未接受')};
+   const labels={submitted:T('Awaiting confirmation','待餐厅确认'),reviewed:T('Confirmed','已确认'),preparing:T('Preparing','备餐中'),ready:T('Ready','已备妥'),completed:T('Completed','已完成'),cancelled:T('Cancelled','已撤销'),rejected:T('Declined','未接受')};
    const label=after.status==='ready'&&after.delivered_at?T('Handed over','已交付'):after.status==='ready'&&after.enRoute?T('On the way','配送中'):labels[after.status];
    if(label)toast(T('Order status: ','订单状态：')+label);
   }
@@ -332,7 +332,9 @@ function activateTelegram(web){
  setTelegramLayout(telegramLaunch(web).platform);
  try{web.ready?.()}catch{}
  try{if(web.initData&&!document.body.classList.contains('telegram-apple'))web.expand?.()}catch{}
+ try{web.onEvent?.('viewportChanged',data=>{if(data?.isStateStable&&!keyboardShrunk())kbFocusHeld=false;syncKeyboardViewport()})}catch{}
  syncTelegramBackButton();
+ syncKeyboardViewport();
 }
 function initTelegram(){
  const identity=startTelegram();
@@ -412,7 +414,7 @@ function followTab(event){
  else go(target);
 }
 function drawNav(page){
- if(bar.lang!==S.lang){
+ if(bar.lang!==S.lang||!bar.children.length){
   bar.lang=S.lang;
   bar.innerHTML=nav.map(([key,glyph,en,zh])=>'<a href="'+pageHref(key)+'" data-page="'+key+'">'+icon(glyph)+T(en,zh)+'</a>').join('');
   for(const link of bar.children)link.addEventListener('click',followTab);
@@ -502,7 +504,11 @@ function mountApp(){
  window.addEventListener('online',()=>{updateNetworkStatus();refreshCatalog({force:true})});
  window.addEventListener('pageshow',event=>{if(event.persisted){updateNetworkStatus();refreshCatalog()}});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshCatalog()});
- window.visualViewport?.addEventListener('resize',updateKeyboardViewport);
+ window.visualViewport?.addEventListener('resize',syncKeyboardViewport);
+ window.visualViewport?.addEventListener('scroll',syncKeyboardViewport);
+ document.addEventListener('focusin',event=>{if(editableField(event.target))kbFocusHeld=true;syncKeyboardViewport();clearTimeout(kbTimer);kbTimer=setTimeout(()=>{syncKeyboardViewport();revealFocusedField('center')},320)});
+ document.addEventListener('focusout',()=>{clearTimeout(kbTimer);kbTimer=setTimeout(()=>{if(!focusedField())kbFocusHeld=false;syncKeyboardViewport()},140)});
+ drawNav(S.page);
  if(typeof IntersectionObserver==='function')videoObserver=new IntersectionObserver(entries=>{
   for(const {target,isIntersecting} of entries){
    if(!isIntersecting)continue;
@@ -510,12 +516,76 @@ function mountApp(){
   }
  },{rootMargin:'240px'});
 }
-function updateKeyboardViewport(){
- if(!document.body.classList.contains('telegram-apple'))return;
- const viewport=window.visualViewport;
- const editing=document.activeElement?.matches('input:not([type=checkbox]):not([type=radio]),textarea');
- if(editing&&viewport.scale===1&&viewport.height<window.innerHeight-80)document.body.style.setProperty('--hp-visible-height',Math.floor(viewport.height)+'px');
- else document.body.style.removeProperty('--hp-visible-height');
+/* Keyboard & viewport sync (Telegram WebView, above all iOS).
+   Round 2 (v90) — why v89 failed Beta's iPhone check: v89 gated
+   body.kb-open on stableViewportHeight() - visibleViewportHeight() > 80,
+   but visibleViewportHeight() read window.visualViewport first, and in
+   Telegram's iOS WKWebView the software keyboard never shrinks the
+   visual viewport (nor window.innerHeight). The Telegram fallback only
+   ran when visualViewport was missing entirely, which never happens on
+   iOS — so the diff stayed ~0, kb-open never engaged, --hp-visible-height
+   was never set, and the bottom bar kept floating over the keyboard.
+   The hide rule itself was fine: body.kb-open #app-controls targets the
+   <footer id="app-controls"> that wraps <nav id="main-nav">. The class
+   simply never arrived.
+   Qingci's composer and the reservation fields share one mechanism:
+   both are ordinary in-flow fields inside the single #app scroller
+   (telegram-apple body is a grid: #app 1fr + footer auto, footer
+   position:static). Neither has a fixed bar of its own; both get
+   covered because the grid height stays at the stable (keyboard-free)
+   height while iOS pans the visible area up, parking the footer row
+   right above the keyboard.
+   Round 2 layers three independent signals, any one is enough:
+   1) Telegram's native metric first: WebApp.viewportHeight is the real
+      visible height and drops when the keyboard opens; the
+      viewportChanged handler re-runs the sync, and a stable report of
+      full height clears the focus hold (dismissed keyboard restores
+      the bar even if the field keeps focus).
+   2) Hard focus rule: focusin on any editable field raises
+      kbFocusHeld and hides the bottom bar immediately — no height
+      threshold is consulted. focusout to a non-field clears it.
+   3) While open, --hp-visible-height mirrors the Telegram visible
+      height, so the telegram-apple grid (and the #app scroller inside
+      it) is exactly as tall as what the user can see, and the focused
+      field is scrolled into that area — a second, centred pass runs
+      ~320ms after focusin, once the keyboard animation has settled.
+   When everything closes, class and variable are removed again, so no
+   stale height or hidden nav can linger. */
+let kbTimer=0,kbScrollTimer=0,kbFocusHeld=false;
+const editableField=el=>!!el&&!!el.matches&&el.matches('input:not([type=checkbox]):not([type=radio]):not([type=hidden]),textarea,select');
+function focusedField(){return editableField(document.activeElement)?document.activeElement:null}
+function visibleViewportHeight(){
+ /* Telegram first (round 2): WebApp.viewportHeight tracks the keyboard;
+    visualViewport in the iOS WebView does not. */
+ const tgH=window.Telegram?.WebApp?.viewportHeight;
+ if(tgH&&tgH>0)return Math.round(tgH);
+ const vv=window.visualViewport;
+ if(vv&&vv.scale===1)return vv.height;
+ return window.innerHeight;
+}
+function stableViewportHeight(){
+ const stable=window.Telegram?.WebApp?.viewportStableHeight;
+ if(stable)return stable;
+ const vv=window.visualViewport;
+ return Math.max(window.innerHeight,vv&&vv.scale===1?Math.round(vv.height+vv.offsetTop):0);
+}
+function keyboardShrunk(){return stableViewportHeight()-visibleViewportHeight()>80}
+function revealFocusedField(block='nearest'){
+ clearTimeout(kbScrollTimer);
+ kbScrollTimer=setTimeout(()=>{
+  const el=focusedField();if(!el)return;
+  try{el.scrollIntoView({block})}catch{try{el.scrollIntoView()}catch{}}
+ },90);
+}
+function syncKeyboardViewport(){
+ const field=focusedField();
+ const shrunk=keyboardShrunk();
+ const open=!!field&&(kbFocusHeld||shrunk);
+ document.body.classList.toggle('kb-open',open);
+ if(document.body.classList.contains('telegram-apple')){
+  if(open||shrunk){document.body.style.setProperty('--hp-visible-height',Math.floor(visibleViewportHeight())+'px');if(field)revealFocusedField()}
+  else document.body.style.removeProperty('--hp-visible-height');
+ }else if(open)revealFocusedField();
 }
 function updateNetworkStatus(){
  const node=document.getElementById('network-status');
@@ -532,6 +602,11 @@ function render(){
  document.documentElement.lang=lang==='zh'?'zh-CN':'en';
  const title=PAGE_TITLES[page];document.title=Array.isArray(title)?T(title[0],title[1]):(title||PAGE_TITLES.home);
  updateNetworkStatus();
+ /* Draw the tab bar first: it must survive a failure in any page template
+    below (#main-nav:empty is display:none, so a late draw can strand the
+    session with no navigation at all). */
+ drawNav(page);
+ syncKeyboardViewport();
  const header=appRoot.querySelector('header'),main=appRoot.querySelector('main');
  setMarkup(header,'<button type="button" class="brand" '+actionAttrs(['go','home'])+'><img class="brand-logo" src="/assets/logo.png" alt="HU PAN 湖畔"><span class="brand-word"><b>HU PAN</b><small>DUBAI</small></span></button>'+
   '<div class="tools"><button type="button" class="tool lang" '+actionAttrs('language')+' aria-label="Change language">'+T('中文','EN')+'</button>'+
@@ -556,7 +631,6 @@ function render(){
  }else if(page==='home'&&mountedPage===page&&mountedLanguage===lang){
   setMarkup(main.querySelector('.service-links'),homeServiceLinks());
   setMarkup(main.querySelector('#home-status'),typeof homeStatus==='function'?homeStatus():'');
-  setMarkup(main.querySelector('#home-signature'),typeof homeSignature==='function'?homeSignature():'');
   setMarkup(main.querySelector('#home-menu-status'),warning());
   setMarkup(main.querySelector('#home-channel'),homeChannel());
  }else{
@@ -572,7 +646,6 @@ function render(){
  mountedPage=page;mountedLanguage=lang;
  renderMenuBasket();
  appRoot.querySelector('.status-note').textContent=!catalogReady||referenceCatalog()?'':liveMode()?T('HU PAN · Pay at the restaurant or on delivery','湖畔 · 到店或货到付款'):T('Trial only · No actual orders or payments','试运营演练 · 不实际出餐或收款');
- drawNav(page);
  bindPrimaryNavigation();
  if(page==='login'&&identityReady){
   const node=document.getElementById('guestCode'),key=JSON.stringify([tgConfig.configured,tgConfig.username,lang]);

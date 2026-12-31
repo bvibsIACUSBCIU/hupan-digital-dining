@@ -104,7 +104,10 @@ assert.equal((await call('operations/settlement','a',{action:'refund',mode:'live
 assert.equal((await call('operations/settlement','c',receipt)).settled,true);
 assert.equal((await call('operations/settlement','c',receipt)).status,409);
 for(const id of ids)assert.equal((await status('a',id,'completed')).ok,true);
-assert.equal((await clear()).ok,true);
+/* v91 第 9 条：两单完成且已结清后桌台已自动清台回空桌，手动清台（旧版本）
+   必然冲突；随后手动开台仍可用（版本号取自动清台事件序 1）。 */
+assert.equal(db.prepare("SELECT dining_id FROM dining_tables WHERE id='A'").get().dining_id,null,'结清完成应自动清台');
+assert.equal((await clear()).status,409);
 assert.deepEqual((await call('commerce/my','1')).orders.map(x=>x.id).sort(),[...ids].sort()); // completed orders remain after clearing
 assert.ok((await call('commerce/my','1')).orders.every(x=>x.status==='completed'));
 assert.equal((await call('operations/tables/open','a',{id:'A',version:1})).ok,true);

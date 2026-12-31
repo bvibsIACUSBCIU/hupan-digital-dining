@@ -6,14 +6,12 @@ const gallery=fs.readFileSync('dist/client/gallery.js','utf8');
 const dining=fs.readFileSync('dist/client/dining.js','utf8');
 const app=fs.readFileSync('dist/client/app.js','utf8');
 
-/* 01 首页招牌卡价格：菜品金额字段是 priceFils（分），必须走 amount(priceFils)，
-   曾误用 amount(d.price) 导致价格缩小 100 倍（AED 388 显示 3.88）。 */
-const sig=gallery.slice(gallery.indexOf('function homeSignature'),gallery.indexOf('function home()'));
-assert.ok(sig.includes('amount(d.priceFils'),'招牌卡价格必须用 priceFils 渲染');
-assert.ok(!sig.includes('amount(d.price)'),'招牌卡不得再用 amount(d.price)');
+/* v89 更新（Beta 2026-12-31 拍板）：首页「湖畔招牌」四菜区块整体移除，
+   本段原招牌卡价格断言随区块下线；菜单页菜品价格口径由菜单渲染测试覆盖。 */
+assert.ok(!gallery.includes('homeSignature')&&!gallery.includes('home-signature'),'首页不得再出现招牌区块（v89）');
 
 /* 01 首页状态行：显示今日截单时间（与服务端 schedule 口径一致的 22:45/23:45）。 */
-const status=gallery.slice(gallery.indexOf('function homeStatus'),gallery.indexOf('function homeSignature'));
+const status=gallery.slice(gallery.indexOf('function homeStatus'),gallery.indexOf('function visitSection'));
 assert.ok(status.includes("'23:45'")&&status.includes("'22:45'"),'状态行须按迪拜星期计算截单时间');
 assert.ok(status.includes('截单'),'状态行须含截单文案');
 
