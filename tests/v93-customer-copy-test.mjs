@@ -29,7 +29,21 @@ for (const [file, src] of [['dining.js', diningJs], ['app.js', appJs]]) {
 assert.ok(diningJs.includes("submitted:T('Awaiting confirmation','待餐厅确认')"), 'submitted 改「待餐厅确认」');
 assert.ok(diningJs.includes("preparing:T('Preparing','备餐中')"), 'preparing 只说「备餐中」');
 
-/* 4) 资源钉 = 93 */
-assert.ok(index.includes('data-release="93"') && index.includes('/v93/app.js?v=93') && index.includes('/v93/dining.js?v=93'), 'index pins v93');
+/* 4) 资源钉 = 94 */
+assert.ok(index.includes('data-release="94"') && index.includes('/v94/app.js?v=94') && index.includes('/v94/dining.js?v=94'), 'index pins v94');
 
-console.log('PASS v93: customer copy hides internal ops concepts (auto-open notice removed, sitting/核单/POS wording gone), pins 93.');
+/* 5) v94 收尾（Beta 2027-01-01 00:36 拍板）：「员工核单/核准/员工确认」统一改「餐厅确认」，
+   顾客端（含青瓷事实回复）不得再出现员工核单类表述，信息不丢。 */
+const qingFacts = fs.readFileSync('dist/server/qing-facts.js', 'utf8');
+for (const [file, src] of [['dining.js', diningJs], ['app.js', appJs], ['qing-facts.js', qingFacts]]) {
+  for (const phrase of ['员工核单', '员工核准', '员工确认', '员工核实', '服务员核单', 'Submit for staff review', 'Staff confirmation is required'])
+    assert.ok(!src.includes(phrase), `${file} 顾客文案不得出现「${phrase}」`);
+}
+assert.ok(diningJs.includes('餐厅确认时按实际距离核定'), '运费预估说明改餐厅确认口径');
+assert.ok(diningJs.includes('运费预估 · 以餐厅确认为准'), '运费预估图例改餐厅确认口径');
+assert.ok(diningJs.includes('申请须经餐厅确认'), '提交条款勾选改餐厅确认口径');
+assert.ok(diningJs.includes('餐厅确认后才会处理'), '订单详情改餐厅确认口径');
+assert.ok(diningJs.includes('须经餐厅确认') && diningJs.includes('由餐厅确认'), '预约说明与期望时间改餐厅确认口径');
+assert.ok(qingFacts.includes('提交申请后须经餐厅确认'), '青瓷回复改餐厅确认口径');
+
+console.log('PASS v93+v94: customer copy hides internal ops concepts (auto-open notice removed, sitting/核单/POS wording gone, 员工核单类统一改餐厅确认), pins 94.');

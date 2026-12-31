@@ -43,7 +43,7 @@ const cartTotal=()=>cartLines().reduce((s,l)=>s+(menu.find(d=>d.id===l.id)?.pric
    服务端未启用 VAT（vatEnabled=false）时 vatFilsFor 恒 0，页面不显示 VAT 行。 */
 const vatFilsFor=base=>{const b=Math.max(0,Math.round(base)||0);return launchCfg.vatEnabled?Math.floor((b*(launchCfg.vatRateBps||0)+5000)/10000):0};
 /* v86 配送费预估（Beta 2026-12-31 拍板）：配送结账页按顾客自选的区域与
-   距离档位即时预估运费与含运费预估总额，页面明示「预估，以员工核实为准」。
+   距离档位即时预估运费与含运费预估总额，页面明示「预估，以餐厅确认为准」。
    费率与服务端 deliveryQuote 的员工核定口径逐项一致：区域为云溪港且菜品
    小计满 300 AED 免运；市内（云溪港/市内其他区域，配送范围 20km 内）满
    500 AED 免运；否则 ≤15km 为 50 AED、15–20km 为 100 AED。预估基数为
@@ -57,7 +57,7 @@ const deliveryEstimateFils=(subtotalFils,zone,band)=>{
 function deliveryEstimateBox(d){
  const zone=d.est_zone||'city',band=d.est_band||'le15',est=deliveryEstimateFils(cartTotal(),zone,band);
  const opt=(name,value,label)=>'<option value="'+value+'" '+((name==='est_zone'?zone:band)===value?'selected':'')+'>'+label+'</option>';
- return '<fieldset class="delivery-fields estimate-fields"><legend>'+T('Delivery fee estimate · staff verification prevails','运费预估 · 以员工核实为准')+'</legend>'+
+ return '<fieldset class="delivery-fields estimate-fields"><legend>'+T('Delivery fee estimate · restaurant confirmation prevails','运费预估 · 以餐厅确认为准')+'</legend>'+
  '<label>'+T('Delivery area','配送区域')+'<select name="est_zone">'+
  opt('est_zone','creek',T('Dubai Creek Harbour','迪拜云溪港'))+
  opt('est_zone','city',T('Other Dubai city area','迪拜市内其他区域'))+
@@ -67,7 +67,7 @@ function deliveryEstimateBox(d){
  opt('est_band','gt15',T('15–20 km','15–20 公里'))+'</select></label>'+
  '<div class="row"><span>'+T('Estimated delivery fee','预估运费')+'</span><strong>'+(est?amount(est):T('Free delivery','免运费'))+'</strong></div>'+
  '<div class="row"><span>'+T('Estimated total incl. delivery','预估总额（含运费）')+'</span><strong>'+amount(payableFils()+est)+'</strong></div>'+
- '<p class="small">'+T('Estimate only. Staff verify the actual distance when reviewing your order, and you confirm the final total before preparation.','此为预估：员工核单时按实际距离核定，最终总额经您同意后才开始备餐。')+'</p></fieldset>';
+ '<p class="small">'+T('Estimate only. The restaurant verifies the actual distance when confirming your order, and you confirm the final total before preparation.','此为预估：餐厅确认时按实际距离核定，最终总额经您同意后才开始备餐。')+'</p></fieldset>';
 }
 const payableFils=()=>{const base=cartTotal()-couponDiscount();return base+vatFilsFor(base)};
 const vatLabel=()=>'VAT '+((launchCfg.vatRateBps||0)/100)+'%';
@@ -582,11 +582,11 @@ const notesField=draft=>`<label>${T('Allergies or requests (optional)','过敏�
 function submitButton(label,draft){
  const policy=T(launchCfg.policyEn,launchCfg.policyZh);
  return (liveMode()&&policy?'<details class="checkout-terms"><summary>'+T('Restaurant terms & privacy','餐厅服务与隐私条款')+'</summary><p>'+E(policy)+'</p></details>':'')+
- `<label class="row term-check"><input type="checkbox" name="terms" required ${draft.terms?'checked':''}> ${liveMode()?T('I agree to the service terms. Staff will confirm my request.','我同意服务条款，申请须经员工确认。'):T('I understand this is a trial.','我知道这是演练。')}</label><button class="btn primary wide" type="submit" ${working?'disabled':''}>${working?T('Sending…','提交中…'):label}</button>`;
+ `<label class="row term-check"><input type="checkbox" name="terms" required ${draft.terms?'checked':''}> ${liveMode()?T('I agree to the service terms. The restaurant will confirm my request.','我同意服务条款，申请须经餐厅确认。'):T('I understand this is a trial.','我知道这是演练。')}</label><button class="btn primary wide" type="submit" ${working?'disabled':''}>${working?T('Sending…','提交中…'):label}</button>`;
 }
 function couponDiscount(){return couponState&&couponState.subtotal===cartTotal()?couponState.discount_fils:0}
 /* 结算页费用明细（v78）：小计 / 优惠 / VAT / 配送费 / 应付总额分行展示，
-   与服务端快照同口径。配送费提交时待员工核实，单列说明不并入应付总额。 */
+   与服务端快照同口径。配送费提交时待餐厅确认，单列说明不并入应付总额。 */
 function totalsBlock(){
  const sub=cartTotal(),disc=couponDiscount(),vat=vatFilsFor(sub-disc),delivery=S.fulfil==='delivery';
  const row=(label,value)=>'<div class="summary-row"><span>'+label+'</span><b>'+value+'</b></div>';
@@ -594,9 +594,9 @@ function totalsBlock(){
   row(T('Food subtotal','菜品小计'),amount(sub))+
   (disc?row(T('Discount','优惠'),'−'+amount(disc)):'')+
   (launchCfg.vatEnabled?row(vatLabel(),amount(vat)):'')+
-  row(T('Delivery fee','配送费'),delivery?T('Confirmed by staff later','待员工核实'):amount(0))+
+  row(T('Delivery fee','配送费'),delivery?T('To be confirmed by the restaurant','待餐厅确认'):amount(0))+
   '<div class="summary-row total"><span>'+T('Total payable','应付总额')+'</span><b>'+amount(sub-disc+vat)+'</b></div>'+
-  (delivery?'<p class="small">'+T('The delivery fee is added once staff confirm the final total.','配送费将在员工核实最终总额后另行加上。')+'</p>':'')+
+  (delivery?'<p class="small">'+T('The delivery fee is added once the restaurant confirms the final total.','配送费将在餐厅确认最终总额后另行加上。')+'</p>':'')+
   '</section>';
 }
 async function applyCoupon(codeArg){
@@ -644,13 +644,13 @@ function checkout(){
  if(orderingBlocked())return intro+(login||contactLinks());
  if(!validCart())return intro+'<p>'+T('Adjust or remove unavailable dishes.','请调整数量或移除不可用菜品。')+'</p>'+login;
  const fee=delivery?`<div class="notice"><strong>${T('Delivery fee and final total pending','运费与最终总额待核')}</strong>
-  <p>${T('Staff will verify your delivery and send the final amount for your approval before preparation.','员工核实配送信息后会发出最终总额，您同意后才开始备餐。')}</p>
+  <p>${T('The restaurant will confirm your delivery details and send the final amount for your approval before preparation.','餐厅确认配送信息后会发出最终总额，您同意后才开始备餐。')}</p>
   <p>${T('Delivery up to 20 km. Minimum food subtotal ','配送上限 20 公里。起送金额 ')}${amount(launchCfg.minDeliveryFils||0)}.</p>
   ${launchCfg.deliveryArea?'<p>'+E(launchCfg.deliveryArea)+'</p>':''}</div>`:'';
  if(login||delivery&&cartTotal()<launchCfg.minDeliveryFils)return intro+fee+login;
  return intro+fee+`<form class="order-form" id="checkout-form">
  ${manual?`<label>代录来源<select name="source"><option value="phone">电话</option><option value="whatsapp" ${d.source==='whatsapp'?'selected':''}>WhatsApp</option></select></label>`:''}
- ${dine?'':contactFields(d)+whenField(0,d.date)+field('time',T('Requested time · Dubai (staff confirms)','期望时间 · 迪拜（由员工确认）'),'time','',d.time)}
+ ${dine?'':contactFields(d)+whenField(0,d.date)+field('time',T('Requested time · Dubai (restaurant confirms)','期望时间 · 迪拜（由餐厅确认）'),'time','',d.time)}
  ${delivery?`<fieldset class="delivery-fields"><legend>${T('Delivery address','配送地址')}</legend>
  ${field('area',T('Community','区域或小区'),'text','',d.area)}${field('building',T('Building','楼栋'),'text','',d.building)}
  ${field('floor',T('Floor','楼层'),'text','',d.floor)}${field('unit',T('Unit','房号'),'text','',d.unit)}</fieldset>
@@ -659,7 +659,7 @@ function checkout(){
  ${delivery?deliveryEstimateBox(d):''}
  ${!manual&&liveMode()?couponBox(d):''}
  ${dine?'<div class="row pay-row"><span>'+T('Payment','付款方式')+'</span><strong>'+T('Pay at the restaurant','到店付款')+'</strong></div>':''}
- ${notesField(d)}${submitButton(T('Submit for staff review','提交给服务员核单'),d)}</form>`;
+ ${notesField(d)}${submitButton(T('Submit for restaurant confirmation','提交给餐厅确认'),d)}</form>`;
 }
 function bindRequestDraft(){
  const order=document.getElementById('checkout-form'),booking=document.getElementById('booking');
@@ -686,13 +686,13 @@ function demoPage(){
    btn(T('Choose delivery items','选择配送菜品'),['channel','delivery'],'outline'));
 }
 function locateGuest(button){
- if(!navigator.geolocation)return toast(T('Staff will check distance','由员工核实距离'));
+ if(!navigator.geolocation)return toast(T('The restaurant will confirm the distance','由餐厅确认距离'));
  button.disabled=true;
  navigator.geolocation.getCurrentPosition(({coords})=>{
   if(button.form?.id!=='checkout-form'||!button.isConnected)return;
   orderDraft.coords={lat:coords.latitude,lng:coords.longitude};
   button.textContent=T('Location attached for calculation only','已附定位，仅用于算距');
- },()=>{button.disabled=false;toast(T('Staff will check distance','由员工核实距离'))},{timeout:8000});
+ },()=>{button.disabled=false;toast(T('The restaurant will confirm the distance','由餐厅确认距离'))},{timeout:8000});
 }
 async function demo(confirm=false){
  if(working||referenceCatalog())return;
@@ -802,7 +802,7 @@ function reservePage(){
  const termsBlock=(liveMode()&&policy?'<details class="checkout-terms"><summary>'+T('Restaurant terms & privacy','餐厅服务与隐私条款')+'</summary><p>'+E(policy)+'</p></details>':'')+
  '<label class="row term-check"><input type="checkbox" name="terms" required '+(d.terms?'checked':'')+'> '+(liveMode()?T('I have read and agree to the Restaurant Service & Privacy Terms.','我已阅读并同意《餐厅服务与隐私条款》'):T('I understand this is a trial.','我知道这是演练。'))+'</label>'+
  '<p class="res-note">'+T('Your booking takes effect once the restaurant confirms it.','餐厅确认后订位才会生效。')+'</p>';
- return '<div class="titlebar res-titlebar"><div><h1>'+T('Reservations','预订餐桌')+'</h1><p class="sub">'+T('Request 1–7 days ahead. Staff confirmation required.','可提前 1–7 天申请，须经员工确认。')+'</p></div><button type="button" class="textbtn res-mine" '+actionAttrs(['go','orders'])+'>'+T('My bookings','我的订位')+' ›</button></div>'+warning()+catalogNotice()+
+ return '<div class="titlebar res-titlebar"><div><h1>'+T('Reservations','预订餐桌')+'</h1><p class="sub">'+T('Request 1–7 days ahead. Restaurant confirmation required.','可提前 1–7 天申请，须经餐厅确认。')+'</p></div><button type="button" class="textbtn res-mine" '+actionAttrs(['go','orders'])+'>'+T('My bookings','我的订位')+' ›</button></div>'+warning()+catalogNotice()+
  (!catalogReady?'':referenceCatalog()||launchCfg.paused?contactLinks():!identityReady?telegramSignInNotice():!S.user?telegramSignInNotice()+signIn('reserve'):`<form class="order-form res-form" id="booking">
  ${reserveWhen(d)}
  <section class="res-card res-contact">${contactFields(d)}${tgField}${notesField(d)}</section>${qtyTotal()?'<label><input style="width:auto" type="checkbox" name="preorder" '+(d.preorder?'checked':'')+'>'+T('Share basket as preferences only','将购物车作为偏好，不预留库存')+'</label>':''}
@@ -906,7 +906,7 @@ async function sendRequest(event,booking){
   if(submit.isConnected){submit.disabled=false;submit.textContent=label}
   else if(['checkout','cart','reserve'].includes(S.page)){
    const current=document.querySelector('#checkout-form [type="submit"],#booking [type="submit"]');
-   if(current){current.disabled=false;current.textContent=S.page==='reserve'?T('Request a table','提交预约申请'):T('Submit for staff review','提交给服务员核单')}
+   if(current){current.disabled=false;current.textContent=S.page==='reserve'?T('Request a table','提交预约申请'):T('Submit for restaurant confirmation','提交给餐厅确认')}
   }
  }
 }
@@ -941,7 +941,7 @@ function requestCard(o,i,type,detail){
  <h3>${o.fulfil?fulfilLabel(o.fulfil):T('Booking','预约')}</h3>
  ${status?'<p class="status-banner status-'+E(o.status)+'"><strong>'+E(status)+'</strong></p>':''}
  <p class="order-number">${o.mode==='live'?'':T('Trial · ','演练 · ')}${o.table_id?T('Table ','桌号 ')+E(o.table_id)+' · ':''}${E(o.id)} <button type="button" class="copy-id" data-copy-id="${E(o.id)}" aria-label="${T('Copy order number','复制订单号')}">⧉</button></p>
- ${detail&&o.status==='submitted'?'<p>'+T('Request received. Staff will confirm before preparation.','申请已提交，员工核准后才会处理。')+'</p>':''}
+ ${detail&&o.status==='submitted'?'<p>'+T('Request received. The restaurant will confirm before preparation.','申请已提交，餐厅确认后才会处理。')+'</p>':''}
  <p>${E(o.pickup_date||o.date||'')} ${E(o.preferred_time||o.time)}</p>
  <p>${(o.items||o.preorder||[]).map(l=>E(tm(l,'name'))+' × '+l.qty).join(' · ')}</p>
  ${delivery?`<p>${T('Food subtotal','菜品小计')} · ${amount(o.subtotal_fils)}</p>
