@@ -83,6 +83,6 @@ assert.ok(foodBody.includes('tableInfoCompact()'), '详情页应使用一行绑�
 assert.ok(!foodBody.includes('+tableInfo()+'), '详情页不应再整卡渲染 tableInfo');
 
 /* ---------- 资源钉 = 95 ---------- */
-assert.ok(index.includes('data-release="95"') && index.includes('/v95/app.js?v=95') && index.includes('/v95/dining.js?v=95'), 'index pins v95');
+assert.ok(index.includes('data-release="96"') && index.includes('/v96/app.js?v=96') && index.includes('/v96/dining.js?v=96'), 'index pins v96');
 
-console.log('PASS v95: P1 login wall gated on settled identity + one auto-retry; P3 bind sheet inline errors (and dead submit button wired); P4 deterministic cold-boot landing; P6 chips grid / totals rows / localized date / short order codes / compact detail bind strip; pins 95.');
+console.log('PASS v95: P1 login wall gated on settled identity + one auto-retry; P3 bind sheet inline errors (and dead submit button wired); P4 deterministic cold-boot landing; P6 chips grid / totals rows / localized date / short order codes / compact detail bind strip; pins 96.');
