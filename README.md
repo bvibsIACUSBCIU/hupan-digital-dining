@@ -150,9 +150,9 @@ tools/migrate.sh
 tools/dev.sh
 ```
 
-- **分支流程**：功能在 `dev-muse` 分支开发，本地测试全绿后合并 `main`；推送用普通 git（SSH）。
+- **分支流程**：日常开发在 `dev` 分支进行并部署到开发环境；测试通过、经 Beta 审核后才把 `dev` 合并进 `main` 部署生产。不在 `main` 上直接开发；推送用普通 git（SSH）。
 - **前端版本**：入口 HTML 不缓存；每次前端发布必须 bump 脚本/样式引用版本号（如 `?v=57` → `?v=58`，全站 HTML 同步），否则 Telegram WebView 会吃缓存旧脚本。
-- **部署**：推送 GitHub `main` 触发 Cloudflare Workers Builds 自动部署到 `hupan.getlantis.ai`（根目录 `/`，无构建命令，部署命令 `npx wrangler deploy --config dist/server/wrangler.json --keep-vars`）。部署后确认线上资源版本号与新功能。
+- **部署（双环境，2026-12-31 拆分）**：开发环境 = Worker `hupan-digital-dining` + D1 `hupan` + R2 `hupan-knowledge`，域名 `hupandev.getlantis.ai`，配置 `dist/server/wrangler.json`，目标线为 GitHub `dev` 分支推送自动部署；生产环境 = Worker `hupan-digital-dining-prod` + D1 `hupan-prod` + R2 `hupan-knowledge-prod`，域名 `hupan.getlantis.ai`，配置 `dist/server/wrangler.prod.json`，目标线为 `main` 分支推送自动部署（部署命令 `npx wrangler deploy --config dist/server/wrangler.prod.json --keep-vars`）。两条线的 Builds 分支绑定在 Cloudflare 控制台设置（不随仓库代码生效）：绑定完成前，`main` 推送仍按旧线部署开发 Worker，生产更新走手动 `wrangler deploy --config dist/server/wrangler.prod.json`。部署后确认线上资源版本号与新功能。
 - **数据库迁移**：与代码部署分开、需明确授权；新代码依赖新 schema 时先协调迁移再推代码。部分迁移运行时可幂等补齐（以各迁移说明为准）。
 - **首位老板/店长播种（正式部署必做）**：新装库靠「频道创建者认领」只能产生老板、产生不了首位店长，故正式部署直接在数据库播种两人（v80 起两人同级全权，播种校验为「防零全权」：已有其他全权账号可并存、不再拒绝，播种后须至少有一个启用的全权账号）。正式部署步骤：①先对目标库按序跑完迁移 → ②运行播种写入老板与店长两人 → ③再开放使用。播种命令（四个参数必填，真实 Telegram ID 为部署参数、切勿写死进代码或迁移）：
   ```bash
@@ -165,7 +165,7 @@ tools/dev.sh
   tools/wrangler d1 execute <db> --remote --file seed.sql
   ```
   播种可重复执行（按 Telegram ID 幂等，不覆盖已有员工的授权档案）；两人 `review_state` 均为 `approved`。已播种老板后，频道创建者认领流程不会再产生第二个老板。餐厅员工 Telegram ID 仍待餐厅提供（见待提供信息清单），拿到后在部署时填入上述参数即可。
-- **回滚**：上线复测不通过时将 `main` 回退到上一稳定版本，在 `dev-muse` 修复后再合并。
+- **回滚**：上线复测不通过时将 `main` 回退到上一稳定版本，在 `dev` 修复后再合并。
 
 ### 环境变量与密钥
 密钥只放 Cloudflare Worker secrets / 本地 `.dev.vars`，**永不进 Git、日志或文档**。变量名见 `.env.example`：
