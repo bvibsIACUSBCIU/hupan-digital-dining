@@ -11,4 +11,9 @@ assert.ok(submit.indexOf('标题和正文都要填写') < submit.indexOf("api('c
 assert.match(submit, /\.focus\(\)/);
 // whitespace-only counts as empty on both checks
 assert.match(ui, /\$\('body'\)\.value\.trim\(\)/);
+// R2 live-browser guard: native `required` validation would pre-empt the submit
+// event, so the form must opt out (novalidate) for the JS guard to ever fire.
+import { readFileSync as readHtml } from 'node:fs';
+const html = readHtml(new URL('../dist/client/marketing.html', import.meta.url), 'utf8');
+assert.match(html, /<form id="compose" novalidate>/, 'compose form needs novalidate so the submit guard fires in a real browser');
 console.log('v87 marketing empty-body: PASS');
