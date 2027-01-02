@@ -1,4 +1,52 @@
 'use strict';
+/* 网页账户（用户名+密码）登录/注册：与 Telegram 登录并存。注册默认普通用户（顾客）；
+   被店长分配员工角色的账户用同一表单登录员工端（服务端同时签发员工会话）。
+   staff=true 时仅当服务端返回 staff 角色才回调 onLogin，否则提示无员工权限。 */
+async function mountWebLogin(container,{staff=false,zh=true,onLogin}={}){
+ if(!container||container.dataset.webMounted)return;
+ container.dataset.webMounted='1';
+ const text=(a,b)=>zh?a:b;
+ let registrationOpen=true;
+ try{const r=await fetch('/api/web/config');const d=await r.json();registrationOpen=d.registrationOpen!==false}catch{}
+ let mode='login';
+ function draw(){
+  container.innerHTML=`<form class="hp-login hp-web-login">
+   <h3>${staff?text('员工网页账户','Staff web account'):text('网页账户','Web account')}</h3>
+   <input name="username" required maxlength="32" aria-label="${text('用户名','Username')}" placeholder="${text('用户名','Username')}" autocomplete="username" autocapitalize="none" spellcheck="false" autocorrect="off">
+   <input name="password" type="password" required maxlength="72" aria-label="${text('密码','Password')}" placeholder="${text('密码（至少 6 位）','Password (6+ characters)')}" autocomplete="${mode==='login'?'current-password':'new-password'}">
+   <button type="submit">${mode==='login'?text('登录','Sign in'):text('注册并登录','Register & sign in')}</button>
+   <small role="status"></small>
+   ${mode==='login'
+     ?(registrationOpen?`<p><a href="#" data-web-mode="register">${text('没有账户？用用户名+密码注册','No account? Register with a username & password')}</a></p>`:`<p>${text('注册已关闭，请联系餐厅。','Registration is closed.')}</p>`)
+     :`<p><a href="#" data-web-mode="login">${text('已有账户？直接登录','Have an account? Sign in')}</a></p>`}
+  </form>`;
+  const form=container.querySelector('form'),status=form.querySelector('small'),submit=form.querySelector('button');
+  form.querySelector('[data-web-mode]')?.addEventListener('click',ev=>{ev.preventDefault();mode=ev.currentTarget.dataset.webMode;draw()});
+  form.onsubmit=async event=>{
+   event.preventDefault();
+   if(submit.disabled)return;
+   const username=form.elements.username.value.trim(),password=form.elements.password.value;
+   submit.disabled=true;status.textContent=text('处理中…','Working…');
+   try{
+    const res=await fetch(mode==='login'?'/api/web/login':'/api/web/register',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username,password})});
+    const data=await res.json();
+    if(!res.ok)throw Error(data.error||'request_failed');
+    form.reset();
+    if(staff&&!data.staff){status.textContent=text('此账户没有员工权限，请联系店长分配。','This account has no staff role. Ask the manager.');return}
+    await onLogin?.(data);
+   }catch(err){
+    status.textContent=({invalid_credentials:text('用户名或密码不正确。','Wrong username or password.'),
+     username_taken:text('用户名已被注册，换一个试试。','That username is taken.'),
+     invalid_username:text('用户名需 3–32 位，仅限字母、数字、下划线、点、横线。','Username: 3–32 chars, letters/digits/_ . - only.'),
+     invalid_password:text('密码至少 6 位。','Password must be at least 6 characters.'),
+     registration_closed:text('注册已关闭。','Registration is closed.'),
+     account_disabled:text('账户已停用，请联系餐厅。','This account is disabled.'),
+     rate_limited:text('请稍后再试。','Try again later.')})[err.message]||text('操作失败，请重试。','Failed. Please retry.');
+   }finally{submit.disabled=false}
+  };
+ }
+ draw();
+}
 // Both portals use a private Telegram message. The QR encodes only a public bot link.
 function mountLogin(container,config,staff,zh,onLogin){
  if(!container)return;

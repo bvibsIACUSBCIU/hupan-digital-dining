@@ -44,7 +44,9 @@ const settle={action:'collect',service_day:draft.date,amount_fils:31500,method:'
 assert.equal((await finance('cashier',settle)).status,409);
 assert.equal((await finance('cashier',{...settle,allocations:[{order_id:trial.j.order.id,amount_fils:30000}]})).status,409);
 const advance=(status,extra={})=>o('operations/status','manager',{type:'order',id,status,...extra});
-for(const state of ['reviewed','preparing','ready'])assert.equal((await advance(state,{time:'19:30',pos_ref:'P01',verified:true})).status,200);
+assert.equal((await advance('reviewed',{time:'19:30',pos_ref:'P01',verified:true})).status,200);
+assert.equal((await advance('preparing',{pos_ref:'P01',verified:true})).status,409,'v100：核单已自动录 POS 进备餐，不再需要第二次录 POS');
+assert.equal((await advance('ready')).status,200);
 assert.equal((await advance('completed')).status,409);
 assert.equal((await finance('guest',settle)).status,401);
 assert.equal((await finance('cashier',{...settle,allocations:[{order_id:id,amount_fils:29999}]})).status,409);

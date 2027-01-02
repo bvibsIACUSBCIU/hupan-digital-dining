@@ -2,14 +2,49 @@
 const catalogDiagnosticsData=document.documentElement.dataset;
 catalogDiagnosticsData.diningVersion='v'+(catalogDiagnosticsData.release||'?');
 let tableCode=new URLSearchParams(location.search).get('table');
+/* v105 缺陷1 根因（诊断定案）：入口此前只认 ?table= 与 TG startapp t_ 令牌，
+   短链形态 /?t=<32位桌码> 从未被解析——用 ?t= 打开时 tableCode 恒为 null，
+   与登录状态无关（并非登录跳转丢参，而是入口解析环节缺失；?table= 的 SPA
+   登录链路经审计不丢参：pageUrl 保留 search、signedIn/resolveIdentity
+   落定后均 readTable）。命中短链时归一化为 ?table= 写回地址栏，后续既有
+   链路统一承接，未登录→登录→回点餐页照常绑桌。 */
+if(!tableCode){
+ const short=new URLSearchParams(location.search).get('t');
+ if(short&&/^[0-9a-f]{32}$/i.test(short.trim())){
+  tableCode=short.trim().toLowerCase();
+  try{const url=new URL(location.href);url.searchParams.delete('t');url.searchParams.set('table',tableCode);history.replaceState(history.state,'',url)}catch{}
+ }
+}
 // Telegram deep link: t.me/<bot>?startapp=t_<32-hex code> (a bare code also works).
 if(!tableCode){
  const start=telegramLaunch().start||new URLSearchParams(location.search).get('tgWebAppStartParam')||'';
  const match=String(start).match(/^(?:t_)?([0-9a-f]{32})$/i);
  if(match)tableCode=match[1].toLowerCase();
 }
+/* v105 缺陷1 兜底：入口桌码暂存 sessionStorage。同标签会话内的全页跳转
+   （如在小程序里改点 Bot 菜单按钮、以不带桌码的 URL 整页重载）会丢查询
+   参数；会话未冷启动（hp3-booted 已置位=同一会话的后续装载）且地址栏无
+   桌码时用暂存恢复并写回 ?table=。冷开不恢复；离桌（switchService）、
+   本桌结束（endTable）、桌码查无（bindTable）时清除，暂存 2 小时过期。 */
+const ENTRY_TABLE_KEY='hp-entry-table';
+function stashEntryTable(code){try{if(code)sessionStorage.setItem(ENTRY_TABLE_KEY,JSON.stringify({code,at:Date.now()}))}catch{}}
+function clearEntryTable(){try{sessionStorage.removeItem(ENTRY_TABLE_KEY)}catch{}}
+if(tableCode)stashEntryTable(tableCode);
+else{
+ try{
+  const saved=JSON.parse(sessionStorage.getItem(ENTRY_TABLE_KEY)||'null');
+  if(saved?.code&&/^[0-9a-f]{32}$/.test(saved.code)&&Date.now()-saved.at<2*3600000&&sessionStorage.getItem('hp3-booted')){
+   tableCode=saved.code;
+   const url=new URL(location.href);url.searchParams.set('table',tableCode);history.replaceState(history.state,'',url);
+  }
+ }catch{}
+}
 let bindTableDraft='';
 let manual=false,manualId=null,table=null,tableLoading=false,tableEnded=false;
+/* v98 缺陷2：查桌在途请求与最近一次查桌失败类型。readTable 并发调用并入
+   同一请求；bindTable 靠 tableLoadError 区分「桌码无效」（not_found/
+   invalid）与「瞬时失败」（网络/服务端），后者不得误报桌码无效。 */
+let tableLoad=null,tableLoadError=null;
 let catalogReady=false,catalogLoading=false,catalogError=false,catalogRequest=null,working=false,invoice=null;
 let catalogFetchedAt=0,catalogSlow=false;
 let catalogSource='none';
@@ -73,6 +108,13 @@ const payableFils=()=>{const base=cartTotal()-couponDiscount();return base+vatFi
 const vatLabel=()=>'VAT '+((launchCfg.vatRateBps||0)/100)+'%';
 const warning=()=>!catalogReady||referenceCatalog()?'':launchCfg.paused?'<p class="notice">'+T('Requests are paused. Please contact the restaurant.','新申请已暂停，请联系餐厅。')+'</p>':liveMode()?'':'<p class="notice">'+T('Trial only. No food will be prepared and no payment taken.','试运营演练，不实际出餐或收款。')+'</p>';
 async function readTable(){
+ /* 已有查桌在途时并入同一请求：并发调用方（身份解析、登录、绑桌）都等
+    同一次查桌落定，避免后到者读到未落定的中间状态。 */
+ if(tableLoad)return tableLoad;
+ tableLoad=loadTable();
+ try{await tableLoad}finally{tableLoad=null}
+}
+async function loadTable(){
  if(new URLSearchParams(location.search).get('staff')==='1'&&!tableCode){
   const staff=await fetchTimeout('/api/staff/me',{},8000,r=>r.ok?r.json():null);
   manual=!!staff?.permissions.includes('manage_orders');
@@ -82,7 +124,7 @@ async function readTable(){
  }
  if(!tableCode||tableLoading)return;
  const code=tableCode,previous=table?.diningId;
- tableLoading=true;
+ tableLoading=true;tableLoadError=null;
  try{
   const current=await commerce('table?code='+encodeURIComponent(code));
   if(code!==tableCode)return;
@@ -91,14 +133,18 @@ async function readTable(){
    table=current;
    if(!previous&&table.open&&qtyTotal())persist();
   }
- }catch(e){if(code===tableCode&&(!previous||['table_not_found','invalid_table_code'].includes(e.message))){
+ }catch(e){
+  if(code===tableCode)tableLoadError=e?.message||'request_failed';
+  if(code===tableCode&&(!previous||['table_not_found','invalid_table_code'].includes(e.message))){
   if(previous)endTable();else table=null;
- }}
+  }
+ }
  finally{tableLoading=false}
 }
 function endTable(){
  tableEnded=true;
  table=null;
+ clearEntryTable();
  S.cart={};
  clearOrderDraft();
  persist();
@@ -119,9 +165,32 @@ function tableInfo(){
   (tableCode&&!tableEnded&&!tableLoading&&!table?.open?btn(T('Refresh table','刷新桌台'),"refreshTable",'outline'):'')+
   (table?.open?'<span class="table-change-note">'+T('To change tables, please ask staff.','更换桌台请联系服务员。')+'</span>':'')+'</div>';
 }
+/* v95 P6⑤：菜品详情页顶部不再整卡渲染绑桌卡——未绑时整卡（输入框+按钮+
+   更多方式）占首屏约 1/4（VM 实测），把菜品图挤下去。详情页只保留一行
+   条：未绑时一句话 +「绑定桌台」按钮（点开绑桌弹层，输码/扫码功能不减），
+   已绑时一句话显示桌号与状态。菜单页与结算页仍用完整 tableInfo()。 */
+function tableInfoCompact(){
+ if(S.fulfil!=='dinein')return '';
+ if(!tableCode)return '<div class="notice table-context bind-strip" role="status"><span>'+T('Dine in — bind your table before submitting.','到店用餐 · 提交前绑定桌台即可。')+'</span>'+btn(T('Bind table','绑定桌台'),'openBindSheet','outline')+'</div>';
+ const state=tableLoading||!identityReady?'<span class="hp-spinner hp-spinner-sm" aria-hidden="true"></span>':
+  tableEnded?T('This visit has ended. Ask staff for the current QR code.','本轮用餐已结束，请向服务员获取当前桌码。'):
+  !table?T('Table code unavailable. Ask staff or refresh.','桌码暂不可用，请联系服务员或刷新。'):
+  !table.open?T('Table bound — ready to order','已绑定桌号，可直接下单'):
+  T('Table bound','已绑定桌号');
+ return '<div class="notice table-context bind-strip" role="status"><strong>'+fulfilLabel('dinein')+
+  (table?' · '+T('Table ','桌号 ')+E(table.id):'')+'</strong><span>'+state+'</span></div>';
+}
 let bindSheetOpen=false;
+/* v95 P3：绑桌错误改为弹层内常驻内联错误行（此前只有一闪而过的 toast，
+   toast 消失后弹层静默、顾客不知发生了什么）。错误保留到下一次输入、
+   绑桌成功或关闭弹层为止。 */
+let bindError='';
+function setBindError(message){
+ bindError=message;
+ if(bindSheetOpen)renderBindSheet();
+}
 function openBindSheet(){bindSheetOpen=true;renderBindSheet()}
-function closeBindSheet(){bindSheetOpen=false;const sheet=document.getElementById('bind-sheet');if(sheet)sheet.remove();document.body.classList.remove('sheet-locked')}
+function closeBindSheet(){bindSheetOpen=false;bindError='';const sheet=document.getElementById('bind-sheet');if(sheet)sheet.remove();document.body.classList.remove('sheet-locked')}
 function renderBindSheet(){
  const oldSheet=document.getElementById('bind-sheet');if(oldSheet)oldSheet.remove();document.body.classList.remove('sheet-locked');
  if(!bindSheetOpen)return;
@@ -136,7 +205,11 @@ function renderBindSheet(){
   '<div class="bind-table"><input id="bind-table-input" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="'+
   T('Paste your table QR link or enter the table code','粘贴桌码链接或输入桌码')+'" aria-label="'+
   T('Table code','桌码')+'" value="'+E(bindTableDraft)+'"><button type="button" class="btn outline" data-bind-paste>'+T('Paste','粘贴')+'</button></div>'+
-  btn(T('Bind table','绑定桌台'),'bindTable')+
+  (bindError?'<p class="bind-error" role="alert">'+E(bindError)+'</p>':'')+
+  /* v95 P3 连带修复：弹层在 #app 之外（挂在 body 上），旧按钮走 data-action
+     委托（只挂在 #app 上）永远点不响——输完码点「绑定桌台」毫无反应，
+     连 toast 都没有。改直连监听，与扫码/粘贴同口径。 */
+  '<button type="button" class="btn primary wide" data-bind-submit>'+T('Bind table','绑定桌台')+'</button>'+
   '<p class="small">'+T('A table number alone cannot bind. If you have trouble, please ask staff.','仅输入桌号无法绑定。如遇问题，请联系服务员。')+'</p></div>';
  document.body.append(sheet);document.body.classList.add('sheet-locked');
  sheet.addEventListener('click',event=>{if(event.target===sheet)closeBindSheet()});
@@ -147,14 +220,23 @@ function renderBindSheet(){
  sheet.querySelector('[data-bind-scan]').addEventListener('click',()=>{
   scanTableQr(text=>{const input=sheet.querySelector('#bind-table-input');if(input){input.value=text;bindTableDraft=text}bindTable(text)});
  });
- sheet.querySelector('#bind-table-input').addEventListener('input',event=>{bindTableDraft=event.target.value});
+ sheet.querySelector('[data-bind-submit]').addEventListener('click',()=>bindTable());
+ sheet.querySelector('#bind-table-input').addEventListener('input',event=>{
+  bindTableDraft=event.target.value;
+  /* v95 P3：错误保留到下一次输入——一输入就清掉错误行。 */
+  if(bindError){bindError='';sheet.querySelector('.bind-error')?.remove()}
+ });
  sheet.querySelector('#bind-table-input').focus();
 }
 // Only a full 32-hex table code binds a table; a table number alone is guessable.
+/* v105 缺陷2：解析与弹层文案对齐——完整链接两种形态（?table= 与短链 ?t=）、
+   t_ 令牌、裸码均可识别；此前 ?t= 链接粘贴进来三条规则全落空、报「未识别」，
+   与文案「粘贴桌码链接」矛盾。桌号（如 T11）仍拒绝（下方既有错误文案说明）。 */
 function parseTableCodeInput(raw){
  let text=String(raw||'').trim();
  try{text=decodeURIComponent(text)}catch{}
  const match=text.match(/[?&]table=([0-9a-f]{32})(?:[&#\s]|$)/i)||
+  text.match(/[?&]t=([0-9a-f]{32})(?:[&#\s]|$)/i)||
   text.match(/(?:^|[^0-9a-z])t_([0-9a-f]{32})(?:$|[^0-9a-z])/i)||
   text.match(/^([0-9a-f]{32})$/i);
  return match?match[1].toLowerCase():null;
@@ -184,22 +266,40 @@ function bindBarPrimary(){
 }
 async function bindTable(raw){
  const code=parseTableCodeInput(raw??document.getElementById('bind-table-input')?.value??document.getElementById('bind-inline-input')?.value??bindTableDraft);
- if(!code)return toast(T('Table code not recognised. Paste the QR link or the full code — a table number alone cannot bind.','未识别桌码。请粘贴桌码链接或输入完整桌码，仅输入桌号无法绑定。'));
+ if(!code){
+  const message=T('Table code not recognised. Paste the QR link or the full code — a table number alone cannot bind.','未识别桌码。请粘贴桌码链接或输入完整桌码，仅输入桌号无法绑定。');
+  setBindError(message);
+  return toast(message);
+ }
  tableCode=code;table=null;tableEnded=false;S.fulfil='dinein';
  try{
   const url=new URL(location.href);url.searchParams.set('table',code);history.replaceState(history.state,'',url);
  }catch{}
- render();
- await readTable();
+ /* v98 缺陷2 根因修复：旧顺序先 render() 后 readTable()，渲染时 tableLoading
+    还是 false、table 为 null，tableInfo 直接落进「桌码暂不可用」分支，假
+    横幅停留整个首次查桌时长（慢网下即验收所见「首次必现误报」）。改为先
+    启动查桌（同步置 tableLoading=true）再渲染，与 refreshTable 同口径，
+    等待期只显示转圈。 */
+ const request=readTable();render();await request;
  if(!table){
+  /* 瞬时失败（网络/服务端异常）≠桌码无效：保留桌码，横幅如实显示暂不可用
+     并带「刷新桌台」，不清除桌码、不误报无效。 */
+  if(tableLoadError&&!['table_not_found','invalid_table_code'].includes(tableLoadError)){
+   render();
+   return toast(T('Could not confirm your table just now. Tap “Refresh table” to retry.','暂时无法确认桌台，请点「刷新桌台」重试。'));
+  }
   tableCode=null;
+  clearEntryTable();
   try{
    const url=new URL(location.href);url.searchParams.delete('table');history.replaceState(history.state,'',url);
   }catch{}
   render();
-  return toast(T('That table code is invalid, expired, or unreachable. Check it, retry, or ask staff.','桌码无效、已失效或网络异常，请核对后重试或联系服务员。'));
+  const message=T('That table code is invalid, expired, or unreachable. Check it, retry, or ask staff.','桌码无效、已失效或网络异常，请核对后重试或联系服务员。');
+  setBindError(message);
+  return toast(message);
  }
- bindTableDraft='';
+ bindTableDraft='';bindError='';
+ stashEntryTable(code);
  restoreBasket();
  closeBindSheet();
  render();
@@ -360,7 +460,7 @@ function switchService(fulfil){
  if(tableCode)try{
   const url=new URL(location.href);url.searchParams.delete('table');history.replaceState(history.state,'',url);
  }catch{}
- tableCode=null;table=null;tableEnded=false;
+ tableCode=null;table=null;tableEnded=false;clearEntryTable();
  S.fulfil=fulfil;S.cart={};clearOrderDraft();persist();
  openMenu();
 }
@@ -397,7 +497,7 @@ function selectDish(i){if(menu[i]){S.item=menu[i].id;go('detail')}}
 function foodPage(id){
  const i=menu.findIndex(d=>d.id===id),d=menu[i];
  if(!d)return back('menu')+pageHeading(T('Dish unavailable','菜品暂不可用'))+catalogNotice();
- return back('menu')+serviceNotice()+catalogNotice()+tableInfo()+`<div class="food-view"><div>${picture(d)}</div><section>
+ return back('menu')+serviceNotice()+catalogNotice()+tableInfoCompact()+`<div class="food-view"><div>${picture(d)}</div><section>
  <small>${E(tags(d))}</small><h1>${E(tm(d,'name'))}</h1><h2>${amount(d.priceFils)}</h2>
  <p>${E(tm(d,'desc'))}</p><p>${E(d.allergens||T('Please tell staff about any allergies or spice preferences.','如有过敏或辣度要求，请告知服务员。'))}</p>
  ${!d.available||!d[S.fulfil]||selectionBlocked()?contactLinks():`<textarea id="item-note" maxlength="300" placeholder="${T('Special requests','做法要求')}"></textarea>${btn(T('Add to basket','加入购物车'),['addFromDetail',i])}${basketLink(T('View basket','查看购物车'),'btn outline')}`}</section></div>`;
@@ -577,7 +677,20 @@ const signIn=p=>btn(T('Sign in with Telegram','使用 Telegram 登录'),['loginP
 const field=(key,label,type='text',extra='',value='')=>`<label>${label}<input required name="${key}" type="${type}" value="${E(value)}" maxlength="90" ${extra}></label>`;
 const contactFields=draft=>field('name',T('Name','称呼'),'text','autocomplete="name"',draft.name??(manual?'':String(S.user?.name||'').slice(0,90)))+
  field('phone',T('Contact phone · unverified','联系电话 · 未验证，仅供联系'),'tel','autocomplete="tel" inputmode="tel"',draft.phone);
-const whenField=(offset=0,date=dateDubai(offset))=>field('date',T('Dubai date','迪拜日期'),'date',`min="${dateDubai(offset)}" max="${dateDubai(7)}"`,date);
+const whenField=(offset=0,date=dateDubai(offset))=>field('date',T('Dubai date','迪拜日期'),'date',`min="${dateDubai(offset)}" max="${dateDubai(7)}" lang="${S.lang==='zh'?'zh-CN':'en-GB'}"`,date)+
+ '<p class="small date-display" data-date-display>'+E(fmtDateDisplay(date))+'</p>';
+/* v95 P6③：原生 date 控件的显示格式跟随浏览器界面语言而非页面语言
+   （VM 实测英文环境显示美式 12/31/2026，中文顾客读感差）。控件本身加
+   lang 提示（部分浏览器会据此本地化），并在字段下方常驻一行按界面
+   语言格式化的日期——中文「2026年12月31日」/ 英文「31 Dec 2026」，
+   选值变化时由 bindRequestDraft 的 input 监听同步刷新，保证读到的
+   日期永远与界面语言一致。 */
+const fmtDateDisplay=value=>{
+ if(!value)return '';
+ const day=new Date(value+'T12:00:00Z');
+ if(Number.isNaN(day.getTime()))return '';
+ return S.lang==='zh'?day.toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',timeZone:'Asia/Dubai'}):day.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Dubai'});
+};
 const notesField=draft=>`<label>${T('Allergies or requests (optional)','过敏提示或其他要求（选填）')}<textarea name="note" maxlength="800">${E(draft.note??S.qNote??'')}</textarea></label>`;
 function submitButton(label,draft){
  const policy=T(launchCfg.policyEn,launchCfg.policyZh);
@@ -629,20 +742,47 @@ function couponBox(d){
  ${list.length?'<div class="coupon-list"><span>'+T('Available coupons','可用优惠券')+'</span>'+list.map(c=>'<button type="button" class="coupon-chip" '+actionAttrs(['chooseCoupon',c.code])+'>'+E(c.code)+' · −'+amount(Math.min(c.discount_fils,Math.max(sub-1,0)))+'</button>').join('')+'</div>':''}
  </div>`;
 }
+/* v101 期望时间默认值：现有字段不支持「尽快」，默认给最近的可选时间——
+   迪拜当前时间 +45 分钟、向上取整到 5 分钟，再钳到默认营业窗（12:00 起、
+   22:45 截单，与服务端 serviceDate 默认日历同口径）；超出截单顺延次日
+   12:00。只是预填，顾客可改，服务端仍按实际营业日历校验。 */
+function defaultRequestTime(){
+ const now=new Date(Date.now()+4*3600000);
+ let mins=now.getUTCHours()*60+now.getUTCMinutes()+45;
+ mins=Math.ceil(mins/5)*5;
+ let date=dateDubai(0);
+ if(mins<12*60)mins=12*60;
+ if(mins>=22*60+45){date=dateDubai(1);mins=12*60}
+ return {date,time:String(Math.floor(mins/60)).padStart(2,'0')+':'+String(mins%60).padStart(2,'0')};
+}
+/* v101 资料预填：已登录顾客把服务端已存资料（loadProfile 载入的 S.contact /
+   S.preference）带入结账草稿——只填草稿里还没碰过的字段，顾客改动永远优先；
+   期望日期/时间从未填过时给默认值。目标体验：回头客点外卖只需点菜 → 进
+   结账 → 勾条款 → 提交。未登录/代录不预填。 */
+function seedCheckoutDraft(d){
+ if(manual||!S.user)return;
+ const cp=S.contact||{};
+ for(const k of ['name','phone','area','building','floor','unit'])if(d[k]==null&&cp[k])d[k]=cp[k];
+ if(d.note==null&&S.preference)d.note=S.preference;
+ if(d.time==null){const t=defaultRequestTime();d.time=t.time;if(d.date==null)d.date=t.date}
+}
 function checkout(){
  const delivery=S.fulfil==='delivery',dine=S.fulfil==='dinein',d=orderDraft;
  const intro=pageHeading(T('Confirm order','确认订单'),fulfilLabel(S.fulfil))+tableInfo()+serviceNotice()+catalogNotice()+
  btn(T('Continue choosing dishes','继续选菜'),['go','menu'],'outline')+
- (qtyTotal()&&catalogReady?'<section class="panel">'+cartRows()+'</section>':catalogReady&&!qtyTotal()?'<p>'+T('Your basket is empty.','购物车为空。')+'</p>':'')+
+ (qtyTotal()&&catalogReady?'<section class="panel">'+cartRows()+'</section>':catalogReady&&!qtyTotal()&&(identityReady||manual)?'<p>'+T('Your basket is empty.','购物车为空。')+'</p>':'')+
  (qtyTotal()&&catalogReady&&!referenceCatalog()?totalsBlock():'')+
  '<p class="notice order-error" role="alert" tabindex="-1" '+(orderError?'':'hidden')+'>'+E(orderError)+'</p>';
- if(!qtyTotal()||referenceCatalog())return intro;
+ /* v98 观察项3：身份未决（含购物车尚未恢复）时先出转圈，不先报空购物车；
+    门禁前移到空车早返回之前，与 reserve 页同口径。 */
  if(!identityReady&&!manual)return intro+telegramSignInNotice();
+ if(!qtyTotal()||referenceCatalog())return intro;
  const login=!S.user&&!manual?telegramSignInNotice()+'<p>'+T('Sign in to submit. Your basket will be here when you return.','登录后即可提交，已选菜品会保留。')+'</p>'+signIn('cart'):'';
  if(!catalogReady||catalogLoading)return intro+login;
  if(S.fulfil==='dinein'&&!tableCode)return intro+'<p>'+T('Bind your table to submit. Your selected dishes will be kept.','提交前请先绑定桌台，已选菜品会保留。')+'</p>'+btn(T('Bind table','绑定桌台'),'openBindSheet')+login;
  if(orderingBlocked())return intro+(login||contactLinks());
  if(!validCart())return intro+'<p>'+T('Adjust or remove unavailable dishes.','请调整数量或移除不可用菜品。')+'</p>'+login;
+ seedCheckoutDraft(d);
  const fee=delivery?`<div class="notice"><strong>${T('Delivery fee and final total pending','运费与最终总额待核')}</strong>
   <p>${T('The restaurant will confirm your delivery details and send the final amount for your approval before preparation.','餐厅确认配送信息后会发出最终总额，您同意后才开始备餐。')}</p>
   <p>${T('Delivery up to 20 km. Minimum food subtotal ','配送上限 20 公里。起送金额 ')}${amount(launchCfg.minDeliveryFils||0)}.</p>
@@ -673,6 +813,8 @@ function bindRequestDraft(){
   draft[field.name]=field.type==='checkbox'?field.checked:field.value;
   if(booking&&['date','guests'].includes(field.name))draft.time='';
   if(order&&['est_zone','est_band'].includes(field.name))render();
+  /* v95 P6③：日期选值变化时同步下方格式化日期行。 */
+  if(order&&field.name==='date'){const hint=form.querySelector('[data-date-display]');if(hint)hint.textContent=fmtDateDisplay(field.value)}
  });
  if(booking){
   for(const name of ['date','guests'])form.elements[name].addEventListener('change',()=>checkAvailability());
@@ -872,6 +1014,17 @@ async function sendRequest(event,booking){
   S.qNote='';
   if(booking){S.bookingDraft={};go('orders',{replace:true});return}
   S.cart={};clearOrderDraft();couponList=null;persist();
+  /* v103：下单成功即把本次联系字段同步进本地资料快照——同一会话内二次
+     结账与账户页立即预填，不再等下一次 loadProfile（v101 真实页面验收
+     不通过的根因之一：快照只在登录/启动时加载，下单后不刷新）。自提单
+     没有地址字段，本地快照的已存地址保持不动，与服务端保存口径一致。 */
+  if(!manual&&(S.fulfil==='pickup'||S.fulfil==='delivery')){
+   const prev=S.contact||{},dv=S.fulfil==='delivery';
+   S.contact={name:x.name||'',phone:x.phone||'',
+    area:dv?(x.area||''):prev.area||'',building:dv?(x.building||''):prev.building||'',
+    floor:dv?(x.floor||''):prev.floor||'',unit:dv?(x.unit||''):prev.unit||''};
+   if(x.note)S.preference=x.note;
+  }
   /* v91：本单触发了自动开桌时刷新桌态，拿到新餐次 diningId，后续加单
      与购物车作用域都并入同一餐次。 */
   if(S.fulfil==='dinein'&&table&&!table.open)await readTable();
@@ -940,7 +1093,8 @@ function requestCard(o,i,type,detail){
  return `<article class="panel request">
  <h3>${o.fulfil?fulfilLabel(o.fulfil):T('Booking','预约')}</h3>
  ${status?'<p class="status-banner status-'+E(o.status)+'"><strong>'+E(status)+'</strong></p>':''}
- <p class="order-number">${o.mode==='live'?'':T('Trial · ','演练 · ')}${o.table_id?T('Table ','桌号 ')+E(o.table_id)+' · ':''}${E(o.id)} <button type="button" class="copy-id" data-copy-id="${E(o.id)}" aria-label="${T('Copy order number','复制订单号')}">⧉</button></p>
+ <p class="order-number">${o.mode==='live'?'':T('Trial · ','演练 · ')}${o.table_id?T('Table ','桌号 ')+E(o.table_id)+' · ':''}<span title="${E(o.id)}">${E(o.short_no||shortOrderId(o.id))}</span> <button type="button" class="copy-id" data-copy-id="${E(o.short_no||o.id)}" aria-label="${T('Copy order number','复制订单号')}">⧉</button></p>
+ ${detail&&o.fulfil?'<p class="small">'+T('Full order no. ','完整订单号 ')+E(o.id)+'</p>':''}
  ${detail&&o.status==='submitted'?'<p>'+T('Request received. The restaurant will confirm before preparation.','申请已提交，餐厅确认后才会处理。')+'</p>':''}
  <p>${E(o.pickup_date||o.date||'')} ${E(o.preferred_time||o.time)}</p>
  <p>${(o.items||o.preorder||[]).map(l=>E(tm(l,'name'))+' × '+l.qty).join(' · ')}</p>
@@ -976,7 +1130,8 @@ function orderTimeline(o){
  }).join('')+'</ol>';
 }
 function orderPage(){
- if(!S.user)return signIn('orders');
+ /* v98 观察项3（v95 P1 同类）：身份未决时先出转圈，不先闪登录按钮。 */
+ if(!S.user)return identityReady?signIn('orders'):back('orders')+pageHeading(T('Order status','订单进度'))+telegramSignInNotice();
  const i=S.orders.findIndex(o=>o.id===focusedOrder),o=S.orders[i];
  return back('orders')+pageHeading(T('Order status','订单进度'))+
   '<p class="small auto-refresh-note">'+T('Status refreshes automatically every 10 seconds.','状态每 10 秒自动刷新。')+'</p>'+
@@ -987,7 +1142,8 @@ function orderPage(){
 const needsAction=o=>!!o.cancel_requested_at||!!(o.confirmFee&&o.status==='reviewed');
 const isTerminal=o=>['completed','cancelled','rejected'].includes(o.status);
 function ordersPage(){
- if(!S.user)return signIn('orders');
+ /* v98 观察项3（v95 P1 同类）：身份未决时先出转圈，不先闪登录按钮。 */
+ if(!S.user)return identityReady?signIn('orders'):pageHeading(T('My orders & bookings','我的订单与预约'))+telegramSignInNotice();
  const orderRows=S.orders.map((o,i)=>({o,i,type:'order'})),reservationRows=S.reservations.map((o,i)=>({o,i,type:'reservation'}));
  const rank=r=>needsAction(r.o)?0:!isTerminal(r.o)?1:2;
  const rows=[...orderRows,...reservationRows].sort((a,b)=>rank(a)-rank(b));

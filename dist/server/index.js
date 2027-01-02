@@ -18,6 +18,7 @@ import {channel,channelAccess,channelStatus,marketing,publishNavigation} from '.
 import {allow,clientIp,logLine,newRequestId,pruneRateLimits,secure} from './platform.js';
 import {verifyInit,verifyWidget,issueGuestSession,guestSession,revokeGuestSession,pruneGuestSessions,sessionCookie,GUEST_SESSION_MS,tableGuestFromRequest} from './guest-access.js';
 import {brandApi} from './brand.js';
+import {webApi,webAccountActive,isWebUserId} from './web-accounts.js';
 const enc=new TextEncoder(),dec=new TextDecoder();
 const json=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store',...extra}});
 const bad=(code,status=400)=>json({ok:false,error:code},status);
@@ -56,17 +57,35 @@ const cookie=(value,age)=>sessionCookie(value,age);
 const session=async(r,e)=>{
  const tgHit=await tableGuestFromRequest(r,e).catch(()=>null);
  if(tgHit)return {id:'table_guest:'+tgHit.table_id+':'+tgHit.dining_id,name:'',username:'',kind:'table_guest',table_id:tgHit.table_id,dining_id:tgHit.dining_id,expires_at:tgHit.expires_at};
- return guestSession(r,e);
+ const guest=await guestSession(r,e);
+ /* 网页账户（用户名+密码）：会话同走 guest_sessions，仅追加停用校验，停用即失效。 */
+ if(guest&&isWebUserId(guest.id)){
+  if(!await webAccountActive(e,guest.id).catch(()=>false))return null;
+  return {...guest,kind:'web'};
+ }
+ return guest;
 };
 async function tg(e,method,body={}){try{const r=await fetch('https://api.telegram.org/bot'+e.TELEGRAM_BOT_TOKEN+'/'+method,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});const j=await r.json();return j.ok?j.result:null}catch{return null}}
 // Coarse per-address limits on public writes. They are deliberately generous: every guest in the
 // restaurant shares one public address, so the per-account limits below are the real control.
-const IP_LIMITS={'/api/telegram/login':['login',100,60000],'/api/telegram/logout':['logout',60,60000],'/api/staff/widget':['staff_login',30,60000],'/api/commerce/event':['event',600,60000],'/api/marketing/visit':['visit',300,60000],'/api/commerce/orders':['orders_ip',300,60000],'/api/commerce/reservations':['reservations_ip',200,60000]};
+const IP_LIMITS={'/api/telegram/login':['login',100,60000],'/api/telegram/logout':['logout',60,60000],'/api/web/login':['web_login',100,60000],'/api/web/register':['web_register',30,60000],'/api/web/logout':['web_logout',60,60000],'/api/staff/widget':['staff_login',30,60000],'/api/commerce/event':['event',600,60000],'/api/marketing/visit':['visit',300,60000],'/api/commerce/orders':['orders_ip',300,60000],'/api/commerce/reservations':['reservations_ip',200,60000]};
 const USER_LIMITS={'/api/commerce/demo-invoice':['demo',10,60000],'/api/commerce/orders':['orders',10,60000],'/api/commerce/reservations':['reservations',6,60000],'/api/commerce/coupon':['coupon',10,60000],'/api/commerce/coupons':['coupons',10,60000],'/api/qingci/chat':['chat',6,60000]};
 const tooMany=windowMs=>json({ok:false,error:'rate_limited'},429,{'retry-after':String(Math.ceil(windowMs/1000))});
 async function handler(r,e,execution){
+ /* v106: plaintext HTTP is never served (zone "Always Use HTTPS" is off and
+    there is no HSTS at the edge). 308 keeps method+body semantics for POSTs. */
+ const reqUrl=new URL(r.url);
+ if(reqUrl.protocol==='http:'){reqUrl.protocol='https:';return new Response(null,{status:308,headers:{location:reqUrl.toString()}})}
  const SITE=typeof e.SITE==='string'?e.SITE.replace(/\/$/,''):'';
  if(!SITE)return bad('site_not_configured',503);
+ /* v106: reject oversized API bodies before any parsing or DB work. The one
+    legitimate large upload (knowledge files) keeps its own 8MB path check.
+    Requests without Content-Length fall through; handlers still parse with
+    their own field caps (e.g. qing chat caps the raw text at 6500 chars). */
+ if(r.method==='POST'&&reqUrl.pathname.startsWith('/api/')&&reqUrl.pathname!=='/api/operations/knowledge/save'){
+  const cl=Number(r.headers.get('content-length'));
+  if(Number.isFinite(cl)&&cl>262144)return bad('payload_too_large',413);
+ }
  const menuButtons=[[{text:'Open Hu Pan · 打开湖畔',web_app:{url:SITE+'/?from=tg'}}],[{text:'Menu · 菜单',web_app:{url:SITE+'/menu?from=tg'}},{text:'Reserve · 订位',web_app:{url:SITE+'/reserve?from=tg'}}],[{text:'Qingci · 青瓷管家',web_app:{url:SITE+'/qingci?from=tg'}},{text:'Orders · 我的订单',web_app:{url:SITE+'/orders?from=tg'}}],[{text:'WhatsApp · 人工服务',url:'https://wa.me/971585886266?text=Hello%20HU%20PAN'}]];
  const u=new URL(r.url),p=u.pathname;
  if(r.method==='POST'&&p.startsWith('/api/')&&!p.startsWith('/api/telegram/webhook')){
@@ -91,6 +110,7 @@ async function handler(r,e,execution){
  if(p.startsWith('/api/qingci/')||p==='/api/operations/qing-usage')return qingApi(r,e,{json,bad,session,staffSession,SITE});
  if(p==='/api/operations/knowledge'||p.startsWith('/api/operations/knowledge/'))return knowledgeApi(r,e,{json,bad,staffSession,SITE});
  if(p.startsWith('/api/staff/'))return staffApi(r,e,{json,bad,tg,SITE});
+ if(p.startsWith('/api/web/'))return webApi(r,e,service);
  if(p==='/api/operations/sandbox-payments')return sandboxPayments(r,e,{json,bad,tg,session,staffSession,SITE,waitUntil:execution?.waitUntil?.bind(execution)});
  if(p.startsWith('/api/commerce/')||p.startsWith('/api/operations/'))return operations(r,e,{json,bad,tg,session,staffSession,SITE,waitUntil:execution?.waitUntil?.bind(execution)});
  if(p.startsWith('/api/marketing/'))return marketing(r,e,service);

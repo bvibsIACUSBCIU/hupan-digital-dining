@@ -14,7 +14,7 @@ const channel=e=>/^@[a-zA-Z][a-zA-Z0-9_]{4,31}$/.test(e.TELEGRAM_CHANNEL||'')?e.
    （grants）或收回（revokes，迁移 0047）单项能力，收回立即生效；系统不变量由
    「保留一位老板」放宽为「至少保留一个启用的全权账号（老板或店长）」（迁移 0048）。 */
 const ROLES=['manager','deputy_manager','supervisor','deputy_supervisor','lead','cashier_waiter','waiter','cashier','kitchen','marketing'];
-const STAFF_ROLES=['owner',...ROLES];
+export const STAFF_ROLES=['owner',...ROLES]; /* 导出供 web-accounts.js 复用同一角色枚举（网页账户分配角色） */
 export const DRAFT_ROLES=['deputy_manager','supervisor','deputy_supervisor','lead'];
 export const ROLE_LABELS={owner:['老板','Owner'],manager:['店长','Manager'],deputy_manager:['副店长','Deputy manager'],
  supervisor:['主管','Supervisor'],deputy_supervisor:['副主管','Deputy supervisor'],lead:['领班','Team lead'],

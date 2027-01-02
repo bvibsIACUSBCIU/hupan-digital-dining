@@ -130,6 +130,23 @@
     const sheet=document.createElement('div');
     sheet.className='hp-shell-sheet';sheet.hidden=true;sheet.setAttribute('aria-label','更多入口');
     sheet.innerHTML=flat.slice(4).map(linkHtml).join('');
+    /* v105 缺陷3：共用外壳统一提供「退出登录」——此前只有 operations/marketing/
+       staff 三页有页内退出钮，桌台/收银/日结/财务/审计/预约/营业设置页无处退出，
+       共享 iPad 换账号只能绕 /operations 页顶。侧栏（桌面）与「更多」面板
+       （移动端）各放一个，动作与 operations 页内退出同口径：POST
+       /api/staff/logout → 清本地会话缓存 → 回员工登录页。 */
+    const doLogout=async()=>{
+      try{await fetch('/api/staff/logout',{method:'POST'})}catch{}
+      try{window.hpAuth?.clear()}catch{}
+      location.replace('/staff-login');
+    };
+    const navLogout=document.createElement('button');
+    navLogout.type='button';navLogout.className='hp-shell-link hp-shell-extra hp-shell-logout';navLogout.textContent='退出登录';
+    navLogout.addEventListener('click',doLogout);
+    const sheetLogout=document.createElement('button');
+    sheetLogout.type='button';sheetLogout.className='hp-shell-link hp-shell-logout';sheetLogout.textContent='退出登录';
+    sheetLogout.addEventListener('click',doLogout);
+    sheet.append(sheetLogout);
     const more=document.createElement('button');
     more.type='button';more.className='hp-shell-more-btn';more.textContent='更多';
     more.setAttribute('aria-expanded','false');
@@ -146,10 +163,11 @@
       if(!sheet.hidden&&!sheet.contains(e.target)&&e.target!==more)closeSheet();
     });
     const style=document.createElement('style');
-    style.textContent='@media(max-width:860px){.hp-shell-nav a.hp-shell-link.hp-shell-extra{display:none}}';
+    style.textContent='@media(max-width:860px){.hp-shell-nav .hp-shell-link.hp-shell-extra{display:none}}';
     document.head.append(style);
     nav.querySelectorAll('a.hp-shell-link').forEach((a,i)=>{if(i>=4)a.classList.add('hp-shell-extra')});
     if(flat.length>4)nav.append(more);
+    nav.append(navLogout);
     document.body.prepend(sheet);
     document.body.prepend(nav);
     document.body.classList.add('hp-shell');

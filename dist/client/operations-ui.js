@@ -17,6 +17,19 @@ const occasion=k=>({casual:t('日常用餐','Dining'),sunset:t('日落晚餐','S
 const money=x=>'AED '+(Number(x||0)/100).toLocaleString('en-AE',{minimumFractionDigits:2,maximumFractionDigits:2});
 /* v88：队列卡片与最新订单只显示短码（HP- + 前 8 位），全号保留在 title/aria 与详情面板，避免整串 UUID 霸屏换行。 */
 const shortId=id=>{const m=String(id||'').match(/^HP-([0-9A-Fa-f]{8})/);return m?'HP-'+m[1].toUpperCase():String(id||'')};
+/* v102：新单主显短号（渠道字母 + 当日全局 4 位流水，如 T0001）；历史单无
+   day_seq 时回落 v88 旧短码。全号只留 title/详情小字，不再打头展示。 */
+const CHANNEL_NO={dinein:'T',delivery:'W',pickup:'P'};
+const shortNo=o=>o&&o.day_seq!=null&&CHANNEL_NO[o.fulfil]?CHANNEL_NO[o.fulfil]+String(o.day_seq).padStart(4,'0'):null;
+const orderNo=o=>shortNo(o)||shortId(o&&o.id);
+/* v104：核单弹窗运费与服务端 deliveryQuote 同口径——云溪港菜品小计满
+   300、市内（含云溪港）满 500 才免运，否则 ≤15km 50、>15km 100 AED。
+   弹窗提示只按本单实际算出的运费说话，未达门槛必须写明门槛。 */
+const reviewFeeQuote=(subtotalFils,zone,km)=>{
+ const creek=zone==='creek',city=zone==='city'||creek;
+ const free=(creek&&subtotalFils>=30000)||(city&&subtotalFils>=50000);
+ return {free,fee:free?0:km<=15?5000:10000};
+};
 const date=x=>new Intl.DateTimeFormat(lang==='zh'?'zh-CN':'en-AE',{timeZone:'Asia/Dubai',dateStyle:'medium',timeStyle:'short'}).format(new Date(x));
 const allowed={submitted:['reviewed','rejected','cancelled'],reviewed:['preparing','completed','rejected','cancelled'],preparing:['ready','cancelled'],ready:['completed','cancelled'],completed:[],rejected:[],cancelled:[]};
 function toast(x){$('toast').textContent=x;$('toast').hidden=false;clearTimeout(window.timer);window.timer=setTimeout(()=>$('toast').hidden=true,4000)}
@@ -306,8 +319,8 @@ function renderDetail(){
  const late=o.status==='submitted'&&Date.now()-o.created_at>600000;
  const group=(o.fulfil==='dinein'&&o.dining_id)?sameTableGroup(o):[];
  const excluded=group.length>1?mergeExcluded(o,group):[];
- aside.innerHTML='<div class="detail-head"><div><h3>'+esc(o.table_id||fulfil(o.fulfil))+' · '+esc(o.id)+'</h3>'
-  +'<small>'+esc(date(o.created_at))+' · '+esc(waitText(o))+' · '+(o.mode==='live'?t('正式','Live'):t('演练','Trial'))+'</small></div>'
+ aside.innerHTML='<div class="detail-head"><div><h3 title="'+esc(o.id)+'">'+esc(o.table_id||fulfil(o.fulfil))+' · '+esc(orderNo(o))+'</h3>'
+  +'<small>'+esc(date(o.created_at))+' · '+esc(waitText(o))+' · '+(o.mode==='live'?t('正式','Live'):t('演练','Trial'))+' · '+esc(o.id)+'</small></div>'
   +'<span class="hp-tag" data-tone="'+tagTone(o,late)+'">'+(o.cancel_requested_at?t('待取消审批 · ','Cancel approval · '):'')+esc(word(state))+'</span></div>'
   +detailResultHtml()
   +(o.fulfil==='delivery'&&o.status==='reviewed'&&o.dispatch?.confirmFee
@@ -321,7 +334,7 @@ function renderDetail(){
   +'</div>'
   +o.items.map(x=>'<div class="lineitem"><span>'+esc(lang==='zh'?x.nameZh:x.name)+' <b>'+esc(x.note)+'</b></span><b>× '+x.qty+'</b></div>').join('')
   +(excluded.length?'<div class="hp-excluded"><strong>'+t('同桌未纳入合单（不混收）','Same table, not merged')+'</strong><ul>'
-    +excluded.map(({order:x,why})=>'<li>'+esc(x.id)+' · '+esc(why)+' · '+money(x.total_fils)+'</li>').join('')+'</ul></div>':'')
+    +excluded.map(({order:x,why})=>'<li>'+esc(orderNo(x))+' · '+esc(why)+' · '+money(x.total_fils)+'</li>').join('')+'</ul></div>':'')
   +'<div class="detail-actions">'+actions(o)
   +'<div class="opactions"><button type="button" class="tertiary" data-detail-back>'+t('返回队列（同位置）','Back to queue')+'</button></div></div>'
   +(data.canManageOrders?'<details data-id="'+esc(o.id)+'"><summary>'+t('处理记录','History')+'</summary><div data-history></div></details>':'');
@@ -349,7 +362,7 @@ function drawList(){
   const cancelMins=o.cancel_requested_at?Math.max(0,Math.round((Date.now()-o.cancel_requested_at)/60000)):null;
   return `<article class="entry-card" data-order-id="${esc(o.id)}" aria-selected="${selectedId===o.id}">
    <button type="button" class="entry-select" data-select="${esc(o.id)}" aria-label="${esc(t('查看订单 ','View order ')+o.id)}">
-    <span><strong title="${esc(o.id)}">${esc(o.table_id||fulfil(o.fulfil))} · ${esc(shortId(o.id))}</strong>
+    <span><strong title="${esc(o.id)}">${esc(o.table_id||fulfil(o.fulfil))} · ${esc(orderNo(o))}</strong>
     <small>${esc(date(o.created_at))} · ${esc(waitText(o))} · ${o.mode==='live'?t('正式','Live'):t('演练','Trial')}${o.mine?' · '+t('我认领','Mine'):''}</small></span>
     <span class="hp-tag" data-tone="${tagTone(o,late)}">${o.cancel_requested_at?t('待取消审批 · 已等 ','Cancel approval · waiting ')+cancelMins+t(' 分钟',' min')+(cancelMins>=10?t(' · 超时',' · overdue'):'')+' · ':late?t('已等候 10 分钟 · ','10 min wait · '):''}${esc(word(state))}</span>
    </button>
@@ -453,7 +466,7 @@ function drawCockpit(){
  const overdue=(data.orders||[]).filter(o=>o.status==='submitted'&&Date.now()-o.created_at>600000).length;
  const resPending=(data.stats||[]).filter(x=>x.kind==='reservations'&&x.status==='submitted').reduce((n,x)=>n+Number(x.count||0),0);
  const todo=(q,zh,en,n,when,tone)=>'<button type="button" class="hp-todo-row" data-cockpit-queue="'+q+'"'+(tone?' data-tone="'+tone+'"':'')+'><span>'+t(zh,en)+'</span><b>'+n+'</b>'+(when?'<span class="hp-todo-when">'+when+'</span>':'')+'</button>';
- const latest=(data.orders||[]).slice(0,5).map(o=>'<button type="button" class="hp-latest-row" data-cockpit-order="'+esc(o.id)+'"><span class="hp-latest-id" title="'+esc(o.id)+'">'+esc(shortId(o.id))+'</span><span class="hp-tag">'+esc(word(o.status))+'</span><b>'+money(o.total_fils)+'</b></button>').join('')
+ const latest=(data.orders||[]).slice(0,5).map(o=>'<button type="button" class="hp-latest-row" data-cockpit-order="'+esc(o.id)+'"><span class="hp-latest-id" title="'+esc(o.id)+'">'+esc(orderNo(o))+'</span><span class="hp-tag">'+esc(word(o.status))+'</span><b>'+money(o.total_fils)+'</b></button>').join('')
   ||'<p class="hp-scope">'+t('暂无订单','No orders yet')+'</p>';
  box.innerHTML='<div class="hp-kpis">'
   +'<article class="hp-kpi" data-hero="true"><small>'+t('今日净收','Net today')+' · AED</small><strong>'+money(today.net_fils)+'</strong><p>'+esc(today.day)+' · '+t('有效无差额小票 − 当日登记退款','Balanced receipts − refunds recorded today')+'</p></article>'
@@ -602,11 +615,11 @@ function openSettleForm(o,opts={}){
  dialog.className='hp-modal';dialog.setAttribute('aria-label',title);
  dialog.innerHTML=`<form novalidate>
   <h2>${title}</h2>
-  <p class="hp-modal-msg">${esc(o.table_id||fulfil(o.fulfil))} · ${orders.map(x=>esc(x.id)).join(' + ')}${o.pos_ref?' · POS '+esc(o.pos_ref):''}</p>
-  ${orders.length>1?'<ul>'+orders.map(x=>'<li>'+esc(x.id)+' · '+esc(word(x.status))+' · POS '+esc(x.pos_ref||'—')+' · '+money(x.total_fils)+'</li>').join('')+'</ul>'
+  <p class="hp-modal-msg">${esc(o.table_id||fulfil(o.fulfil))} · ${orders.map(x=>esc(orderNo(x))).join(' + ')}${o.pos_ref?' · POS '+esc(o.pos_ref):''}</p>
+  ${orders.length>1?'<ul>'+orders.map(x=>'<li>'+esc(orderNo(x))+' · '+esc(word(x.status))+' · POS '+esc(x.pos_ref||'—')+' · '+money(x.total_fils)+'</li>').join('')+'</ul>'
    +'<p class="hp-modal-hint">'+t('合单只合已录 POS 的同餐次批次；待核、冻结、已结与同桌不同餐次不混收。单笔快捷核单与合单登记分开。','Merge covers POS-entered batches of one sitting only; pending, frozen, settled and other sittings are excluded. Single-order quick collect stays separate.')+'</p>'
    +(mergeExcluded(o,orders).length?'<div class="hp-excluded"><strong>'+t('未纳入合单','Not merged')+'</strong><ul>'
-     +mergeExcluded(o,orders).map(({order:x,why})=>'<li>'+esc(x.id)+' · '+esc(why)+'</li>').join('')+'</ul></div>':''):''}
+     +mergeExcluded(o,orders).map(({order:x,why})=>'<li>'+esc(orderNo(x))+' · '+esc(why)+'</li>').join('')+'</ul></div>':''):''}
   <p class="hp-modal-hint">${t('金额已按应收预填，小票号默认 POS 号；选支付方式后回车确认。差额请去收银页登记差异。','Amount prefilled as due; receipt defaults to POS no. Pick a method and press Enter. Record discrepancies on the settlement page.')}
   ${o.mode==='live'?t('正式账本','Live ledger'):t('演练账本','Training ledger')} · ${esc(day)}</p>
   ${payMethodsHtml(lastPayMethod())}
@@ -679,7 +692,7 @@ function openReviewCollect(o){
  dialog.className='hp-modal';dialog.setAttribute('aria-label',t('核单并收款','Review & collect'));
  dialog.innerHTML=`<form novalidate>
   <h2>${t('核单并收款','Review & collect')}</h2>
-  <p class="hp-modal-msg">${esc(o.table_id||fulfil(o.fulfil))} · ${esc(o.id)} · ${money(o.total_fils)}</p>
+  <p class="hp-modal-msg" title="${esc(o.id)}">${esc(o.table_id||fulfil(o.fulfil))} · ${esc(orderNo(o))} · ${money(o.total_fils)}</p>
   <p>${o.items.map(item=>esc(lang==='zh'?item.nameZh:item.name)+' × '+item.qty).join(' · ')}</p>
   <p class="hp-modal-hint">${t('顾客已付款时一步完成：核单 + POS 开单 + 收款登记。POS 号已自动生成，与收银机一致直接回车；不一致改号（留痕）。','For already-paid guests: review + POS entry + payment in one step. POS no. is auto-generated; press Enter if it matches the till, edit if not (traced).')}</p>
   ${payMethodsHtml(lastPayMethod())}
@@ -738,7 +751,7 @@ function openOrderAction(o,status){
  const review=status==='reviewed',delivery=o.fulfil==='delivery';
  const label=review?t('确认并核单','Confirm and review'):t('确认已核对并录入 POS','Confirm verified POS entry');
  form.innerHTML=`<h2 id="actionTitle">${review?t('核单与核价','Review order'):t('登记原 POS','Record original POS entry')}</h2>
- <p class="action-ref">${esc(o.table_id||fulfil(o.fulfil))} · ${esc(o.id)}</p>
+ <p class="action-ref" title="${esc(o.id)}">${esc(o.table_id||fulfil(o.fulfil))} · ${esc(orderNo(o))}</p>
  <p>${o.items.map(item=>esc(lang==='zh'?item.nameZh:item.name)+' × '+item.qty+(item.note?' · '+esc(item.note):'')).join('<br>')}</p>
  ${review&&o.notes?'<p>'+esc(o.notes)+'</p>':''}
  ${review&&o.fulfil!=='dinein'?`<label>${t('核准时间 · 迪拜','Approved time · Dubai')} · ${esc(o.pickup_date)}
@@ -746,17 +759,35 @@ function openOrderAction(o,status){
  ${review&&delivery?`<p>${esc(o.address)} · ${t('菜品小计','Food subtotal')} ${money(o.subtotal_fils)}</p>
  ${o.dispatch?.km==null?'':`<p>${t('顾客定位估算','Guest location estimate')} · ${esc(o.dispatch.km)} km</p>`}
  <label>${t('实际核实距离（公里）','Verified distance (km)')}<input name="km" type="number" min="0" max="20" step="any" required></label>
- <label>${t('员工核实的免运区域','Verified delivery zone')}<select name="zone" required>
+ <label>${t('员工核实的配送区域','Verified delivery zone')}<select name="zone" required>
  <option value="">${t('请选择','Choose a zone')}</option><option value="creek">${t('迪拜云溪港','Dubai Creek Harbour')}</option>
  <option value="city">${t('迪拜市内其他区域','Other Dubai city area')}</option><option value="other">${t('其他可配送区域','Other eligible area')}</option></select></label>
- <p>${t('核价后须等待顾客同意总额。','Wait for guest approval of the total before preparation.')}</p>`:''}
- ${review?`<p>${t('提交即确认已与顾客核对菜品、规格、过敏和时间。有变更请拒绝原申请，请顾客重新提交。','Submitting confirms the items, specifications, allergies and time. Decline changes and ask the guest to resubmit.')}${o.pos_suggested?' '+t('POS 开单号将自动生成：','POS no. will be auto-generated: ')+esc(o.pos_suggested):''}</p>`:
+ <p class="small" data-fee-hint></p>
+ <p>${t('核价后须等待顾客同意总额，同意后直接传达厨房备餐。','Wait for guest approval of the total; once approved it goes straight to the kitchen.')}</p>`:''}
+ ${review?`<p>${t('提交即确认已与顾客核对菜品、规格、过敏和时间。有变更请拒绝原申请，请顾客重新提交。','Submitting confirms the items, specifications, allergies and time. Decline changes and ask the guest to resubmit.')}${o.pos_suggested?' '+t('核单后直接传达厨房备餐，POS 开单号自动生成：','On review the order goes straight to the kitchen; POS no. auto-generated: ')+esc(o.pos_suggested):' '+t('核单后直接传达厨房备餐，POS 开单号自动生成。','On review the order goes straight to the kitchen; the POS no. is auto-generated.')}</p>`:
  `<p>${t('请先在原 POS 查重，并确认本批已手工录入。','Check the original POS for duplicates and verify that this batch has been entered.')}</p>
  <label>${t('POS 开单号（自动生成）','POS no. (auto-generated)')}<input name="pos_ref" maxlength="48" required pattern="${POS_CODE}" value="${esc(o.pos_suggested||'')}" title="${t('字母数字开头，可含 - _ . /，最长 48 位','Start with a letter or digit; - _ . / allowed; max 48')}"></label>
  <p class="small">${t('系统按日期-桌号/渠道-序号自动生成，与收银机一致直接回车确认；不一致才改，改动留痕（原自动号→改后号+操作人）。','Auto-generated as date-table/channel-sequence. Press Enter if it matches the till; edits are traced (auto no. → edited no. + operator).')}</p>`}
  <p role="alert" class="action-error"></p>
  <div class="opactions"><button type="button" class="tertiary" data-close>${t('取消','Cancel')}</button><button type="submit" class="primary">${label}</button></div>`;
  const cancel=form.querySelector('[data-close]'),submit=form.querySelector('[type=submit]');
+ if(review&&delivery){
+  const kmInput=form.querySelector('[name=km]'),zoneSelect=form.querySelector('[name=zone]'),feeHint=form.querySelector('[data-fee-hint]');
+  /* v104：弹窗运费提示按服务端 deliveryQuote 同口径现算本单运费——云溪港
+     菜品小计满 300、市内（含云溪港）满 500 才免运；只有本单实际运费为 0
+     才显示「免运费」，未达门槛写明门槛，避免区域本身被误读为无条件免运。 */
+  const updateFeeHint=()=>{
+   const zone=zoneSelect.value,km=Number(kmInput.value);
+   if(!zone||!kmInput.value||!Number.isFinite(km)||km<0||km>20){feeHint.textContent=t('填写距离并选择区域后显示本单运费。','Enter the distance and zone to see this order’s delivery fee.');return}
+   const {free,fee}=reviewFeeQuote(o.subtotal_fils,zone,km);
+   const total=money((o.total_fils||0)+fee),feeText=t('本单运费 ','Delivery fee ')+money(fee)+' · '+t('总额 ','Total ')+total;
+   feeHint.textContent=free?t('本单免运费','Free delivery for this order')+' · '+t('总额 ','Total ')+total
+    :zone==='creek'?t('迪拜云溪港：满 AED 300 免运费，本单未达门槛','Dubai Creek Harbour: free delivery over AED 300 — this order is below the threshold')+' · '+feeText
+    :zone==='city'?t('迪拜市内：满 AED 500 免运费，本单未达门槛','Dubai city: free delivery over AED 500 — this order is below the threshold')+' · '+feeText
+    :feeText;
+  };
+  kmInput.addEventListener('input',updateFeeHint);zoneSelect.addEventListener('change',updateFeeHint);updateFeeHint();
+ }
  let succeeded=false;
  cancel.onclick=()=>dialog.close();
  dialog.oncancel=event=>{if(submit.disabled)event.preventDefault()};
@@ -780,7 +811,7 @@ function openOrderAction(o,status){
    const res=await api('status',x);
    if(res?.pos_ref)toast('POS '+res.pos_ref);
    succeeded=true;dialog.close();toast(t('已记录','Recorded'));
-   /* 核单后跟随到待录 POS / 待客确认，登记 POS 后跟随到备餐中。 */
+   /* v100：核单后跟随到备餐中 / 待客确认（外卖运费；顾客确认后自动进备餐）。 */
    await followQueue(o.id,status);
   }
   catch(error){form.querySelector('[role=alert]').textContent=statusError(error)}
@@ -829,7 +860,7 @@ async function handleOrderClick(e){
    if(!x.proof)return;
   }
   if(status==='deliver'&&o.fulfil==='pickup'){
-   x.orderNumber=await hpPrompt(ref,{label:t('输入顾客出示的完整订单号','Enter full order ID presented by guest'),required:true,confirmText:t('下一步','Next')});
+   x.orderNumber=await hpPrompt(ref,{label:t('输入顾客出示的订单号（短号如 P0003，或完整订单号）','Enter order no. shown by guest (short no. e.g. P0003, or full ID)'),required:true,confirmText:t('下一步','Next')});
    if(!x.orderNumber)return;
   }
   if(!await hpConfirm(ref+'\n'+b.textContent.trim()+'?',{confirmText:t('确认','Confirm'),danger:['rejected','cancelled','cancel_approve'].includes(status)}))return;

@@ -56,14 +56,20 @@ function render(){
   const q=new URLSearchParams({mode:$('mode').value,from:$('from').value,to:$('to').value});
   $('download').href=API+'/export?'+q;
 }
+/* v100：首屏不带 mode——与日结页（settlement.js）同口径，由服务端按餐厅营业
+   开关返回默认账本（dev/prod live 时即正式账本），再用已有的 select 回填逻辑
+   显示；用户手动切换后 modeInit=true，本次会话内后续请求都带其选择，
+   离开再回来也先由服务端定默认，不再被 select 首项（trial）重置回演练账本。 */
+let modeInit=false;
 async function sync(){
-  const q=new URLSearchParams({mode:$('mode').value,from:$('from').value,to:$('to').value});
+  const q=new URLSearchParams({from:$('from').value,to:$('to').value});
+  if(modeInit)q.set('mode',$('mode').value);
   /* v83：首屏外壳静态先行、汇总区 spinner 承接（HTML 内置）；切账本/日期时旧数据
      保留 + 状态行小转圈，不再整页文字「正在读取…」。SWR：同参数 60 秒缓存先渲染。 */
   const cacheKey='fin:'+q.toString();
   if(!data){
     const cached=window.hpCache?.get(cacheKey);
-    if(cached){data=cached;$('mode').value=data.mode;$('from').value=data.from;$('to').value=data.to;render()}
+    if(cached){data=cached;modeInit=true;$('mode').value=data.mode;$('from').value=data.from;$('to').value=data.to;render()}
   }else{
     notice('');window.hpSpin?.show($('notice'),{inline:true});
   }
@@ -72,7 +78,7 @@ async function sync(){
     const body=await res.json().catch(()=>null);
     if(res.status===401){$('login').hidden=false;$('book').hidden=true;notice(t('请先登录员工后台。','Sign in to the staff portal first.'),true);return}
     if(!res.ok||!body)throw Error(body?.error||res.status);
-    data=body;window.hpCache?.set(cacheKey,body);
+    data=body;modeInit=true;window.hpCache?.set(cacheKey,body);
     $('login').hidden=true;$('book').hidden=false;notice('');
     $('mode').value=data.mode;$('from').value=data.from;$('to').value=data.to;
     render();
@@ -95,7 +101,8 @@ $('lang').onclick=()=>{
 window.addEventListener('hp-lang-change',e=>{en=e.detail.lang==='en';applyLang()});
 applyLang();
 $('refresh').onclick=sync;
-$('mode').onchange=$('from').onchange=$('to').onchange=sync;
+$('mode').onchange=()=>{modeInit=true;sync()};
+$('from').onchange=$('to').onchange=sync;
 (()=>{ /* 默认近 7 日（含今日，迪拜日） */
   const dubai=new Date(Date.now()+4*3600000);
   const iso=d=>d.toISOString().slice(0,10);

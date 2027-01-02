@@ -53,7 +53,9 @@ async function deliveryToConfirmFee(){
  assert.equal((await req('/api/operations/status','admin',{type:'order',id,status:'cancel_reject',note:'TEST keep order'})).status,200);
  assert.equal(cancelPending(id),false);
  assert.equal((await req('/api/commerce/accept-fee','guest',{id,status:'accept_fee',total:17180})).status,200);
- assert.equal(orderRow(id).status,'reviewed');assert.equal(confirmFee(id),false);
+ /* v100：运费确认后自动录 POS 进备餐（核单已完成），不再停在 reviewed 等录 POS。 */
+ assert.equal(orderRow(id).status,'preparing');assert.equal(confirmFee(id),false);
+ assert.equal(db.prepare('SELECT pos_ref FROM guest_orders WHERE id=?').get(id).pos_ref,'0102-DL-01','v100：accept_fee 自动生成 POS 号');
 }
 
 /* 场景 B：冻结期间费用动作被拒 → 老板同意取消 → 订单 cancelled，事后 accept_fee 仍冲突。 */

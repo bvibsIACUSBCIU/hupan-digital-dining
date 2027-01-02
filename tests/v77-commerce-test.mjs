@@ -79,14 +79,14 @@ assert.equal(first("SELECT count(*) n FROM guest_orders WHERE external_order_id=
 assert.equal((await req('/api/operations/review-collect','admin',{id:platId,method:'cash'})).status,409,'平台单禁止重复收款');
 const upd=(id,status,extra={},who='admin')=>req('/api/operations/status',who,{type:'order',id,status,...extra});
 assert.equal((await upd(platId,'reviewed',{time:'19:30'})).status,200);
-assert.equal((await upd(platId,'preparing',{verified:true,pos_ref:'PX1'})).status,200);
+assert.equal((await upd(platId,'preparing',{verified:true,pos_ref:'PX1'})).status,409,'v100：平台单核单已自动录 POS 进备餐');
 assert.equal((await upd(platId,'ready')).status,200);
 assert.equal((await upd(platId,'deliver',{orderNumber:platId})).status,200);
 assert.equal((await upd(platId,'completed')).status,200,'平台单无本店小票也可完结');
 
 /* 6. 自提核验：同号选单 + 手机号后 4 位交餐；错后 4 位拒绝；完整订单号仍可用。 */
 assert.equal((await upd(pickupId,'reviewed',{time:'19:30'})).status,200);
-assert.equal((await upd(pickupId,'preparing',{verified:true,pos_ref:'PK1'})).status,200);
+assert.equal((await upd(pickupId,'preparing',{verified:true,pos_ref:'PK1'})).status,409,'v100：自提单核单已自动录 POS 进备餐');
 assert.equal((await upd(pickupId,'ready')).status,200);
 let look=await req('/api/operations/pickup-lookup?phone=0500000000','admin');
 assert.equal(look.status,200);assert.ok(look.data.orders.some(o=>o.id===pickupId),'按手机号选单命中');
@@ -101,7 +101,7 @@ assert.equal((await upd(dvId,'reviewed',{time:'19:30',km:10,city:true})).status,
 let row=first('SELECT total_fils,vat_fils FROM guest_orders WHERE id=?',dvId);
 assert.equal(row.total_fils,17180);assert.equal(row.vat_fils,580,'核运费后 VAT 快照不变');
 assert.equal((await req('/api/commerce/accept-fee','guest',{id:dvId,status:'accept_fee',total:17180})).status,200);
-assert.equal((await upd(dvId,'preparing',{verified:true,pos_ref:'DL1'})).status,200);
+assert.equal((await upd(dvId,'preparing',{verified:true,pos_ref:'DL1'})).status,409,'v100：运费确认后已自动录 POS 进备餐');
 assert.equal((await upd(dvId,'ready')).status,200);
 let dr=await req('/api/operations/drivers','admin',{drivers:[{name:'Driver One',phone:'0501111111'},{name:'Driver Two',active:false}]});
 assert.equal(dr.status,200);assert.equal(dr.data.drivers.length,2);

@@ -1,7 +1,7 @@
 import {settings} from './launch.js';
 import {submit,guestOrder,visibleOrder,changeOrder,ensureCancelTable,assignPosSuggestions,reviewCollect} from './service.js';
 import {collectTicket,otherMethodEnabled} from './settlement.js';
-import {scheduleApi} from './schedule.js';
+import {scheduleApi,currentServiceDay,dubaiNow} from './schedule.js';
 import {alertEnabled,queueAlert,staffPrefs,savePrefs,NOTIFY_CATEGORIES,CATEGORY_LABELS,buildNotice} from './notifications.js';
 import {catalog} from './catalog.js';
 import {permitted} from './staff.js';
@@ -110,7 +110,7 @@ export async function operations(r,e,ctx){
   /* 厨房最小状态字段：delivered_at/cancel_requested_at 只为区分已备妥/已交付与冻结停做，
      不下发金额、联系人、地址。 */
   await ensureCancelTable(e);
-  const [o,stats]=await Promise.all([e.DB.prepare("SELECT id,status,fulfil,table_id,pos_ref,preferred_time,items_json,created_at,updated_at,mode,delivered_at,(SELECT requested_at FROM cancel_requests WHERE entity_type='order' AND entity_id=guest_orders.id) AS cancel_requested_at FROM guest_orders WHERE status IN ('preparing','ready') ORDER BY created_at DESC LIMIT 50 OFFSET ?").bind(offset).all(),e.DB.prepare("SELECT 'orders' AS kind,status,COUNT(*) AS count FROM guest_orders WHERE status IN ('preparing','ready') GROUP BY status").all()]);
+  const [o,stats]=await Promise.all([e.DB.prepare("SELECT id,day_seq,status,fulfil,table_id,pos_ref,preferred_time,items_json,created_at,updated_at,mode,delivered_at,(SELECT requested_at FROM cancel_requests WHERE entity_type='order' AND entity_id=guest_orders.id) AS cancel_requested_at FROM guest_orders WHERE status IN ('preparing','ready') ORDER BY created_at DESC LIMIT 50 OFFSET ?").bind(offset).all(),e.DB.prepare("SELECT 'orders' AS kind,status,COUNT(*) AS count FROM guest_orders WHERE status IN ('preparing','ready') GROUP BY status").all()]);
   return json({role:user.role,kitchen:true,orders:(o.results||[]).map(x=>{const o=toOrder(x);return{...o,items:o.items.map(({id,name,nameZh,qty,note})=>({id,name,nameZh,qty,note}))}}),reservations:[],stats:stats.results||[],funnel:[],attribution:[],notify:await alertEnabled(e,user),canAlert:true,live:mode.live,paused:mode.paused,offset});
  }
  if(p==='/api/operations/overview'&&r.method==='GET'){
@@ -157,11 +157,20 @@ export async function operations(r,e,ctx){
  /* v77 自提选单：按手机号找待取自提单（同号多单时员工先选单，再逐单核验后 4 位交餐）。 */
  if(p==='/api/operations/pickup-lookup'&&r.method==='GET'){
   if(!canManageOrders)return bad('staff_permission_denied',403);
-  const digits=(new URL(r.url).searchParams.get('phone')||'').replace(/\D/g,'');
-  if(digits.length<6)return bad('invalid_phone');
-  const rows=await e.DB.prepare("SELECT id,contact_name,phone,items_json,total_fils,status,preferred_time,pickup_date,mode FROM guest_orders WHERE fulfil='pickup' AND status IN ('preparing','ready') AND delivered_at IS NULL ORDER BY created_at DESC LIMIT 200").all();
-  const hits=(rows.results||[]).filter(o=>{const d=String(o.phone||'').replace(/\D/g,'');return d.endsWith(digits)||digits.endsWith(d)}).slice(0,20)
-   .map(o=>({id:o.id,contact_name:o.contact_name,phone:o.phone,total_fils:o.total_fils,status:o.status,preferred_time:o.preferred_time,pickup_date:o.pickup_date,mode:o.mode,items:JSON.parse(o.items_json||'[]').map(({name,nameZh,qty})=>({name,nameZh,qty}))}));
+  const q=new URL(r.url).searchParams;
+  const digits=(q.get('phone')||'').replace(/\D/g,'');
+  /* v102：可按当日短号选单（number 参数，如 P0003；只输数字时按当日
+     全局流水比对）——范围限当前营业日的未交餐自提单，跨日同号不入选；
+     结果带 service_day/pickup_date 供员工区分候选。 */
+  const numMatch=(q.get('number')||'').toUpperCase().replace(/[\s-]/g,'').match(/^([A-Z])?(\d{1,4})$/);
+  const byNumber=!!numMatch&&(!numMatch[1]||numMatch[1]==='P');
+  if(!byNumber&&digits.length<6)return bad('invalid_phone');
+  const rows=await e.DB.prepare("SELECT id,day_seq,service_day,contact_name,phone,items_json,total_fils,status,preferred_time,pickup_date,mode FROM guest_orders WHERE fulfil='pickup' AND status IN ('preparing','ready') AND delivered_at IS NULL ORDER BY created_at DESC LIMIT 200").all();
+  const today=byNumber?(await currentServiceDay(e).catch(()=>null)||dubaiNow().date):null;
+  const hits=(rows.results||[]).filter(o=>{
+   if(byNumber)return o.day_seq!=null&&Number.parseInt(numMatch[2],10)===o.day_seq&&o.service_day===today;
+   const d=String(o.phone||'').replace(/\D/g,'');return d.endsWith(digits)||digits.endsWith(d)}).slice(0,20)
+   .map(o=>({id:o.id,day_seq:o.day_seq??null,short_no:o.day_seq!=null?'P'+String(o.day_seq).padStart(4,'0'):null,service_day:o.service_day||null,contact_name:o.contact_name,phone:o.phone,total_fils:o.total_fils,status:o.status,preferred_time:o.preferred_time,pickup_date:o.pickup_date,mode:o.mode,items:JSON.parse(o.items_json||'[]').map(({name,nameZh,qty})=>({name,nameZh,qty}))}));
   return json({orders:hits});
  }
  /* v77 司机名单配置：存 commerce_settings（pricing.drivers），分派时校验在册在岗。 */

@@ -66,16 +66,19 @@ assert.equal(r.status,200);body=await r.json();assert.equal(body.pos_ref,'TILL-9
 const trace=db.prepare("SELECT * FROM operation_events WHERE entity_id='o2' AND state='pos_ref_changed'").get();
 assert.ok(trace&&trace.note.includes(mmdd+'-03-02')&&trace.note.includes('TILL-99')&&trace.actor==='staff:202','改号留痕含原号/新号/操作人');
 
-// 自动号冲突顺延：两人同拿 03-01（已被 o1 占用）→ 顺延
+// v100 核单直达厨房：核单即自动生成 POS 号进备餐，后核单自动顺延不重号
 order('o3',{dining:'visit2',table:'04'});
 r=await changeOrder(e,ctx,cashier,{type:'order',id:'o3',status:'reviewed'});
 assert.equal(r.status,200);
-r=await changeOrder(e,ctx,cashier,{type:'order',id:'o3',status:'preparing',verified:true,pos_ref:mmdd+'-04-01',pos_auto:mmdd+'-04-01'});
-assert.equal((await r.json()).pos_ref,mmdd+'-04-01');
+assert.equal(row('o3').status,'preparing','v100：核单即进备餐，无需第二次录 POS');
+assert.equal(row('o3').pos_ref,mmdd+'-04-01','v100：核单自动生成 POS 号');
 order('o4',{dining:'visit2',table:'04'});
 await changeOrder(e,ctx,cashier,{type:'order',id:'o4',status:'reviewed'});
-r=await changeOrder(e,ctx,cashier,{type:'order',id:'o4',status:'preparing',verified:true,pos_ref:mmdd+'-04-01',pos_auto:mmdd+'-04-01'});
-assert.equal((await r.json()).pos_ref,mmdd+'-04-02','冲突自动顺延不重号');
+assert.equal(row('o4').pos_ref,mmdd+'-04-02','v100：后核单自动顺延不重号');
+// 存量兜底：v100 前已核单未录 POS 的旧单仍可走原录 POS 动作（手工号照常）
+order('o4b',{dining:'visit2',table:'04',status:'reviewed'});db.exec("UPDATE guest_orders SET claimed_by='202' WHERE id='o4b'");
+r=await changeOrder(e,ctx,cashier,{type:'order',id:'o4b',status:'preparing',verified:true,pos_ref:'LEGACY-04',pos_auto:mmdd+'-04-03'});
+assert.equal(r.status,200);assert.equal((await r.json()).pos_ref,'LEGACY-04');
 
 // 同桌合并结账：o3+o4 一张小票
 r=await collectTicket(DB,cashier,{action:'collect',mode:'trial',service_day:today,terminal:'POS',

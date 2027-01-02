@@ -41,17 +41,19 @@ const manager={id:'102',role:'manager'};
 let res=await changeOrder(e,ctx,manager,{type:'order',id:'HP-TG1',status:'reviewed'});
 assert.equal(res.status,200);
 let row=db.prepare('SELECT status,guest_notice FROM guest_orders WHERE id=?').get('HP-TG1');
-assert.equal(row.status,'reviewed');
+assert.equal(row.status,'preparing','v100：核单后自动进备餐');
 assert.equal(row.guest_notice,'skipped','桌客单应记 skipped 而非 failed');
 assert.equal(calls.filter(c=>c.method==='sendMessage').length,0,'桌客单不得发起 Telegram 发送');
 
-/* 2. 真实 Telegram 顾客单：照常发送一次且 chat_id 为数字，guest_notice='sent'。 */
+/* 2. 真实 Telegram 顾客单：照常发送且 chat_id 为数字，guest_notice='sent'。
+   v100：一次核单连发两段通知（已核单 + 备餐中），与旧流程两次点击的序列一致。 */
 res=await changeOrder(e,ctx,manager,{type:'order',id:'HP-TG2',status:'reviewed'});
 assert.equal(res.status,200);
 row=db.prepare('SELECT status,guest_notice FROM guest_orders WHERE id=?').get('HP-TG2');
+assert.equal(row.status,'preparing','v100：核单后自动进备餐');
 assert.equal(row.guest_notice,'sent');
 const sends=calls.filter(c=>c.method==='sendMessage');
-assert.equal(sends.length,1);
+assert.equal(sends.length,2,'v100：已核单与备餐中各一条顾客通知');
 assert.equal(sends[0].body.chat_id,424242);
 assert.ok(Number.isFinite(sends[0].body.chat_id),'不得出现 NaN chat_id');
 

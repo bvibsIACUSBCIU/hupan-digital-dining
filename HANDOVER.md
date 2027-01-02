@@ -9,6 +9,183 @@
 
 ## 本次 AI 维护更新
 
+### 2027-01-02 v106 安全加固（资源钉 105→106；仅 dev 线，待独立验收，未合 main）
+
+来源：Beta 令做系统安全与防攻击现状分析+优化。完整报告：`~/workspace/hupan-security/SECURITY-REPORT-2027-01-02.md`（含发现清单、Cloudflare 区只读核查、生产待批准清单）。本版只落 dev 的代码层加固，生产与 Cloudflare 区设置未动。
+
+**盘点结论（既有防线，复核属实）**：D1 查询全参数化（插值仅内部常量）；无 CORS 头；webhook 校验 Telegram secret（恒定时间比较）；initData/widget 验签+300 秒时效；登录码 12 位/3 分钟/单次消费/兑换限流；会话令牌 256 位随机、只存哈希、可撤销；Cookie 全 HttpOnly+Secure+SameSite=Lax；密码 PBKDF2 100k 加盐、登录不区分账号不存在/密码错；CSP+nosniff 等安全头已由 `platform.secure()` 下发；青瓷 AI 有每人 20 次/日与全局 150 次/日硬顶；知识库上传限员工权限+8MB+扩展名白名单+隐私筛查；错误响应统一错误码不泄堆栈；仓库当前树与全部 177 个提交未检出 bot token 形态明文。
+
+**本版修复（6 项）**：
+1. **明文 HTTP 仍在提供服务（中）**：实测 dev/prod `http://` 均返回 200 无跳转；区设置 Always Use HTTPS=off、HSTS 未启用、最低 TLS 1.0。代码兜底：`index.js` handler 入口对 `http:` 请求一律 308 跳 https（保留路径/查询/方法）；`platform.secure()` 全响应加 `Strict-Transport-Security: max-age=31536000; includeSubDomains`。区级设置（Always Use HTTPS、TLS≥1.2、边缘 HSTS、Bot Fight Mode、限流规则）列生产待批准清单。
+2. **网页登录无按账号节流（中）**：此前只有同 IP 100 次/分钟粗限，换 IP 可无限爆破单个账号。`web-accounts.js` 登录新增按用户名失败计数（`platform.js` 新增 `recentCount/noteCount/clearCount`，复用 rate_limits 表）：10 分钟失败 15 次 → 该用户名 429（含正确密码），成功清零；不存在的用户名同口径计数，响应不变。阈值理由：真人输错 15 次极罕见；爆破被压到 ≤90 次/小时/账号（员工另有 Telegram 登录路径不受此锁影响）。
+3. **注册默认开放的结构性风险（中，合并门）**：`registrationOpen()` 改为「DB 显式布尔优先，否则回落部署变量 `WEB_REGISTRATION_OPEN`」；dev `wrangler.json` 设 `'1'` 保持开放（dev 库已显式存 true，双保险），生产 wrangler 无此变量 → 合并后默认关闭。D1 只读实测：dev 库字段=true、prod 库无此字段，与预期一致。旧测试 env 相应补变量（web-accounts/v103/v98 三个测试文件）。
+4. **注册刷号慢速通道**：在 30 次/分钟/IP 粗限之外，注册新增同 IP 20 次/小时上限（`web_register_hour` 桶）→ 429。正常注册测试个位数/小时不受影响。
+5. **超大请求体无预检**：`index.js` 对 POST `/api/*`（知识库上传路径豁免，其自有 8MB 校验）按 Content-Length 预检 >256KB → 413，在解析与 DB 工作之前。无 Content-Length 的请求仍靠各 handler 字段上限兜底（残余风险见报告）。
+6. **密码策略**：未改最短 6 位（Beta 次日仍要注册测试账号，避免误伤；且提高长度挡不住爆破，节流已落地）。建议列入报告：正式上线前升到 ≥8 位并对员工账号单独要求。
+
+**测试**：新增 `tests/v106-security-test.mjs`（真实 Worker 入口+内存 D1 全迁移）：http→308 且保留查询、页面/API 响应 HSTS、300KB 体 413 而正常体到达登录校验、无部署变量时注册默认关（config+403）、dev 变量开、错密码 ×15→429 且正确密码同窗口 429、成功清零后 14 次失败不触发、其他账号不受影响、同 IP 第 21 个注册 429。全量 `tests/*.mjs` 通过。
+
+### 2027-01-02 v105 绑桌三缺陷修复（资源钉 104→105；仅 dev 线，待独立验收，未合 main）
+
+来源：2027-01-02 全流程模拟（20 单）实测三缺陷，Beta 批准修。
+
+**缺陷1 · 扫码链接绑桌不稳定——根因（诊断定案）**：顾客端入口（`dining.js` 启动段）此前只解析 `?table=` 与 Telegram startapp `t_` 令牌，短链形态 `/?t=<32位桌码>` 从未被任何代码解析——用 `?t=` 打开时 `tableCode` 恒为 null，与登录状态无关。实测中「先撞登录、登录后桌码丢失」的观感正源于此：码从未进过客户端，登录后自然也无从恢复；「已登录打开正常」的窗口实际是 `?table=` 形态或同档案既有绑定状态。`?table=` 的 SPA 登录链路经逐段审计不丢参（`pageUrl()` 保留 search 仅删 tgWebAppStartParam/view；`signedIn()` 与 `resolveIdentity()` 落定后均 `readTable()`；查桌接口 `/api/commerce/table` 匿名可查、登录只补 diningId）。**修法**：①入口新增 `?t=` 解析（值须为 32 位十六进制），命中即归一化为 `?table=` 写回地址栏，后续既有链路统一承接，未登录→登录（网页账户/TG 码登录同走 signedIn）→回点餐页照常绑桌；②兜底：入口桌码暂存 `sessionStorage`（`hp-entry-table`，2 小时过期）——同标签会话内的全页跳转（如在小程序里改点 Bot 菜单按钮、以不带桌码 URL 整页重载）会丢查询参数，会话未冷启动（`hp3-booted` 已置位）且地址栏无桌码时用暂存恢复并写回 `?table=`；冷开不恢复；离桌（`switchService`）、本桌结束（`endTable`）、桌码查无（`bindTable` 失败路径）时清除，绑桌成功时同步暂存。启动段逻辑已用 Node 沙箱实测 7 场景（短链解析/归一化/暂存、长链、同会话丢参恢复、冷开不恢复、过期不恢复、非法值不解析、TG start 回退）全过。
+
+**缺陷2 · 绑桌弹窗粘贴完整链接被拒——根因**：`parseTableCodeInput` 此前只有 `?table=` / `t_` 令牌 / 裸码三条规则，粘贴 `?t=` 完整链接三条全落空，报「Table code not recognised」，与弹层文案「粘贴桌码链接或输入桌码」矛盾（v96 已证 `?table=` 链接可解析，失败的正是 `?t=` 形态）。**修法**：解析器新增 `[?&]t=` 规则（位于 `?table=` 之后、`t_` 之前；`?table=` 中不存在相邻 `t=` 子串，无误配），两种链接形态、t.me startapp 链接、裸码均可绑；桌号（如 T11）与 31/33 位近似串仍拒绝（桌码是能力凭证，不放宽）。
+
+**缺陷3 · 员工端无可见退出入口——根因**：退出钮此前只存在于 operations/marketing/staff 三页的页内实现，桌台/收银台/日结/财务/审计/预约/营业设置页没有；而共用外壳 `role-nav.js`（全管理页加载）未提供退出；`staff-login.js` 在已有员工会话时 `fetch('/api/staff/me')` 命中即 `route()` 自动跳回后台，共享 iPad 换账号无路可走（`/logout` 本就不是路由，返回 404 属预期外的误探）。**修法**：①`role-nav.js` 外壳统一注入「退出登录」按钮——桌面侧栏一个、移动端「更多」面板一个（底栏以 `hp-shell-extra` 隐藏避免占位），动作与 operations 页内退出同口径：POST `/api/staff/logout`（服务端撤销 `staff_sessions` 行并清 Cookie）→ `hpAuth.clear()` → 回 `/staff-login`；`admin.css` 补 `button.hp-shell-link` 样式与锚点同外观；②`staff-login.js` 取消有会话自动跳回：改为顶部明示当前账号（名字+岗位）的面板，提供「进入后台」（仍走 `route()`，`next` 深链口径不变）与「退出当前账号」（撤销会话后重载本页）两个动作。
+
+**测试**：新增 `tests/v105-bind-logout-test.mjs`——提取真实 `parseTableCodeInput` 求值（`?t=`/`?table=`/带参/编码链接、t.me、裸码可绑；桌号、`?t=` 31/33 位/非十六进制拒绝）；静态锁定入口归一化与暂存接线（恢复条件含 `hp3-booted` 与 2 小时过期、`switchService`/`endTable`/`bindTable` 的清除/同步点）；锁定外壳退出钮双落点、登录页不再自动跳回、服务端退出撤销会话。`tests/v98-table-bind-state-test.mjs` 的提取 harness 为新增暂存钩子补空实现打桩（其绑桌状态机断言不变）。全量 `tests/*.mjs` 通过。
+
+### 2027-01-02 v104 核单弹窗运费文案与实际计费对齐（资源钉 103→104；仅 dev 线，待独立验收，未合 main）
+
+**问题（独立验收实测）**：服务员核单外卖单选「迪拜云溪港」时，弹窗区域标签为「员工核实的免运区域」，无条件把所选区域称作免运区域；但 AED 111.30 的单未满 300 实际仍收运费 50、总额 161.30。计费本身正确（服务端 `deliveryQuote`：云溪港菜品小计满 300、市内（含云溪港）满 500 才免运，否则 ≤15km 50、>15km 100），错的是文案。
+
+**修法（只改文案与提示逻辑，不动计费规则与金额计算）**
+
+- 员工端 `operations-ui.js`：区域标签改中性「员工核实的配送区域」（英文 Verified delivery zone 不变）。
+- 新增纯函数 `reviewFeeQuote(subtotalFils, zone, km)`，与服务端 `deliveryQuote` 员工核定口径逐项一致；核单弹窗新增本单运费提示行（`data-fee-hint`），随距离/区域输入实时按本单小计现算：实际运费为 0 才显示「本单免运费」；未达门槛写明门槛——如「迪拜云溪港：满 AED 300 免运费，本单未达门槛 · 本单运费 AED 50.00 · 总额 AED 161.30」「迪拜市内：满 AED 500 免运费，本单未达门槛 · …」；其他区域只报本单运费与总额（无免运门槛）；未填距离/未选区域时只显示中性引导句，不提免运。
+- 自查结论：员工端其余运费文案均为服务端数据驱动（实际 `fee_fils`/待核状态），无第二处无条件免运宣称；顾客端结账预估（`dining.js`）的「免运费」由 `deliveryEstimateFils` 公式算出 0 才显示（云溪港未满 300 显示 AED 50），与服务端同口径，无同样问题，未改；设置页说明「云溪港满 300 或市内满 500 免运」本身带门槛，未改。
+
+**测试**：新增 `tests/v104-fee-copy-test.mjs`——抽取 `reviewFeeQuote` 求值做 14 组矩阵并与服务端 `deliveryQuote` 交叉核对（验收实测组合：云溪港 111.30/1km → 运费 50、不免）；静态断言弹窗无「免运区域/免运费区域」表述、门槛文案与提示接线齐备；服务端计费断言未动（11130 fils 云溪港仍 fee 5000、total 16130）；顾客端预估门控断言（111.30 云溪港预估 50、满 300 为 0）。全量 `tests/*.mjs`（70 个文件）通过。
+
+### 2027-01-02 v103 顾客资料持久化修复 + 外卖字母更正（资源钉 102→103；仅 dev 线，待独立验收，未合 main）
+
+**v101 真实页面验收不通过的根因（先诊断后修，证据如下）**
+
+验收事实（dev，网页账户 cust_5）：首单外卖填写姓名/电话/地址四段/偏好并提交成功（订单 HP-3B9BD649），二次结账预填全空、账户页 Saved details 全空、二单被电话必填拦下。
+
+- 排除「身份键不一致」与「保存未触发」：查 dev D1——该订单行 `user_id` 就是该网页账户的 `web:<uuid>`，且 contact_name/phone/address/notes 四项齐全；`guest_preferences` 里该身份有一行，但全字段为空、`updated_at` 比订单 `created_at` 晚 29 秒，且当时段内该账户只有这一笔订单。另用新注册网页账户走真实接口复现（注册→下单→GET profile，新建行与更新行各一次）：服务端「下单自动保存→资料读取」全程正常。
+- 根因一（客户端快照过期，与全部页面现象吻合）：顾客端 `S.contact` 只在启动/登录时由 `loadProfile()` 加载，下单成功后既不刷新也不本地同步；同会话内二次结账（`seedCheckoutDraft` 读快照）与账户页（表单读快照）一直用下单前的空快照渲染。
+- 根因二（服务端合并无防抹空，与 D1 终局吻合）：账户页保存把当前表单整表 POST，`launchApi` 合并逻辑接受显式空字符串——表单为空（快照过期/未加载完）时保存即整表抹空已存资料；dev 里那笔晚 29 秒的全空写只有这条路径（或同页清空动作）能产生。真正清空本应只走 `clear_profile`。
+
+**修复**
+
+- 顾客端 `dining.js`：下单成功即把本次联系字段同步进 `S.contact`/`S.preference`（自提单不触碰已存地址段，与服务端保存口径一致）。
+- 顾客端 `app.js`：新增 `profileLoadedFor` 新鲜度标记；进账户页/结账页（`go()`）时重新 `loadProfile()` 对齐服务端；`saveProfile()` 在快照未加载/已过期时先加载重渲染再读表单；退出登录清标记。
+- 服务端 `launch.js`：资料 POST 合并加防抹空——已存的姓名/电话/地址四段不接受被显式空值覆盖（偏好备注、营销同意不受限），清空只走 `clear_profile`；新增导出 `readGuestContact()`。
+- 服务端 `service.js`：下单兜底预填——已登录顾客（非代录、非堂食）联系字段缺失/不合法时用已存资料补齐姓名/电话，外卖地址缺段时整段回落已存默认地址；资料里也没有合格值时维持原 `invalid_order` 判定，不放宽校验。备注不兜底（保留 v101 既有口径「备注清空随提交更新」，客户端预填仍会带入偏好）。
+
+**外卖字母更正（Beta 定版，随本版落地）**：渠道字母 O 与 0 易混，外卖由 O 改为 **W**（T=堂食 / W=外卖 / P=自提）。`ORDER_CHANNEL_LETTER`、`operations-ui.js` 的 `CHANNEL_NO`、`settlement.js` 的短号映射与 v102 测试同步改 W；新单长 ID 例 `HP-270102-W0002`、短号 `W0002`。v102 已在 dev 产生的 O 号订单（如 HP-270103-O0001）ID 不改写；其短号按当前映射显示为 W 同流水。
+
+**测试**：新增 `tests/v103-guest-profile-e2e-test.mjs`——走 `dist/server/index.js` 真实 fetch 入口（真实注册发 Cookie、真实 `session()` 解析身份），断言：首单后资料可读、二单不带联系字段成功且落库值=已存资料、全空 POST 不抹已存字段、clear 后无字段下单恢复 invalid_order、W 字母、客户端接线。v101 原测试没拦住的原因：它用 `X-Test-Identity` 头打桩 session、直调 operations/launchApi，绕开真实 Cookie 会话层与路由装配，且只断言单次「保存→读取」顺路序列，未覆盖同会话快照过期、全空覆盖、二单免填三条路径。全量 `tests/*.mjs` 通过。
+
+### 2027-01-02 v102 订单号改版（资源钉 101→102；仅 dev 线，待独立验收，未合 main）
+
+Beta 指令（定版口径）：「订单号太长了，展示给管理端的应当尽量短，8 位数内；每天自动刷新；总数每日总订单量不会超 1000」+「原有长 ID 重新设计，也缩短」，最终定版：**全店唯一一条日流水，不分渠道**。
+
+**新号格式**
+
+- 每营业日（迪拜时区，与 POS/日结营业日口径一致）从 0001 开始唯一增长，三种渠道共用同一计数器；渠道字母只标渠道：T=堂食 / O=外卖 / P=自提。例：当日第一单堂食 T0001、第二单外卖 O0002、第三单自提 P0003。
+- 长 ID = `HP-YYMMDD-<字母><4位流水>`（例 `HP-270102-T0001`，16 字符），替代旧 `HP-<8位hex>-<UUID>`（39 字符）。主显短号 = `<字母><4位流水>`（5 位，如 T0001）。
+- 历史订单保留旧 ID 不迁移、不改写；其 `day_seq` 为 NULL，主显位置回落 v88 旧短码（HP-XXXXXXXX）。
+
+**实现（`dist/server/service.js` + 迁移 `drizzle/0051_order_day_seq.sql`）**
+
+- `guest_orders` 追加 `day_seq INTEGER` 列（渠道内无关的当日全局流水）；新表 `order_day_counters(day TEXT PK, last_seq)` 按营业日计数。`submit()` 在全部校验通过、真正入账前以单条 `INSERT … ON CONFLICT DO UPDATE … RETURNING` 原子分配流水再拼新 ID，并发不重号；订单最终未落库时流水留空号（只增不减）。运行时 `ensureDaySeq()` 按 PRAGMA 兜底补列/补表，未跑 0051 的老库照常生成新号（测试覆盖）。
+- `guestOrder()` 输出新增 `day_seq` / `short_no`；员工订单列表走 `guest_orders.*` 自动带出，KDS 专用查询与收银待结批次查询显式补 `day_seq` 列。
+- POS 小票号（0102-T11-02 一类）是另一套既有编号，本次未动。
+
+**展示切换**
+
+- 管理端（`dist/client/operations-ui.js`）：新增 `orderNo(o)`——新单主显短号、旧单回落旧短码；队列卡、详情标题、店长指挥台最新订单、合单/核单并收款弹窗、操作面板标题全部改走 orderNo，全号只留 title 与详情小字。收银页（`settlement.js`）批次小字改显短号、批次搜索可按短号命中。顾客端订单页（`dining.js`）主显 `short_no`，复制按钮复制短号，完整 ID 仍在详情小字。
+
+**自提核验改短号（`service.js` changeOrder deliver + `operations.js` pickup-lookup）**
+
+- 交餐核验新增短号匹配：输入 `P0003`（字母须与本单渠道一致）或纯数字流水，与本单当日流水一致且订单营业日 = 当前营业日才通过——跨日同号不会误交隔夜单；完整长 ID（新旧格式）与手机号后 4 位口径不变。`pickup-lookup` 新增 `number` 参数按短号选单（限当日未交餐自提单），结果带 `short_no/service_day` 供区分候选。员工端核验弹窗文案已改为「短号如 P0003，或完整订单号」。
+
+**测试**：新增 `tests/v102-order-numbers-test.mjs`（同日跨渠道连续 T0001→O0002→P0003、跨日重置、8 单并发流水恰 1..8 不重号、历史单可读可核验、短号核验命中/错号拒/跨日同号拒、老库兜底、展示接线断言）；`tests/v88-orders-layout-test.mjs` 的卡片标题断言按新接线更新。全量 tests 通过。
+
+### 2027-01-02 v101 顾客资料持久化（资源钉 100→101；仅 dev 线，待独立验收，未合 main）
+
+Beta 指令：「持久存储用户的电话号码，地址，偏好；用户首次点需要填，第二次点外卖只需要点菜 下单 就可以了」。
+
+**存储（`dist/server/launch.js` + 迁移 `drizzle/0050_guest_contact_profile.sql`）**
+
+- 复用既有 `guest_preferences` 表（按 `guest_accounts.user_id` 主键，网页账户 `web:*` 与 Telegram 数字 id 同一体系），迁移 0050 追加六列：`contact_name / phone / addr_area / addr_building / addr_floor / addr_unit`（均 TEXT NOT NULL DEFAULT ''）；偏好备注复用既有 `notes` 列（与账户页「用餐偏好」、订单备注同口径）。运行时另有 `ensureGuestProfile()` 按 PRAGMA 兜底补列，未跑迁移的老库打开资料接口自动补列、不报错（测试覆盖）。
+- `/api/commerce/profile` 扩展：GET 返回新增联系人/电话/地址四段；POST 支持按字段合并保存（只发联系字段也可存、旧客户端只发 `marketing_consent+notes` 形状不变）、电话格式校验（与下单 contact() 同口径，空值允许=清空）、`{clear_profile:true}` 清空联系人/电话/地址/偏好（营销同意是独立授权，不动）。CRM 查询口径未动，不带出电话/地址；电话/地址不写任何操作日志（测试断言 operation_events 全表无电话号码）。
+
+**下单自动保存（`dist/server/service.js` submit）**
+
+- 自提/外卖新单真正入账后（复用返回路径不重复写），把本次填写的姓名/电话/备注（偏好）自动存为该身份资料；外卖同时存地址四段，自提无地址字段、不触碰已存地址。代录单（manual，操作身份是员工）与堂食（无联系字段）不写；保存失败不影响订单本身。回头客改资料后提交即以新值更新。
+
+**结账预填与期望时间默认（`dist/client/dining.js` / `app.js`）**
+
+- `loadProfile()` 把已存资料载入 `S.contact/S.preference`；`checkout()` 渲染表单前 `seedCheckoutDraft()` 只填草稿里未碰过的字段（姓名/电话/地址四段/备注），顾客改动永远优先。资料晚到且顾客已停在结账页、未碰过联系字段时补渲染一次。
+- 期望时间：现有字段不支持「尽快」，按最小改动给默认值——迪拜当前时间 +45 分钟向上取整到 5 分钟、钳到默认营业窗（12:00 起、22:45 截单，与服务端 serviceDate 默认日历同口径），超截单顺延次日 12:00；日期同步预填。只是预填，服务端仍按实际营业日历（含 schedule_hours 覆盖）校验。首次顾客同样受益。
+- 账户页「用餐偏好」面板扩展为可查看/修改联系人、电话、默认配送地址与偏好，并加「清空已存资料」（应用内确认弹窗）；清空后下次结账恢复空白。
+
+**测试**：新增 tests/v101-guest-profile-test.mjs（新账户为空、自提首单自动保存、外卖存地址、改后更新、自提不清空地址、账户页保存、清空、TG/网页身份隔离、校验与旧形状兼容、电话不进日志、老库运行时补列、客户端接线断言）。全量 tests/*.mjs 67 个全过。浏览器真实页面复验（首单保存→二次结账全预填→只点菜下单）留独立验收。
+
+### 2027-01-02 v100 核单直达厨房 + 财务页默认正式账本（资源钉 99→100；仅 dev 线，待独立验收，未合 main）
+
+Beta 指令两条：①「服务员认领核单后直接传达给厨房」；②财务页切换为正式运营（账本调查结论：dev 餐厅 live=true 早已正式运营、单据都记正式账本，缺陷只在财务页前端默认值，证据见 `~/workspace/hupan-new-pack/evidence/ledger-switch/NOTES.md`）。
+
+**① 核单直达厨房（`dist/server/service.js` changeOrder / reviewCollect；`dist/client/operations-ui.js` 文案）**
+
+- **流程前**：服务员「认领并核单」后订单停在 reviewed，厨房 KDS（口径=status IN preparing/ready）不可见；必须再点一次「核单确认 POS 号」录入 POS 才进备餐。外卖单另有顾客确认运费前置，确认前不得录 POS。
+- **流程后**：核单完成的那一刻即自动生成 POS 号绑定订单并进 preparing，KDS 立即可见、厨房角色收到 preparing 提醒、顾客收到与旧两步一致的两段通知（已核单→备餐中）。不再需要、也不再提供第二次点击作为必经步骤；原「录 POS」服务端动作保留为存量兜底（v100 前已核单未录 POS 的旧单与异常补录，校验口径不变），员工端 reviewed 态的「核单确认 POS 号」按钮因此只会对这类旧单出现。
+- **实现要点**：核单分支在落定后先算目标 POS 号（自动号按 suggestPosRef 生成；收银在核单弹窗/一步收款里预填的改号经 pos_ref/pos_auto 透传，占用顺延与改号留痕沿用原录 POS 口径），收尾段紧接着复用原 changeOrder('preparing') 一步完成推进——因为迁移 0013 的 `require_pos` 触发器要求进入 preparing 必须 OLD.status='reviewed'、已认领、NEW.pos_ref 非空，单条 UPDATE 跨两级会被触发器拦下，故分两段写，不动任何迁移与数据库不变量。推进失败不回滚核单（订单停 reviewed，响应带 pos_pending 标记，旧入口可兜底）。
+- **外卖门禁保留**：核单后若 dispatch 落 confirmFee/pending（待顾客确认运费），订单停在 reviewed、无 POS 号、KDS 不可见、员工强推 preparing 仍 409 fee_pending；顾客 accept_fee 落定后由收尾段一段定向 UPDATE 自动生成 POS 号推进备餐（触发器三条件已满足；审计行由 service_progress 触发器以 last_action='preparing'、actor='guest' 记录，紧随 accept_fee 行），live 单同步补发厨房提醒与顾客通知。
+- **收银不回归**：POS 号仍在核单时生成并绑定，日结待结批次（status preparing/ready + pos_ref 口径）不变；reviewCollect 一步收款把预填改号随核单透传，改号留痕断言仍过；核单后「释放认领/拒绝」入口随状态前进自然消失（拒绝须在待核态操作，与流程定义一致），店长/老板在备餐中仍可「已在收银机撤销」。
+- **员工端文案**：核单弹窗提示改为「核单后直接传达厨房备餐，POS 开单号自动生成：X」；外卖核价提示补「同意后直接传达厨房备餐」；KDS 页脚注「备餐以已录 POS 批次为准」未动（批次仍是 POS 批次，只是改为核单时自动录入）。
+
+**② 财务页默认正式账本（`dist/client/finance.js`）**
+
+- 与日结页同口径：新增 modeInit 门禁——首屏 sync() 不带 mode 请求，服务端按餐厅营业开关返回默认账本（live 时即 live），已有的 `$('mode').value=data.mode` 回填 select 显示；用户手动切换账本后 modeInit=true，本次会话内后续请求都带其选择，不再被 select 首项（trial）重置。finance.html 的 select 首项未动（首屏值由服务端回填覆盖）。导出 CSV 链接在 render 时用回填后的 select 值，口径一致。
+
+**测试**：新增 tests/v100-review-to-kitchen-test.mjs（堂食/自提核单一次即 preparing+自动 POS 号+KDS 可见；外卖运费一致时核单直达；外卖 confirmFee 时停 reviewed/无 POS/KDS 不可见/强推 409、accept_fee 后自动进备餐且同日同渠道顺延；日结待结批次含直达单与 POS 号；finance.js 接线断言）。既有测试按新行为更新：operations（运费确认后重复录 POS 应 409、事件序列仍 8 条）、cashier（o3/o4 改核单直达断言 + 新增存量旧单录 POS 兜底用例）、g16（accept_fee 后状态 preparing + 自动 POS 号）、launch（一步推进段）、shift（认领竞态段）、v77-commerce（平台/自提/外卖三处）、v78-table-guest-notice（核单连发两段通知）、v91（结账清台链路段）。全量 tests/*.mjs 66 个全过。浏览器真实页面复验留独立验收。
+
+### 2027-01-02 v99 页头账户位身份未决门禁（资源钉 98→99；仅 dev 线，待独立验收，未合 main）
+
+v98 独立复验的部分通过项：刷新购物车页/订单页（已登录）时内容区已正确出品牌转圈，但**顶部导航仍闪现「Sign in」按钮**再恢复 Member。本轮修复：
+
+- **根因**：`dist/client/app.js` 的 `render()` 页头账户按钮只看 `S.user`、不看 `identityReady`；刷新时身份未决期间 `S.user` 暂为 null，先渲染登录入口，`resolveIdentity()` 判定完成重渲染才换成 Member。内容区在 v95/v98 已有 `identityReady` 门禁，页头漏了同一口径。
+- **修法**：页头账户位先算 `accountTool`——`identityReady` 为 false 时渲染同尺寸（`.tool` 42px 圆位）中性占位：`hp-spinner hp-spinner-sm` 小转圈 + `disabled` + 无 `data-action`；判定完成后才按结果渲染 Member（`go/member`）或 Sign in（`loginPage/member`）。未用隐藏整页头的方式处理，品牌/语言/订单/购物篮各位不受影响。自动重试身份（`retryTelegramSignIn` 置 `identityReady=false`）期间同理显示占位，不再闪登录入口。
+- **测试**：新增 tests/v99-header-identity-gate-test.mjs——提取 `render()` 页头构建片段（真实源码）在 VM 中以四种状态执行并断言产出 HTML：未决+已登录、未决+未登录均不得出现 Sign in/loginPage 且须为转圈占位；已决+已登录为 Member；已决+未登录才出现 Sign in。全量 tests 通过。浏览器真实页面复验留独立验收。
+- **同批核查（观察项，无代码改动）**：「Leave table...」展开后无离开按钮——实为观察遗漏。入口在菜单页绑桌信息卡下方：`<details>` 摘要文案为「Leave table and start a new order / 离开桌台并新开一单」，展开后是「到店自提 / 配送」两个模式按钮；点任一按钮弹出应用内确认「离开当前桌台并新开一单？本次已选菜品将清空。」，确认后 `switchService()` 清桌码、去掉 URL 的 `?table=`、清购物车并切换模式——这是产品内唯一的离桌路径（设计上无「只解绑、停留堂食」按钮；桌台已开台时桌卡另有文案「更换桌台请联系服务员」）。按钮经全局 `data-action` 委托走 `channel` 动作，CSS 无隐藏，功能正常，故本轮不动。
+
+### 2027-01-02 v98 v97 验收缺陷修复：绑桌误报横幅 + 网页账户退出登录 400 + 身份未决门禁（资源钉 97→98；仅 dev 线，待独立验收，未合 main）
+
+v97 独立验收发现两缺陷与一同类观察项，本轮在 v97 基线（b24f3be）上修复：
+
+- **缺陷2（第一优先，Beta 点名）手动绑桌首次必现误报横幅——根因已定位**：`bindTable()` 旧顺序先 `render()` 后 `readTable()`，渲染时 `tableLoading` 仍为 false、`table` 刚被置 null，`tableInfo()` 直接落进「桌码暂不可用」分支；这帧假横幅停留整个首次查桌时长（慢网/云浏览器下即验收所见「4/4 必现」，点「刷新桌台」时查桌已落定便显得是刷新修好）。复现证据：提取真实客户端函数 + 本地真实 Worker 请求链的帧级记录——修前首帧 UNAVAILABLE、次帧 BOUND；查桌延迟 600ms 时假横幅全程在屏。**修法**：绑桌改为先启动查桌再渲染（`const request=readTable();render();await request;`，与 `refreshTable` 既有口径一致），等待期只显示转圈；`readTable` 增加在途请求并入（并发调用等同一次查桌落定）与结果记录 `tableLoadError`。**同缺陷第二面**：`readTable` 旧实现吞掉非 `table_not_found` 的错误，`bindTable` 无法区分「桌码无效」与「瞬时失败」，首次查桌遇网络失败/500 时会把有效桌码误判无效并清码——修后瞬时失败保留桌码、横幅如实显示暂不可用并带「刷新桌台」、toast 提示重试；真实无效桌码仍走原无效分支（清码 + 弹层常驻错误行，v95 P3 口径不回归，回归测试场景 F 覆盖）。
+- **缺陷1 网页账户退出登录必失败**：`web-accounts.js` 对所有 `/api/web/` POST 先 `r.json()` 解析请求体，客户端 logout 是无体 POST，空体解析必抛错 → 到达 logout 处理前已 400，会话永不注销。改稳健解析：先读文本，空体按 `{}` 处理（无参接口可达处理函数），非空非法 JSON 仍 400 `invalid_request`，各接口自身参数校验不放松（register 空体落 `invalid_username`、login 空体落 `invalid_credentials`、registration 缺 boolean 仍 `invalid_request`，均有测试锁定）。
+- **观察项3（v95 P1 同类）身份未决闪未登录态**：`ordersPage()`/`orderPage()` 的 `if(!S.user)return signIn('orders')` 无 `identityReady` 门禁，刷新时身份未决即先闪「Sign in」——补门禁（未决时先出品牌转圈，与 checkout/reserve 同口径）；`checkout()` 的身份门禁前移到空车早返回之前，且空购物车文案在身份未决时不渲染（购物车尚未恢复，不得先报空）。
+- **测试**：tests/web-accounts-test.mjs 新增无体 POST logout 闭环（200 + 清 Cookie + 旧会话已注销）与解析校验用例；新增 tests/v98-table-bind-state-test.mjs（帧级行为断言：慢查桌首帧转圈且落定前无误报、瞬时失败保码可刷新恢复、无效码原分支；观察项3 源码级门禁断言沿 bind-sheet-test 先例）。全量 tests 通过。浏览器真实页面复验留独立验收。
+
+### 2027-01-02 v97 网页账户体系（用户名+密码）：与 Telegram 登录并存（资源钉 96→97；仅 dev 线，待 Beta 验收，未合 main）
+
+Beta 2027-01-02 契约（`~/workspace/proactivity/hupan-web-accounts-contract-2027-01-02.md`）：为多用户全流程测试前置，浏览器可用用户名+密码注册/登录，店长可分配管理权限，管理端可关闭注册。实现要点：
+
+- **新模块 `dist/server/web-accounts.js` + 迁移 0049**：凭据独立表 `web_accounts`（运行时幂等建表兜底）；密码 PBKDF2-HMAC-SHA256（WebCrypto、随机 16B 盐、100k 轮、恒定时间比较），明文/哈希不进日志与任何响应。用户名 3–32 位 `[A-Za-z0-9_.-]`、大小写不敏感唯一；密码 6–72 位（工程默认，契约未明示）。
+- **身份衔接（不另起炉灶）**：顾客身份复用 `guest_accounts/guest_sessions`（user_id=`web:<uuid>`，同一 `hp_tg` Cookie 与 session 校验，index.session 对 web 身份追加停用校验）；员工身份复用 `staff_members/staff_sessions`（user_id 同上），角色枚举/权限矩阵/全权不变量全部沿用既有口径。网页账户被分配角色后，登录同时签发员工会话，可从顾客端登录页或员工登录页（新增网页账户区）进入后台。
+- **接口**：`GET /api/web/config`（注册是否开放）、`POST /api/web/register|login|logout`；管理端（仅老板/店长全权）`GET /api/web/admin/accounts`、`POST /api/web/admin/role|enabled|registration`。停用即删顾客+员工会话且登录被拒；改角色即作废员工会话；最后一个全权账号不可降级/停用（409 last_owner，与员工管理同口径）。
+- **注册开关**：存 `restaurant_settings.body.webRegistration`（默认开），员工页「网页注册账户」区切换；launch.js parseSettings 已纳入该字段，营业设置保存未携带时保留原值。关闭只拒新注册，老账户仍可登录（契约假设口径）。
+- **前端**：顾客登录页新增网页账户登录/注册面板（telegram-login.js `mountWebLogin`，顾客/员工共用）；员工页新增网页账户管理面板（列表/角色下拉/停用启用/注册开关）；会员页身份标注区分网页账户。Telegram 登录与现有流程未动。
+- **自查（非验收）**：新增 tests/web-accounts-test.mjs 覆盖注册/登录/哈希/角色分配/会话衔接/停用失效/开关行为；全量 tests 通过。部署后另以 curl 对 hupandev 做注册→登录→顾客接口冒烟（临时账户名见交付报告，待清理）。
+
+### 2027-01-01 v96 绑桌「回归」调查结论：非产品回归——验收输入污染；解析契约与导入不变量锁定（资源钉 95→96；仅 dev 线）
+
+v95 独立验收报告称：dev 上 T3 真实桌码在绑桌弹层与菜单内联卡两条路径均被「未识别桌码」拒绝（v94 同码可绑），并给出两个候选原因。本轮逐一证伪/证实如下：
+
+- **候选②（座位图导入覆盖桌码）证伪**：`importSeating` 对既有桌的 UPDATE 只写 area/capacity/floor/zone/table_type/capacity_min/pos_x/pos_y，从不写 `code`（只有新建桌 INSERT 才生成新码）；且以拆分前备份中的 75 桌桌码逐桌调用 dev 顾客查桌 API（`/api/commerce/table`），75/75 全部返回本桌（200），证明两次导入后桌码与导入前逐字一致。
+- **候选①（v95 P3 改动破坏共用解析）证伪**：`parseTableCodeInput` 及 `bindTable` 流程在 v94(4893bb9)→v95(3ef5ecd) 间逐字未变；用备份中 T3 原码在 v95 解析器下实测，裸码 / `t_` 令牌 / 站点 `?table=` 链接 / t.me startapp 链接 / 带 `t_` 的站点链接五种形态全部解析通过，线上 API 对该码返回 200（T3、未开台）。v95 对弹层的实际改动只是把原本点不动的死按钮接上直连监听并把错误显性化——同一坏输入在 v94 弹层里只会静默无反应、在内联卡上只闪一条 toast，v95 的常驻错误行反而让问题第一次被看清。
+- **最终根因**：验收方粘贴的桌码串不是真码。验收截图中输入框尾部呈「…bb4aaacdee…」形态，真码对应段为「…bb4aacdee…」——粘贴串多出一位字符、十六进制段长 33 位（真码 32 位），两个锚定正则因此正确拒绝并报「未识别桌码」（查桌失败会是另一句文案，可排除服务端拒绝）。即验收输入在转抄/复制环节被污染（验收方未能提供可复核的原始字节，其工具记录不在可查范围；结论由截图形态 + 两候选逐一证伪 + 真码全路径实测三方互证）。产品侧解析与数据均无缺陷，**不放宽解析**：桌码是能力凭证，接受 33 位近似串等于允许猜码。
+- **本轮动作**：新增 tests/v96-table-code-bind-test.mjs，把契约写死——真实形态（裸码/大写归一/`t_` 令牌/站点链接/带参链接/startapp 链接/URL 编码/首尾空白）必须可解析；桌号、31/33 位、含非十六进制字符、空串与乱码必须拒绝；并静态断言 `importSeating` 的 UPDATE 不含 `code` 列、顾客查桌与自动开桌均为 code 精确匹配 + enabled=1。产品代码零改动，资源钉 95→96（使验收可在新钉下以程序化取码方式复测）。自查：VM Telegram 真实路径用备份原码（脚本直灌剪贴板，不经手抄）在弹层与内联卡各绑一次成功、错码仍出常驻错误行，截图 fix96-* 存 `~/workspace/hupan-new-pack/evidence/vm-customer-ux-v94/`。
+- 状态：已提交待验（dev 自动部署 hupandev）；生产未动。
+
+### 2027-01-01 v95 顾客端体验问题打包修复：P1 冷启动登录墙竞态 / P3 绑桌内联错误 / P4 冷开落点确定 / P6 视觉小瑕疵组（Beta 2027-01-01 拍板；资源钉 94→95；仅 dev 线）
+
+问题来源：VM 顾客端专项测试（v94）问题单 P1/P3/P4/P6（P5 购物车持久化待 Beta iPhone 复核，不在本轮）。
+
+- **P1 根因**：身份解析把瞬时失败当终局——冷启动时 `/api/telegram/session`（6s 超时）或 initData 登录 POST 任一瞬时失败，`resolveIdentity` 的 catch 即置 `telegramSignInFailed=true`；而青瓷页 `ai()` 只看 `!S.user` 就渲染登录墙，未等身份解析完成。修复：① 青瓷未登录分支先看 `identityReady`，未完成只显示品牌转圈，登录墙只在解析完成且确已失败时出现（与 `telegramSignInNotice` 既有口径一致）；② 首次解析失败且属 Telegram 入口/initData 在场时，1.2s 后自动重试一次（`identityAutoRetried` 防循环），等待期间 `identityReady` 保持 false 不闪墙，两次都失败才落墙。**连带真缺陷**：自动重试初版被 `retryTelegramSignIn` 的旧守卫 `if(!identityReady||S.user)return` 挡回（该守卫只放行 identityReady=true 的手动重试），重试永不执行、页面会永久转圈——改为独立防重入标志 `identityRetryInFlight`，手动/自动两条路径都可进入。此缺陷由本地浏览器自查夹具实测抓到并已回归断言。
+- **P3**：绑桌弹层内新增常驻内联错误行（`bindError` 状态 + `.bind-error` 行，role=alert）：未识别桌码、桌码无效/过期/不可用两类失败都写入弹层内，输入/成功/关弹层时清除；toast 保留。**连带真缺陷**：弹层主按钮「绑定桌台」原走 `#app` 上的 `data-action` 事件委托，但弹层挂在 `document.body` 上，按钮从来点不动（手动输码绑桌实际失效，此前 VM 测试的错误 toast 是从菜单页绑桌条触发的）——改直连监听 `data-bind-submit`。
+- **P4 落点口径**（改成确定行为）：冷启动（新会话）只认显式入口意图——start_param / 活动参数 / 桌码 / `?view=` / `#hp-menu`，无意图一律落首页；若地址栏残留上一会话的子路径（如 /qingci），冷开时回首页并把 URL 归一为 `/`。同会话内刷新仍按路径恢复当前视图。理由：原不一致来自 WebView 对上次 URL 的恢复程度随机（有时恢复子路径、有时只恢复入口参数），落点随之漂移；顾客冷开的稳定预期是首页或明确分享意图，应用内「上次逛到哪」不跨冷启动保留（购物车/草稿的会话内恢复不变）。
+- **P6 逐条**：① 首页服务入口由 flex 换行改 6 列网格（三种模式各占 2 列、订单/账户各占 3 列），第 5 个不再单独成行居中；② `.summary-row` 的左右对齐 flex 规则原只在 ≥1100px 媒体查询内（手机上标签与金额粘连），提升为全局规则；③ 日期字段加 `lang` 提示，并在字段下方常驻与界面语言一致的格式化日期行（中文「2027年1月1日」/ 英文「1 Jan 2027」，随输入同步）——原生日期控件内部文字由设备/浏览器语言决定、页面不可强制，常驻行是无歧义口径；④ 新增 `shortOrderId()`（与管理端 v88 同口径 HP-+前 8 位大写），订单卡与「我的」进行中面板改短码单行显示，完整号保留在复制按钮、title 与详情页小字行；⑤ 菜品详情页不再渲染整张绑桌卡，改单行绑定条 `tableInfoCompact()`（未绑定：一行提示+绑定桌台按钮，点开原绑桌弹层；已绑定：一行桌号/状态），菜单页与结算页仍用完整桌台卡。
+- 回归：新增 tests/v95-customer-ux-fixes-test.mjs（登录墙出现条件、自动重试守卫、内联错误行与弹层按钮直连、落点口径、短码与日期格式函数实测中英双语）；v82 落点断言按新口径改写；optimization/v81/v89/v90/v93 钉断言同步 95。全量 61 个测试文件全绿。自查截图（本地 Chromium 路由兑现夹具，390×844）存 `~/workspace/hupan-new-pack/evidence/vm-customer-ux-v94/fix95-*`，含夹具环境修正说明 fix95-NOTES.md。
+- 状态：已提交待验（dev 自动部署 hupandev）；生产未动。P1 的真实 Telegram 冷开复核（4 次冷开不再出墙）与 P4 落点需独立验收者在 VM Telegram / iPhone 真机复测。
+
 ### 2027-01-01 v94 顾客端文案收尾：「员工核单/核准/员工确认」统一改「餐厅确认」（Beta 2027-01-01 00:36 拍板；资源钉 93→94；仅 dev 线）
 
 - 承接 v93 挂账两类：① 配送费预估说明「员工核单时按实际距离核定…」→「餐厅确认时按实际距离核定…」（信息不丢）；订单详情「员工核准后才会处理」→「餐厅确认后才会处理」。② 提交条款勾选「申请须经员工确认」→「申请须经餐厅确认」。

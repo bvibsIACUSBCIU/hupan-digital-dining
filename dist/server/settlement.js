@@ -140,7 +140,7 @@ async function report(db,mode,day,manager) {
       WHERE t.mode=? AND t.superseded=0 AND (t.service_day=? OR t.id IN
         (SELECT ticket_id FROM settlement_refunds WHERE service_day=?))
       ORDER BY t.created_at DESC,t.id`).bind(mode,day,day),
-    db.prepare(`SELECT o.id,o.fulfil,o.table_id,o.dining_id,o.pos_ref,o.total_fils,o.status,a.ticket_id
+    db.prepare(`SELECT o.id,o.day_seq,o.fulfil,o.table_id,o.dining_id,o.pos_ref,o.total_fils,o.status,a.ticket_id
       FROM guest_orders o LEFT JOIN settlement_allocations a ON a.order_id=o.id
       LEFT JOIN settlement_tickets t ON t.id=a.ticket_id
       WHERE o.mode=? AND (o.service_day=? OR (nullif(o.service_day,'') IS NULL AND
