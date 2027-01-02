@@ -2,11 +2,42 @@
 const catalogDiagnosticsData=document.documentElement.dataset;
 catalogDiagnosticsData.diningVersion='v'+(catalogDiagnosticsData.release||'?');
 let tableCode=new URLSearchParams(location.search).get('table');
+/* v105 缺陷1 根因（诊断定案）：入口此前只认 ?table= 与 TG startapp t_ 令牌，
+   短链形态 /?t=<32位桌码> 从未被解析——用 ?t= 打开时 tableCode 恒为 null，
+   与登录状态无关（并非登录跳转丢参，而是入口解析环节缺失；?table= 的 SPA
+   登录链路经审计不丢参：pageUrl 保留 search、signedIn/resolveIdentity
+   落定后均 readTable）。命中短链时归一化为 ?table= 写回地址栏，后续既有
+   链路统一承接，未登录→登录→回点餐页照常绑桌。 */
+if(!tableCode){
+ const short=new URLSearchParams(location.search).get('t');
+ if(short&&/^[0-9a-f]{32}$/i.test(short.trim())){
+  tableCode=short.trim().toLowerCase();
+  try{const url=new URL(location.href);url.searchParams.delete('t');url.searchParams.set('table',tableCode);history.replaceState(history.state,'',url)}catch{}
+ }
+}
 // Telegram deep link: t.me/<bot>?startapp=t_<32-hex code> (a bare code also works).
 if(!tableCode){
  const start=telegramLaunch().start||new URLSearchParams(location.search).get('tgWebAppStartParam')||'';
  const match=String(start).match(/^(?:t_)?([0-9a-f]{32})$/i);
  if(match)tableCode=match[1].toLowerCase();
+}
+/* v105 缺陷1 兜底：入口桌码暂存 sessionStorage。同标签会话内的全页跳转
+   （如在小程序里改点 Bot 菜单按钮、以不带桌码的 URL 整页重载）会丢查询
+   参数；会话未冷启动（hp3-booted 已置位=同一会话的后续装载）且地址栏无
+   桌码时用暂存恢复并写回 ?table=。冷开不恢复；离桌（switchService）、
+   本桌结束（endTable）、桌码查无（bindTable）时清除，暂存 2 小时过期。 */
+const ENTRY_TABLE_KEY='hp-entry-table';
+function stashEntryTable(code){try{if(code)sessionStorage.setItem(ENTRY_TABLE_KEY,JSON.stringify({code,at:Date.now()}))}catch{}}
+function clearEntryTable(){try{sessionStorage.removeItem(ENTRY_TABLE_KEY)}catch{}}
+if(tableCode)stashEntryTable(tableCode);
+else{
+ try{
+  const saved=JSON.parse(sessionStorage.getItem(ENTRY_TABLE_KEY)||'null');
+  if(saved?.code&&/^[0-9a-f]{32}$/.test(saved.code)&&Date.now()-saved.at<2*3600000&&sessionStorage.getItem('hp3-booted')){
+   tableCode=saved.code;
+   const url=new URL(location.href);url.searchParams.set('table',tableCode);history.replaceState(history.state,'',url);
+  }
+ }catch{}
 }
 let bindTableDraft='';
 let manual=false,manualId=null,table=null,tableLoading=false,tableEnded=false;
@@ -113,6 +144,7 @@ async function loadTable(){
 function endTable(){
  tableEnded=true;
  table=null;
+ clearEntryTable();
  S.cart={};
  clearOrderDraft();
  persist();
@@ -197,10 +229,14 @@ function renderBindSheet(){
  sheet.querySelector('#bind-table-input').focus();
 }
 // Only a full 32-hex table code binds a table; a table number alone is guessable.
+/* v105 缺陷2：解析与弹层文案对齐——完整链接两种形态（?table= 与短链 ?t=）、
+   t_ 令牌、裸码均可识别；此前 ?t= 链接粘贴进来三条规则全落空、报「未识别」，
+   与文案「粘贴桌码链接」矛盾。桌号（如 T11）仍拒绝（下方既有错误文案说明）。 */
 function parseTableCodeInput(raw){
  let text=String(raw||'').trim();
  try{text=decodeURIComponent(text)}catch{}
  const match=text.match(/[?&]table=([0-9a-f]{32})(?:[&#\s]|$)/i)||
+  text.match(/[?&]t=([0-9a-f]{32})(?:[&#\s]|$)/i)||
   text.match(/(?:^|[^0-9a-z])t_([0-9a-f]{32})(?:$|[^0-9a-z])/i)||
   text.match(/^([0-9a-f]{32})$/i);
  return match?match[1].toLowerCase():null;
@@ -253,6 +289,7 @@ async function bindTable(raw){
    return toast(T('Could not confirm your table just now. Tap “Refresh table” to retry.','暂时无法确认桌台，请点「刷新桌台」重试。'));
   }
   tableCode=null;
+  clearEntryTable();
   try{
    const url=new URL(location.href);url.searchParams.delete('table');history.replaceState(history.state,'',url);
   }catch{}
@@ -262,6 +299,7 @@ async function bindTable(raw){
   return toast(message);
  }
  bindTableDraft='';bindError='';
+ stashEntryTable(code);
  restoreBasket();
  closeBindSheet();
  render();
@@ -422,7 +460,7 @@ function switchService(fulfil){
  if(tableCode)try{
   const url=new URL(location.href);url.searchParams.delete('table');history.replaceState(history.state,'',url);
  }catch{}
- tableCode=null;table=null;tableEnded=false;
+ tableCode=null;table=null;tableEnded=false;clearEntryTable();
  S.fulfil=fulfil;S.cart={};clearOrderDraft();persist();
  openMenu();
 }

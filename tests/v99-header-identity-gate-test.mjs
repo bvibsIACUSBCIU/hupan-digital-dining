@@ -60,6 +60,6 @@ assert.ok(d.includes('loginPage'),'Sign in 应带 loginPage 动作');
 
 /* 版本钉 v100 */
 const index=fs.readFileSync('dist/client/index.html','utf8');
-assert.ok(index.includes('data-release="104"')&&index.includes('/v104/app.js?v=104')&&index.includes('/v104/dining.js?v=104'),'index pins v99');
+assert.ok(index.includes('data-release="105"')&&index.includes('/v105/app.js?v=105')&&index.includes('/v105/dining.js?v=105'),'index pins v99');
 
 console.log('v99-header-identity-gate: ok');

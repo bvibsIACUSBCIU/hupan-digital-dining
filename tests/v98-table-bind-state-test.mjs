@@ -49,6 +49,9 @@ const fulfilLabel=v=>({dinein:'Dine in'})[v]||v;
 const qtyTotal=()=>Object.values(S.cart).reduce((n,l)=>n+(l.qty||0),0);
 const persist=()=>{try{sessionStorage.setItem('hp-basket',JSON.stringify({owner:String(S.user?.id??''),fulfil:S.fulfil,scope:basketScope(),items:S.cart}))}catch{}};
 const toast=m=>{__events.push(['toast',m])};
+/* v105：bindTable/endTable 新增入口桌码暂存钩子，本 harness 只验绑桌状态机，暂存以空实现打桩（其接线由 v105 测试锁定）。 */
+const stashEntryTable=()=>{};
+const clearEntryTable=()=>{};
 const render=()=>{__snapshots.push(tableInfo())};
 const location={href:'${SITE}/menu',search:''};
 const history={state:null,replaceState(){}};
@@ -108,6 +111,6 @@ function loginPage(){}
 
  /* 版本钉 v100 */
  const index=fs.readFileSync('dist/client/index.html','utf8');
- assert.ok(index.includes('data-release="104"')&&index.includes('/v104/app.js?v=104')&&index.includes('/v104/dining.js?v=104'),'index pins v99');
+ assert.ok(index.includes('data-release="105"')&&index.includes('/v105/app.js?v=105')&&index.includes('/v105/dining.js?v=105'),'index pins v99');
 }finally{console.log=realLog}
 console.log('v98-table-bind-state: ok');

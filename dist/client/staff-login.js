@@ -39,5 +39,28 @@ $('lang').onclick=()=>{
  lang=lang==='zh'?'en':'zh';document.documentElement.lang=lang;$('lang').textContent=lang==='zh'?'EN':'中文';
  document.querySelectorAll('[data-zh]').forEach(el=>el.textContent=el.dataset[lang]);draw();
 };
-fetch('/api/staff/me').then(r=>r.ok?r.json():null).then(x=>{if(x?.staff)route(x)}).catch(()=>{});
+/* v105 缺陷3：已有员工会话时不再自动 route() 跳回后台——共享 iPad 上换账号
+   时登录页一打开就被弹走、无处退出（此前只能绕 /operations 页顶退出钮）。
+   改为在本页顶部明示当前账号，提供「进入后台」（仍走 route()，深链 next
+   口径不变）与「退出当前账号」两个动作；退出清服务端会话后重载本页，
+   登录表单随即可换账号使用。 */
+const ROLE_LABEL={owner:'老板',manager:'店长',deputy_manager:'副店长',supervisor:'主管',deputy_supervisor:'副主管',lead:'领班',cashier:'收银',waiter:'服务员',cashier_waiter:'收银兼服务员',kitchen:'厨房',marketing:'营销'};
+function showSessionPanel(x){
+ const main=document.querySelector('main');if(!main||$('sessionPanel'))return;
+ const sec=document.createElement('section');
+ sec.className='panel';sec.id='sessionPanel';
+ sec.innerHTML='<h2 data-zh="当前已登录" data-en="Already signed in">当前已登录</h2>'
+  +'<p>当前账号：<strong id="sessionWho"></strong>。可直接进入后台，或退出后换一个账号登录。</p>'
+  +'<button type="button" class="primary" id="sessionEnter">进入后台</button>'
+  +'<button type="button" id="sessionLogout" style="width:100%;margin-top:10px;min-height:44px;cursor:pointer">退出当前账号</button>';
+ main.prepend(sec);
+ $('sessionWho').textContent=(x.staff.label||x.staff.name||x.staff.id||'')+'（'+(ROLE_LABEL[x.staff.role]||x.staff.role||'')+'）';
+ $('sessionEnter').onclick=()=>route(x);
+ $('sessionLogout').onclick=async()=>{
+  try{await fetch('/api/staff/logout',{method:'POST'})}catch{}
+  try{window.hpAuth?.clear()}catch{}
+  location.replace('/staff-login');
+ };
+}
+fetch('/api/staff/me').then(r=>r.ok?r.json():null).then(x=>{if(x?.staff)showSessionPanel(x)}).catch(()=>{});
 fetch('/api/telegram/config').then(r=>r.json()).then(x=>{cfg=x;draw()}).catch(draw);

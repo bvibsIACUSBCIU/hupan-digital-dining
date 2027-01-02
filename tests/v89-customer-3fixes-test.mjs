@@ -40,6 +40,6 @@ assert(app.includes("setProperty('--hp-visible-height'")&&app.includes("removePr
 assert(diningCss.includes('body.kb-open #app-controls{display:none}'),'kb-open hides the bottom controls');
 
 /* 资源钉 = 95（v95 轮随全仓钉号前进；本文件其余断言仍为 v89 三项修复的回归） */
-assert(index.includes('data-release="104"')&&index.includes('/v104/app.js?v=104')&&index.includes('/v104/dining.js?v=104'),'index pins v99');
+assert(index.includes('data-release="105"')&&index.includes('/v105/app.js?v=105')&&index.includes('/v105/dining.js?v=105'),'index pins v99');
 
 console.log('v89 customer 3-fixes: PASS');
