@@ -88,9 +88,12 @@ for(const id of ids){
  const claims=await Promise.all(['a','b'].map(staff=>status(staff,id,'reviewed')));
  assert.deepEqual(claims.map(x=>x.status).sort(),[200,409]);
  const assigned=claims[0].ok?'a':'b',pos={verified:true,pos_ref:'P-TEST'};
- assert.equal((await status(assigned==='a'?'b':'a',id,'preparing',pos)).error,'claimed');
- assert.equal((await status(assigned,id,'preparing')).error,'pos_required');
- assert.equal((await status(assigned,id,'preparing',pos)).ok,true);
+ /* v100：胜出者核单即自动录 POS 进备餐——不再有第二次录 POS 动作，
+    任何人重复推进都应冲突；POS 号为系统自动号而非手工号。 */
+ assert.equal((await status(assigned==='a'?'b':'a',id,'preparing',pos)).error,'invalid_transition');
+ assert.equal((await status(assigned,id,'preparing',pos)).error,'invalid_transition');
+ const auto=db.prepare('SELECT pos_ref FROM guest_orders WHERE id=?').get(id).pos_ref;
+ assert.ok(auto&&auto!=='P-TEST','v100：POS 号于核单时自动生成');
  assert.equal((await status('k',id,'ready')).status,200,'厨房备妥');
  assert.equal((await status('a',id,'deliver')).ok,true);
  assert.equal((await status('b',id,'completed')).error,'payment_required');

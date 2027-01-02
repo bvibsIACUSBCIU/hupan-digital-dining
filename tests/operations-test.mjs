@@ -32,7 +32,9 @@ assert.equal((await update('preparing',pos)).status,409);
 const accept={id,status:'accept_fee',total:17180};
 assert.equal((await req('/api/commerce/accept-fee','other',accept)).status,404);
 assert.equal((await req('/api/commerce/accept-fee','guest',accept)).status,200);
-assert.equal((await update('preparing',pos)).status,200);
+/* v100：运费确认落定即自动录 POS 进备餐，不再需要第二次「录 POS」动作。 */
+assert.equal((await update('preparing',pos)).status,409,'v100：已自动进备餐，重复录 POS 应冲突');
+assert.equal((await req('/api/operations/overview','admin')).data.orders.find(x=>x.id===id)?.pos_ref,'0102-DL-01','v100：accept_fee 自动生成 POS 号');
 const cook=(await req('/api/operations/overview','kitchen')).data.orders[0];
 assert.ok(cook);for(const field of ['phone','total_fils','address','dispatch_json'])assert.equal(cook[field],undefined);
 assert.equal(cook.items[0].priceFils,undefined);
@@ -45,7 +47,7 @@ assert.equal((await req('/api/operations/settlement','cashier',{mode:'trial',act
 assert.equal((await update('completed')).status,200);
 assert.equal(messages.length,1,'试运营后续阶段合并编辑原消息，不新发');assert.equal((await req('/api/commerce/my','guest')).data.orders[0].status,'completed');
 assert.equal((await req('/api/commerce/my','guest')).data.orders[0].payment_status,'not_collected');
-assert.equal((await req('/api/operations/history?type=order&id='+id,'admin')).data.events.length,8);
+assert.equal((await req('/api/operations/history?type=order&id='+id,'admin')).data.events.length,8,'v100：自动推进分段写，事件序列与原两步一致（accept_fee 后紧跟 preparing）');
 db.exec("INSERT INTO dining_tables(id,area,capacity,enabled,code,dining_id) VALUES ('A','TEST',4,1,'test',NULL)");
 let b=await req('/api/commerce/reservations','guest',{...input,key:crypto.randomUUID(),date:'2030-01-02',time:'15:00',guests:3,occasion:'tea',budget:500,acceptTrial:true});assert.equal(b.status,201);assert.equal(messages.length,2);assert.equal(messages[1].chat_id,200,'无店长时预约兜底老板');assert.ok(messages[1].text.includes('📅 新预约'));assert.ok(messages[1].text.includes('2030-01-02'));
 assert.equal((await req('/api/commerce/cancel','other',{type:'reservation',id:b.data.reservation.id})).status,404);

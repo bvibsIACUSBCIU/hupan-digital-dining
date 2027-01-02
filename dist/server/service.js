@@ -219,6 +219,7 @@ export async function changeOrder(e,ctx,user,x,guest=false){
  if(!o)return bad('not_found',404);
  const d=dispatch(o),action=x.status,manager=['owner','manager'].includes(user.role); /* v80：审批/特权动作归全权账号（老板/店长同级） */
  const set={updated_at:Math.max(Date.now(),o.updated_at+1),last_actor:guest?'guest':'staff:'+user.id,last_action:action};
+ let autoPrep=null,guestPrep=false; /* v100 核单直达厨房：本次动作是否自动录 POS 进备餐 */
  if(guest){
   /* G16 交叉状态：普通取消申请待审批期间订单冻结（报告 §2.4/§5.4 冻结规则）。
      confirmFee 待确认（reviewed）时允许提交普通取消申请（见 operations.js cancel：
@@ -233,6 +234,11 @@ export async function changeOrder(e,ctx,user,x,guest=false){
   }else{
   if(action!=='accept_fee'||o.status!=='reviewed'||!d.confirmFee||x.total!==o.total_fils)return bad('conflict',409);
   d.confirmFee=false;set.dispatch_json=JSON.stringify(d);
+  /* v100：运费确认是外卖进厨房的最后一道门禁——核单早已完成，确认落定后
+     由下方收尾段自动生成 POS 号推进备餐（require_pos 触发器要求推进必须
+     起于 reviewed+已认领+带 POS 号，故分两段写），不再等员工第二次点击。
+     未认领/已有 POS 号时不推进。 */
+  if(o.claimed_by&&!o.pos_ref)guestPrep=true;
   }
  }else{
   const pendingCancel=await cancelPending(e,'order',o.id);
@@ -279,7 +285,25 @@ export async function changeOrder(e,ctx,user,x,guest=false){
     const rt=retotalWithFee(o,q.feeFils);set.fee_fils=rt.fee_fils;set.total_fils=rt.total_fils;
     set.dispatch_json=JSON.stringify({km:q.km,creek:x.creek===true,city:x.city===true,confirmFee:!o.entered_by&&(d.pending||o.fee_fils!==q.feeFils)});
    }
+   /* v100「核单直达厨房」：核单落定后由下方收尾段紧接着走原「录 POS」一步
+      （changeOrder preparing）自动进备餐，不再要求第二次点击。先在此算出
+      目标 POS 号：收银在核单/一步收款里预填了改号时按改号走（pos_ref/pos_auto
+      透传，改动留痕与原录 POS 口径一致）；自动号已被同日其他单占用时顺延。
+      外卖待顾客确认运费（confirmFee/pending）时停在 reviewed——门禁保留，
+      顾客 accept_fee 后同口径自动推进（见 guest 分支与收尾段）。 */
+   const dAfter=set.dispatch_json?JSON.parse(set.dispatch_json):d;
+   if(!dAfter.confirmFee&&!dAfter.pending){
+    const auto=text(x.pos_auto,80)||await suggestPosRef(e,o);
+    let final=text(x.pos_ref,80)||auto;
+    if(final===auto){
+     const taken=await e.DB.prepare('SELECT 1 FROM guest_orders WHERE service_day IS ? AND pos_ref=? AND id<>?').bind(o.service_day??null,final,o.id).first();
+     if(taken)final=await suggestPosRef(e,o);
+    }
+    autoPrep={auto,final};
+   }
   }else if(action==='preparing'){
+   /* v100 起核单已自动录 POS 进备餐；本动作保留为存量兜底（v100 前已核单未录
+      POS 的旧单）与异常补录，校验口径不变。 */
    if(d.confirmFee||d.pending)return bad('fee_pending',409);
    if(!text(x.pos_ref,80)||x.verified!==true)return bad('pos_required',409);
    set.pos_ref=text(x.pos_ref,80);
@@ -336,6 +360,29 @@ export async function changeOrder(e,ctx,user,x,guest=false){
   if(action==='completed'&&o.fulfil==='dinein'&&o.table_id)await queueAlert(e,ctx,'table',o.table_id+':'+(o.dining_id||o.id),'clear_needed',{id:o.table_id});
   await notify(e,ctx,{...o,...set},action);
  }
+ /* v100 收尾推进（核单直达厨房）：上方主更新只到 reviewed，以下才进备餐——
+    require_pos 触发器要求进入 preparing 必须 OLD.status='reviewed'、已认领、
+    NEW.pos_ref 非空，单条 UPDATE 跨两级会被触发器拦下，故分段写。 */
+ if(autoPrep){
+  /* 员工核单：紧接着复用原「录 POS」一步（同函数、同校验、同改号留痕与
+     preparing 口径的厨房提醒/顾客通知），成功后以其响应（含 pos_ref）作为
+     本次核单结果；推进失败不回滚核单，订单停在 reviewed 旧状态，
+     员工仍可走原录 POS 入口兜底。 */
+  const r2=await changeOrder(e,ctx,user,{type:'order',id:o.id,status:'preparing',pos_ref:autoPrep.final,pos_auto:autoPrep.auto,verified:true});
+  if(r2.ok)return r2;
+  return json({ok:true,pos_pending:true});
+ }
+ if(guestPrep){
+  /* 顾客确认运费：无员工会话可借，直接一段定向 UPDATE 推进（触发器三条件
+     已由 reviewed + claimed_by + 新生成 POS 号满足）；审计行由 service_progress
+     触发器以 last_action='preparing'、actor='guest' 记录，紧随 accept_fee 行。 */
+  const posRef=await suggestPosRef(e,o);
+  const adv=await e.DB.prepare("UPDATE guest_orders SET status='preparing',pos_ref=?,updated_at=?,last_action='preparing',last_actor='guest' WHERE id=? AND status='reviewed' AND pos_ref IS NULL").bind(posRef,Math.max(Date.now(),set.updated_at+1),o.id).run().catch(()=>null);
+  if(adv?.meta?.changes){
+   if(o.mode==='live'){await queueAlert(e,ctx,'order',o.id,'preparing');await notify(e,ctx,{...o,...set,status:'preparing',pos_ref:posRef},'preparing')}
+   return json({ok:true,pos_ref:posRef});
+  }
+ }
  /* v91 第 9 条：本单进入终态后，若所属餐次已全部终态且已完成单全部结清，
     自动清台回空桌待客（失败不影响订单动作本身，手动清台兜底）。 */
  if(o.dining_id&&o.table_id&&['completed','cancelled','rejected'].includes(set.status||action))
@@ -366,7 +413,8 @@ export async function reviewCollect(e,ctx,user,x,collectTicket){
  if(o.status==='submitted'){
   /* 外卖核单需核实距离/运费，不能一步收款；先走正常核单，顾客确认总额后再收款。 */
   if(o.fulfil==='delivery')return bad('delivery_review_required',409);
-  const r=await changeOrder(e,ctx,user,{type:'order',id:o.id,status:'reviewed',time:o.preferred_time});
+  /* v100：核单已合并自动录 POS——收银预填的改号随核单一并透传（留痕口径不变）。 */
+  const r=await changeOrder(e,ctx,user,{type:'order',id:o.id,status:'reviewed',time:o.preferred_time,pos_ref:text(x.pos_ref,80)||undefined,pos_auto:text(x.pos_auto,80)||undefined});
   if(!r.ok)return r;
   o=await e.DB.prepare('SELECT * FROM guest_orders WHERE id=?').bind(o.id).first();
  }

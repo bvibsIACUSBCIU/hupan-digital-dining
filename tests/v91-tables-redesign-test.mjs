@@ -97,8 +97,7 @@ assert.equal(db.prepare("SELECT count(*) n FROM dining_table_events WHERE action
 
 /* ---- 第 9 条：结账收款确认后自动清台 ---- */
 for(const o of [o1.order,o2.order]){
- assert.equal((await status('a',o.id,'reviewed')).ok,true);
- assert.equal((await status('a',o.id,'preparing',{verified:true,pos_ref:'P-1'})).ok,true);
+ assert.equal((await status('a',o.id,'reviewed')).ok,true,'v100：核单即自动录 POS 进备餐，无第二次录 POS');
  assert.equal((await status('k',o.id,'ready')).status,200);
  assert.equal((await status('a',o.id,'deliver')).ok,true);
 }

@@ -9,6 +9,25 @@
 
 ## 本次 AI 维护更新
 
+### 2027-01-02 v100 核单直达厨房 + 财务页默认正式账本（资源钉 99→100；仅 dev 线，待独立验收，未合 main）
+
+Beta 指令两条：①「服务员认领核单后直接传达给厨房」；②财务页切换为正式运营（账本调查结论：dev 餐厅 live=true 早已正式运营、单据都记正式账本，缺陷只在财务页前端默认值，证据见 `~/workspace/hupan-new-pack/evidence/ledger-switch/NOTES.md`）。
+
+**① 核单直达厨房（`dist/server/service.js` changeOrder / reviewCollect；`dist/client/operations-ui.js` 文案）**
+
+- **流程前**：服务员「认领并核单」后订单停在 reviewed，厨房 KDS（口径=status IN preparing/ready）不可见；必须再点一次「核单确认 POS 号」录入 POS 才进备餐。外卖单另有顾客确认运费前置，确认前不得录 POS。
+- **流程后**：核单完成的那一刻即自动生成 POS 号绑定订单并进 preparing，KDS 立即可见、厨房角色收到 preparing 提醒、顾客收到与旧两步一致的两段通知（已核单→备餐中）。不再需要、也不再提供第二次点击作为必经步骤；原「录 POS」服务端动作保留为存量兜底（v100 前已核单未录 POS 的旧单与异常补录，校验口径不变），员工端 reviewed 态的「核单确认 POS 号」按钮因此只会对这类旧单出现。
+- **实现要点**：核单分支在落定后先算目标 POS 号（自动号按 suggestPosRef 生成；收银在核单弹窗/一步收款里预填的改号经 pos_ref/pos_auto 透传，占用顺延与改号留痕沿用原录 POS 口径），收尾段紧接着复用原 changeOrder('preparing') 一步完成推进——因为迁移 0013 的 `require_pos` 触发器要求进入 preparing 必须 OLD.status='reviewed'、已认领、NEW.pos_ref 非空，单条 UPDATE 跨两级会被触发器拦下，故分两段写，不动任何迁移与数据库不变量。推进失败不回滚核单（订单停 reviewed，响应带 pos_pending 标记，旧入口可兜底）。
+- **外卖门禁保留**：核单后若 dispatch 落 confirmFee/pending（待顾客确认运费），订单停在 reviewed、无 POS 号、KDS 不可见、员工强推 preparing 仍 409 fee_pending；顾客 accept_fee 落定后由收尾段一段定向 UPDATE 自动生成 POS 号推进备餐（触发器三条件已满足；审计行由 service_progress 触发器以 last_action='preparing'、actor='guest' 记录，紧随 accept_fee 行），live 单同步补发厨房提醒与顾客通知。
+- **收银不回归**：POS 号仍在核单时生成并绑定，日结待结批次（status preparing/ready + pos_ref 口径）不变；reviewCollect 一步收款把预填改号随核单透传，改号留痕断言仍过；核单后「释放认领/拒绝」入口随状态前进自然消失（拒绝须在待核态操作，与流程定义一致），店长/老板在备餐中仍可「已在收银机撤销」。
+- **员工端文案**：核单弹窗提示改为「核单后直接传达厨房备餐，POS 开单号自动生成：X」；外卖核价提示补「同意后直接传达厨房备餐」；KDS 页脚注「备餐以已录 POS 批次为准」未动（批次仍是 POS 批次，只是改为核单时自动录入）。
+
+**② 财务页默认正式账本（`dist/client/finance.js`）**
+
+- 与日结页同口径：新增 modeInit 门禁——首屏 sync() 不带 mode 请求，服务端按餐厅营业开关返回默认账本（live 时即 live），已有的 `$('mode').value=data.mode` 回填 select 显示；用户手动切换账本后 modeInit=true，本次会话内后续请求都带其选择，不再被 select 首项（trial）重置。finance.html 的 select 首项未动（首屏值由服务端回填覆盖）。导出 CSV 链接在 render 时用回填后的 select 值，口径一致。
+
+**测试**：新增 tests/v100-review-to-kitchen-test.mjs（堂食/自提核单一次即 preparing+自动 POS 号+KDS 可见；外卖运费一致时核单直达；外卖 confirmFee 时停 reviewed/无 POS/KDS 不可见/强推 409、accept_fee 后自动进备餐且同日同渠道顺延；日结待结批次含直达单与 POS 号；finance.js 接线断言）。既有测试按新行为更新：operations（运费确认后重复录 POS 应 409、事件序列仍 8 条）、cashier（o3/o4 改核单直达断言 + 新增存量旧单录 POS 兜底用例）、g16（accept_fee 后状态 preparing + 自动 POS 号）、launch（一步推进段）、shift（认领竞态段）、v77-commerce（平台/自提/外卖三处）、v78-table-guest-notice（核单连发两段通知）、v91（结账清台链路段）。全量 tests/*.mjs 66 个全过。浏览器真实页面复验留独立验收。
+
 ### 2027-01-02 v99 页头账户位身份未决门禁（资源钉 98→99；仅 dev 线，待独立验收，未合 main）
 
 v98 独立复验的部分通过项：刷新购物车页/订单页（已登录）时内容区已正确出品牌转圈，但**顶部导航仍闪现「Sign in」按钮**再恢复 Member。本轮修复：

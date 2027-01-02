@@ -58,8 +58,8 @@ const d=buildHeader({identityReady:true,user:null});
 assert.ok(d.includes('aria-label="Sign in"'),'已决未登录应渲染 Sign in');
 assert.ok(d.includes('loginPage'),'Sign in 应带 loginPage 动作');
 
-/* 版本钉 v99 */
+/* 版本钉 v100 */
 const index=fs.readFileSync('dist/client/index.html','utf8');
-assert.ok(index.includes('data-release="99"')&&index.includes('/v99/app.js?v=99')&&index.includes('/v99/dining.js?v=99'),'index pins v99');
+assert.ok(index.includes('data-release="100"')&&index.includes('/v100/app.js?v=100')&&index.includes('/v100/dining.js?v=100'),'index pins v99');
 
 console.log('v99-header-identity-gate: ok');

@@ -749,8 +749,8 @@ function openOrderAction(o,status){
  <label>${t('员工核实的免运区域','Verified delivery zone')}<select name="zone" required>
  <option value="">${t('请选择','Choose a zone')}</option><option value="creek">${t('迪拜云溪港','Dubai Creek Harbour')}</option>
  <option value="city">${t('迪拜市内其他区域','Other Dubai city area')}</option><option value="other">${t('其他可配送区域','Other eligible area')}</option></select></label>
- <p>${t('核价后须等待顾客同意总额。','Wait for guest approval of the total before preparation.')}</p>`:''}
- ${review?`<p>${t('提交即确认已与顾客核对菜品、规格、过敏和时间。有变更请拒绝原申请，请顾客重新提交。','Submitting confirms the items, specifications, allergies and time. Decline changes and ask the guest to resubmit.')}${o.pos_suggested?' '+t('POS 开单号将自动生成：','POS no. will be auto-generated: ')+esc(o.pos_suggested):''}</p>`:
+ <p>${t('核价后须等待顾客同意总额，同意后直接传达厨房备餐。','Wait for guest approval of the total; once approved it goes straight to the kitchen.')}</p>`:''}
+ ${review?`<p>${t('提交即确认已与顾客核对菜品、规格、过敏和时间。有变更请拒绝原申请，请顾客重新提交。','Submitting confirms the items, specifications, allergies and time. Decline changes and ask the guest to resubmit.')}${o.pos_suggested?' '+t('核单后直接传达厨房备餐，POS 开单号自动生成：','On review the order goes straight to the kitchen; POS no. auto-generated: ')+esc(o.pos_suggested):' '+t('核单后直接传达厨房备餐，POS 开单号自动生成。','On review the order goes straight to the kitchen; the POS no. is auto-generated.')}</p>`:
  `<p>${t('请先在原 POS 查重，并确认本批已手工录入。','Check the original POS for duplicates and verify that this batch has been entered.')}</p>
  <label>${t('POS 开单号（自动生成）','POS no. (auto-generated)')}<input name="pos_ref" maxlength="48" required pattern="${POS_CODE}" value="${esc(o.pos_suggested||'')}" title="${t('字母数字开头，可含 - _ . /，最长 48 位','Start with a letter or digit; - _ . / allowed; max 48')}"></label>
  <p class="small">${t('系统按日期-桌号/渠道-序号自动生成，与收银机一致直接回车确认；不一致才改，改动留痕（原自动号→改后号+操作人）。','Auto-generated as date-table/channel-sequence. Press Enter if it matches the till; edits are traced (auto no. → edited no. + operator).')}</p>`}
@@ -780,7 +780,7 @@ function openOrderAction(o,status){
    const res=await api('status',x);
    if(res?.pos_ref)toast('POS '+res.pos_ref);
    succeeded=true;dialog.close();toast(t('已记录','Recorded'));
-   /* 核单后跟随到待录 POS / 待客确认，登记 POS 后跟随到备餐中。 */
+   /* v100：核单后跟随到备餐中 / 待客确认（外卖运费；顾客确认后自动进备餐）。 */
    await followQueue(o.id,status);
   }
   catch(error){form.querySelector('[role=alert]').textContent=statusError(error)}
