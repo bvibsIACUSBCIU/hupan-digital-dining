@@ -976,6 +976,17 @@ async function sendRequest(event,booking){
   S.qNote='';
   if(booking){S.bookingDraft={};go('orders',{replace:true});return}
   S.cart={};clearOrderDraft();couponList=null;persist();
+  /* v103：下单成功即把本次联系字段同步进本地资料快照——同一会话内二次
+     结账与账户页立即预填，不再等下一次 loadProfile（v101 真实页面验收
+     不通过的根因之一：快照只在登录/启动时加载，下单后不刷新）。自提单
+     没有地址字段，本地快照的已存地址保持不动，与服务端保存口径一致。 */
+  if(!manual&&(S.fulfil==='pickup'||S.fulfil==='delivery')){
+   const prev=S.contact||{},dv=S.fulfil==='delivery';
+   S.contact={name:x.name||'',phone:x.phone||'',
+    area:dv?(x.area||''):prev.area||'',building:dv?(x.building||''):prev.building||'',
+    floor:dv?(x.floor||''):prev.floor||'',unit:dv?(x.unit||''):prev.unit||''};
+   if(x.note)S.preference=x.note;
+  }
   /* v91：本单触发了自动开桌时刷新桌态，拿到新餐次 diningId，后续加单
      与购物车作用域都并入同一餐次。 */
   if(S.fulfil==='dinein'&&table&&!table.open)await readTable();

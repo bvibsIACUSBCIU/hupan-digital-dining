@@ -66,6 +66,14 @@ export async function saveGuestContact(e,userId,{name,phone,note,address}={}){
    .bind(userId,text(note,500),ts,text(name,120),text(phone,40)).run();
  }
 }
+/* v103：读回已存资料（下单联系字段缺失时服务端兜底预填用）。无行返回 null。 */
+export async function readGuestContact(e,userId){
+ await ensureGuestProfile(e);
+ const row=await e.DB.prepare('SELECT contact_name,phone,notes,addr_area,addr_building,addr_floor,addr_unit FROM guest_preferences WHERE user_id=?').bind(userId).first();
+ if(!row)return null;
+ return {name:row.contact_name||'',phone:row.phone||'',note:row.notes||'',
+  address:{area:row.addr_area||'',building:row.addr_building||'',floor:row.addr_floor||'',unit:row.addr_unit||''}};
+}
 export async function launchApi(r,e,ctx){const u=new URL(r.url),p=u.pathname;const {json,bad}=ctx;if(!e.DB)return bad('database_unavailable',503);if(r.method==='POST'&&r.headers.get('origin')!==ctx.SITE)return bad('origin',403);
  if(p==='/api/commerce/catalog'&&r.method==='GET')return json(await publicCatalog(e));
  if(p==='/api/commerce/product-image'&&r.method==='GET'){const key=u.searchParams.get('key');if(!/^[a-f0-9-]{36}\.(jpg|png|webp)$/.test(key||'')||!e.KB_FILES)return bad('not_found',404);const item=await e.KB_FILES.get('product/'+key);if(!item)return bad('not_found',404);return new Response(item.body,{headers:{'content-type':key.endsWith('.png')?'image/png':key.endsWith('.webp')?'image/webp':'image/jpeg','cache-control':'public,max-age=86400','x-content-type-options':'nosniff'}})}
@@ -96,6 +104,14 @@ export async function launchApi(r,e,ctx){const u=new URL(r.url),p=u.pathname;con
     building:addrIn&&'building' in addrIn?text(addrIn.building,90):(cur?.addr_building||''),
     floor:addrIn&&'floor' in addrIn?text(addrIn.floor,90):(cur?.addr_floor||''),
     unit:addrIn&&'unit' in addrIn?text(addrIn.unit,90):(cur?.addr_unit||'')};
+   /* v103 防整表抹空：已存的联系字段不接受被显式空值覆盖（账户页表单在
+      资料未加载完/快照过期时保存会整表发空，曾把下单自动保存的资料抹掉）；
+      真正清空只走上面的 clear_profile 专用动作。偏好备注与营销同意不受此限。 */
+   if(cur){
+    if(!merged.contact_name&&cur.contact_name)merged.contact_name=cur.contact_name;
+    if(!merged.phone&&cur.phone)merged.phone=cur.phone;
+    for(const k of ['area','building','floor','unit'])if(!addr[k]&&cur['addr_'+k])addr[k]=cur['addr_'+k];
+   }
    if(!phoneOk(merged.phone))return bad('invalid_request');
    await e.DB.prepare(`INSERT INTO guest_preferences(user_id,marketing_consent,notes,updated_at,contact_name,phone,addr_area,addr_building,addr_floor,addr_unit)
     VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET marketing_consent=excluded.marketing_consent,notes=excluded.notes,updated_at=excluded.updated_at,

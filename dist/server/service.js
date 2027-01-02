@@ -1,4 +1,4 @@
-import {menuCatalog,saveGuestContact} from './launch.js';
+import {menuCatalog,saveGuestContact,readGuestContact} from './launch.js';
 import {dubaiNow,serviceDate,currentServiceDay} from './schedule.js';
 import {deliveryQuote} from './delivery.js';
 import {checkCoupon} from './loyalty.js';
@@ -22,13 +22,13 @@ export function guestOrder(o){
  items:JSON.parse(o.items_json),feePending:!!d.pending,confirmFee:!!d.confirmFee,enRoute:!!d.driver&&!delivered_at};
 }
 /* v102 订单号改版（Beta 定版）：全店唯一一条日流水，不分渠道——每营业日
-   从 0001 开始唯一增长，三种渠道共用同一计数器。渠道字母 T=堂食 / O=外卖 /
-   P=自提只标渠道；订单号 = <字母><4位当日流水>（例 T0001、O0002、P0003），
+   从 0001 开始唯一增长，三种渠道共用同一计数器。渠道字母 T=堂食 / W=外卖 /
+   P=自提只标渠道；订单号 = <字母><4位当日流水>（例 T0001、W0002、P0003），
    长 ID = HP-YYMMDD-<字母><4位流水>（例 HP-270102-T0001），主显短号即
    <字母><4位流水> 一截（5 位）。计数器按营业日单条 UPSERT+RETURNING
    原子自增，并发不重号；订单最终未落库时流水留空号（只增不减，不回收）。
    运行时兜底：未跑迁移 0051 的老库自动补列/补表。 */
-export const ORDER_CHANNEL_LETTER={dinein:'T',delivery:'O',pickup:'P'};
+export const ORDER_CHANNEL_LETTER={dinein:'T',delivery:'W',pickup:'P'};
 export const orderShortNo=o=>o&&o.day_seq!=null&&ORDER_CHANNEL_LETTER[o.fulfil]?ORDER_CHANNEL_LETTER[o.fulfil]+String(o.day_seq).padStart(4,'0'):null;
 const daySeqReady=new WeakSet();
 export async function ensureDaySeq(e){
@@ -136,7 +136,16 @@ export async function submit(e,ctx,user,x,helpers,manual){
   if(dup)return json({order:guestOrder(dup),reused:true});
  }
  if(x.pay!=='cash'&&!(f==='delivery'&&x.pay==='card')&&!platform)return bad('invalid_payment_method');
- const dine=f==='dinein',delivery=f==='delivery',c=dine?{name:'',phone:''}:contact(x);
+ const dine=f==='dinein',delivery=f==='delivery';
+ let c=dine?{name:'',phone:''}:contact(x);
+ /* v103 服务端兜底预填：已登录顾客（非代录、非堂食）联系字段缺失/不合法时，
+    用已存资料补齐——回头客二次下单不重填也能过校验（v101 验收不通过的修复
+    之一）。已存资料也没有合格姓名/电话时维持原判定，不放宽校验本身。 */
+ let savedProfile=null;
+ if(!manual&&!dine&&!c){
+  savedProfile=await readGuestContact(e,uid).catch(()=>null);
+  if(savedProfile)c=contact({name:savedProfile.name,phone:savedProfile.phone});
+ }
  if(manual&&dine)return bad('table_scan_required',409);
  const lines=quoteItems(x.items,available,f);
  if(!c||!lines)return bad('invalid_order');
@@ -179,7 +188,14 @@ export async function submit(e,ctx,user,x,helpers,manual){
  let fee=0,address='',details=null,addrParts=null;
  if(delivery){
   if(!platform&&sub<cfg.minDeliveryFils)return bad('minimum_order',409);
-  const a=x.address,parts=['area','building','floor','unit'].map(k=>text(a?.[k],90));
+  let a=x.address;
+  let parts=['area','building','floor','unit'].map(k=>text(a?.[k],90));
+  /* v103：地址缺段时整段回落已存默认地址（与联系字段兜底同一口径）。 */
+  if(!parts.every(Boolean)&&!manual){
+   if(!savedProfile)savedProfile=await readGuestContact(e,uid).catch(()=>null);
+   const pa=savedProfile?.address;
+   if(pa&&['area','building','floor','unit'].every(k=>pa[k])){a=pa;parts=['area','building','floor','unit'].map(k=>text(pa[k],90))}
+  }
   if(!parts.every(Boolean))return bad('invalid_address');
   const q=deliveryQuote(a,sub,false,cfg.origin);
   if(!q)return bad('outside_delivery_area',409);

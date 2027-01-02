@@ -94,6 +94,9 @@ const go=(page,{replace=false,url=null}={})=>{
  const restore=pageScroll[page]||0;
  try{appRoot.scrollTop=restore;window.scrollTo(0,restore)}catch{scrollPageTop()}
  trackPage(page);syncTelegramBackButton();if(page==='orders'||page==='order')loadMyActivity()
+ /* v103：进账户页/结账页时刷新资料快照，保证预填与 Saved details 是
+    服务端最新值（下单后的本地同步之外再加一层服务端对齐）。 */
+ if((page==='member'||page==='checkout')&&S.user)loadProfile();
 };
 window.addEventListener('popstate',event=>{
  if(!event.state?.hupan){
@@ -262,10 +265,17 @@ function captureMeta(start,cid,params){
  commerceMeta={sid,source:start?'telegram_direct':params.get('from')==='tg'||window.Telegram?.WebApp?.initData?'telegram_bot':params.get('from')==='whatsapp'?'whatsapp':'web',campaign:cid&&/^[0-9a-f-]{36}$/.test(cid)?cid:null};
  commerceReady=true;commerce('event',{...commerceMeta,event:'visit'}).catch(()=>{});trackPage(S.page)
 }
-async function loadProfile(){const user=S.user;loadLoyalty();try{const r=await fetch('/api/commerce/profile');if(!r.ok)return;const j=await r.json();if(S.user!==user)return;S.consent=j.profile.marketing_consent===1;S.preference=j.profile.notes||'';const a=j.profile.address||{};S.contact={name:j.profile.contact_name||'',phone:j.profile.phone||'',area:a.area||'',building:a.building||'',floor:a.floor||'',unit:a.unit||''};
+/* v103：资料快照的新鲜度标记——loadProfile 成功后记下身份；保存/进页时
+   凭它判断快照是否可信（见 saveProfile 与 go 的刷新）。 */
+let profileLoadedFor=null;
+async function loadProfile(){const user=S.user;loadLoyalty();try{const r=await fetch('/api/commerce/profile');if(!r.ok)return;const j=await r.json();if(S.user!==user)return;profileLoadedFor=String(user.id);S.consent=j.profile.marketing_consent===1;S.preference=j.profile.notes||'';const a=j.profile.address||{};S.contact={name:j.profile.contact_name||'',phone:j.profile.phone||'',area:a.area||'',building:a.building||'',floor:a.floor||'',unit:a.unit||''};
  /* v101：资料晚到时，顾客若已停在结账页且还没碰过联系字段，补渲染一次让预填生效。 */
  if(S.page==='member')render();else if(S.page==='checkout'&&['name','phone','area','building','floor','unit','note','date','time'].every(k=>orderDraft[k]==null))render()}catch{}}
-async function saveProfile(){const yes=document.getElementById('guest-optin')?.checked===true,notes=document.getElementById('guest-preference')?.value||'';
+async function saveProfile(){
+ /* v103：快照未加载/已过期时先重新拉取并重渲染表单，再读表单值保存——
+    避免拿空表单整表覆盖服务端已存资料（服务端另有防抹空兜底）。 */
+ if(S.user&&profileLoadedFor!==String(S.user.id))await loadProfile();
+ const yes=document.getElementById('guest-optin')?.checked===true,notes=document.getElementById('guest-preference')?.value||'';
  const val=id=>document.getElementById(id)?.value||'';
  const contact={name:val('guest-contact-name'),phone:val('guest-phone'),area:val('guest-addr-area'),building:val('guest-addr-building'),floor:val('guest-addr-floor'),unit:val('guest-addr-unit')};
  try{await commerce('profile',{marketing_consent:yes,notes,contact_name:contact.name,phone:contact.phone,address:{area:contact.area,building:contact.building,floor:contact.floor,unit:contact.unit}});S.consent=yes;S.preference=notes;S.contact=contact;toast(T('Preferences saved','偏好已保存'))}catch(e){toast(commerceError(e.message))}}
@@ -426,7 +436,7 @@ async function startTelegram(){
  await resolveIdentity(web,session,true);
 }
 function loginPage(returnPage='member'){S.profileReturn=returnPage;go('login')}
-function resetGuest(){S.user=null;Q=freshQ();S.cart={};table=null;loyalty=null;S.preference="";S.contact=null;S.orders=[];S.reservations=[];activityLoaded=false;S.member=false;S.consent=false;S.bookingDraft={};S.qNote='';focusedOrder=null;reviewedOrders.clear();activityError='';clearOrderDraft();persist()}
+function resetGuest(){S.user=null;profileLoadedFor=null;Q=freshQ();S.cart={};table=null;loyalty=null;S.preference="";S.contact=null;S.orders=[];S.reservations=[];activityLoaded=false;S.member=false;S.consent=false;S.bookingDraft={};S.qNote='';focusedOrder=null;reviewedOrders.clear();activityError='';clearOrderDraft();persist()}
 async function logout(){try{const r=await fetch(S.user?.kind==='web'?'/api/web/logout':'/api/telegram/logout',{method:'POST'});if(!r.ok)throw Error();resetGuest();go('member')}catch{toast(T('Sign out failed. Try again.','退出失败，请重试。'))}}
 const pageHeading=(title,sub='')=>'<div class="titlebar"><div><h1>'+title+'</h1>'+(sub?'<p class="sub">'+sub+'</p>':'')+'</div></div>';
 function back(page){return '<button type="button" class="back" '+actionAttrs(['go',page])+'>'+icon('back')+T('Back','返回')+'</button>'}

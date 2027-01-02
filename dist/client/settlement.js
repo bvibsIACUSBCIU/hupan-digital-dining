@@ -14,7 +14,7 @@ const posCodeOk=v=>/^[A-Za-z0-9][A-Za-z0-9._/-]{0,47}$/.test(String(v||'').trim(
 const t=(zh,english)=>en?english:zh;
 const money=n=>(n/100).toFixed(2);
 /* v102：新单短号（渠道字母 + 当日全局 4 位流水，如 T0001）；历史单无 day_seq 回落全号。 */
-const orderShortNo=o=>o&&o.day_seq!=null?({dinein:'T',delivery:'O',pickup:'P'}[o.fulfil]||'')+String(o.day_seq).padStart(4,'0'):null;
+const orderShortNo=o=>o&&o.day_seq!=null?({dinein:'T',delivery:'W',pickup:'P'}[o.fulfil]||'')+String(o.day_seq).padStart(4,'0'):null;
 const paidBy=m=>m==='cash'?t('现金','Cash'):m==='other'?t('其他','Other'):t('刷卡','Card');
 function setMethod(m){
   if(!['cash','card','other'].includes(m))m='cash';

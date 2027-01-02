@@ -19,7 +19,7 @@ const money=x=>'AED '+(Number(x||0)/100).toLocaleString('en-AE',{minimumFraction
 const shortId=id=>{const m=String(id||'').match(/^HP-([0-9A-Fa-f]{8})/);return m?'HP-'+m[1].toUpperCase():String(id||'')};
 /* v102：新单主显短号（渠道字母 + 当日全局 4 位流水，如 T0001）；历史单无
    day_seq 时回落 v88 旧短码。全号只留 title/详情小字，不再打头展示。 */
-const CHANNEL_NO={dinein:'T',delivery:'O',pickup:'P'};
+const CHANNEL_NO={dinein:'T',delivery:'W',pickup:'P'};
 const shortNo=o=>o&&o.day_seq!=null&&CHANNEL_NO[o.fulfil]?CHANNEL_NO[o.fulfil]+String(o.day_seq).padStart(4,'0'):null;
 const orderNo=o=>shortNo(o)||shortId(o&&o.id);
 const date=x=>new Intl.DateTimeFormat(lang==='zh'?'zh-CN':'en-AE',{timeZone:'Asia/Dubai',dateStyle:'medium',timeStyle:'short'}).format(new Date(x));

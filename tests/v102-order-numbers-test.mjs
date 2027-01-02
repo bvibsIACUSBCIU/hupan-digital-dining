@@ -1,5 +1,5 @@
 /* v102 订单号改版（Beta 定版：全店唯一一条日流水，不分渠道）：
-   1) 同一营业日内跨渠道连续增长：堂食 T0001 → 外卖 O0002 → 自提 P0003
+   1) 同一营业日内跨渠道连续增长：堂食 T0001 → 外卖 W0002 → 自提 P0003
       （字母标渠道，数字是全局当日流水）；长 ID = HP-YYMMDD-<字母><4位流水>；
    2) 跨营业日流水重置回 0001；
    3) 并发提交流水不重号、ID 不重复；
@@ -40,11 +40,11 @@ const ADDR={area:'Creek Harbour',building:'Tower 1',floor:'3',unit:'302'};
 
 /* 单元：号段拼装 */
 assert.equal(newOrderId('2027-01-02','dinein',1),'HP-270102-T0001');
-assert.equal(newOrderId('2027-01-02','delivery',2),'HP-270102-O0002');
+assert.equal(newOrderId('2027-01-02','delivery',2),'HP-270102-W0002');
 assert.equal(orderShortNo({fulfil:'pickup',day_seq:3}),'P0003');
 assert.equal(orderShortNo({fulfil:'pickup',day_seq:null}),null);
 
-/* 1) 同日跨渠道连续：T0001 → O0002 → P0003（迪拜 2030-01-02 12:00） */
+/* 1) 同日跨渠道连续：T0001 → W0002 → P0003（迪拜 2030-01-02 12:00） */
 Date.now=()=>Date.parse('2030-01-02T08:00:00Z');
 db.prepare("INSERT INTO dining_tables(id,area,capacity,enabled,code,dining_id) VALUES ('T1','hall',4,1,'tabcode1',NULL)").run();
 let r=await order('web',{...base,key:crypto.randomUUID(),fulfil:'dinein',code:'tabcode1',expected_total_fils:12180});
@@ -54,9 +54,9 @@ assert.equal(r.data.order.day_seq,1);
 assert.equal(r.data.order.short_no,'T0001');
 r=await order('web',{...base,key:crypto.randomUUID(),fulfil:'delivery',date:'2030-01-02',time:'19:30',expected_total_fils:12180,name:'TEST D',phone:'0500000002',address:ADDR});
 assert.equal(r.status,201,'外卖提交成功：'+JSON.stringify(r.data));
-assert.equal(r.data.order.id,'HP-300102-O0002');
+assert.equal(r.data.order.id,'HP-300102-W0002');
 assert.equal(r.data.order.day_seq,2,'外卖接着堂食的全局流水，不是渠道内从 1 起');
-assert.equal(r.data.order.short_no,'O0002');
+assert.equal(r.data.order.short_no,'W0002');
 r=await pickup('tg','2030-01-02',{name:'TEST P',phone:'0500000003'});
 assert.equal(r.status,201,'自提提交成功：'+JSON.stringify(r.data));
 assert.equal(r.data.order.id,'HP-300102-P0003');
