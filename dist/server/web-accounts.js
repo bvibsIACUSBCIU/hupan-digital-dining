@@ -110,7 +110,16 @@ export async function webApi(r,e,ctx){
  if(p==='/api/web/config'&&r.method==='GET')return json({registrationOpen:await registrationOpen(e)});
  if(r.method==='POST'&&r.headers.get('origin')!==SITE)return bad('origin',403);
  let x=null;
- if(r.method==='POST'){try{x=await r.json()}catch{return bad('invalid_request')}}
+ if(r.method==='POST'){
+  /* v98 缺陷1：logout 是无请求体 POST，r.json() 对空体必抛错 → 旧写法在
+     到达 logout 处理前就 400，会话永不注销。改稳健解析：空体按 {} 处理
+     （无参接口可达处理函数）；非空但非法 JSON 仍 400，各接口自身的参数
+     校验（用户名/密码/布尔开关等）不放松。 */
+  const text=await r.text().catch(()=>null);
+  if(text===null)return bad('invalid_request');
+  if(!text.trim())x={};
+  else{try{x=JSON.parse(text)}catch{return bad('invalid_request')}}
+ }
 
  if(p==='/api/web/register'&&r.method==='POST'){
   if(!await registrationOpen(e))return bad('registration_closed',403);

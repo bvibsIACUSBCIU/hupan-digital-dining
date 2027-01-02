@@ -10,6 +10,10 @@ if(!tableCode){
 }
 let bindTableDraft='';
 let manual=false,manualId=null,table=null,tableLoading=false,tableEnded=false;
+/* v98 缺陷2：查桌在途请求与最近一次查桌失败类型。readTable 并发调用并入
+   同一请求；bindTable 靠 tableLoadError 区分「桌码无效」（not_found/
+   invalid）与「瞬时失败」（网络/服务端），后者不得误报桌码无效。 */
+let tableLoad=null,tableLoadError=null;
 let catalogReady=false,catalogLoading=false,catalogError=false,catalogRequest=null,working=false,invoice=null;
 let catalogFetchedAt=0,catalogSlow=false;
 let catalogSource='none';
@@ -73,6 +77,13 @@ const payableFils=()=>{const base=cartTotal()-couponDiscount();return base+vatFi
 const vatLabel=()=>'VAT '+((launchCfg.vatRateBps||0)/100)+'%';
 const warning=()=>!catalogReady||referenceCatalog()?'':launchCfg.paused?'<p class="notice">'+T('Requests are paused. Please contact the restaurant.','新申请已暂停，请联系餐厅。')+'</p>':liveMode()?'':'<p class="notice">'+T('Trial only. No food will be prepared and no payment taken.','试运营演练，不实际出餐或收款。')+'</p>';
 async function readTable(){
+ /* 已有查桌在途时并入同一请求：并发调用方（身份解析、登录、绑桌）都等
+    同一次查桌落定，避免后到者读到未落定的中间状态。 */
+ if(tableLoad)return tableLoad;
+ tableLoad=loadTable();
+ try{await tableLoad}finally{tableLoad=null}
+}
+async function loadTable(){
  if(new URLSearchParams(location.search).get('staff')==='1'&&!tableCode){
   const staff=await fetchTimeout('/api/staff/me',{},8000,r=>r.ok?r.json():null);
   manual=!!staff?.permissions.includes('manage_orders');
@@ -82,7 +93,7 @@ async function readTable(){
  }
  if(!tableCode||tableLoading)return;
  const code=tableCode,previous=table?.diningId;
- tableLoading=true;
+ tableLoading=true;tableLoadError=null;
  try{
   const current=await commerce('table?code='+encodeURIComponent(code));
   if(code!==tableCode)return;
@@ -91,9 +102,12 @@ async function readTable(){
    table=current;
    if(!previous&&table.open&&qtyTotal())persist();
   }
- }catch(e){if(code===tableCode&&(!previous||['table_not_found','invalid_table_code'].includes(e.message))){
+ }catch(e){
+  if(code===tableCode)tableLoadError=e?.message||'request_failed';
+  if(code===tableCode&&(!previous||['table_not_found','invalid_table_code'].includes(e.message))){
   if(previous)endTable();else table=null;
- }}
+  }
+ }
  finally{tableLoading=false}
 }
 function endTable(){
@@ -225,9 +239,19 @@ async function bindTable(raw){
  try{
   const url=new URL(location.href);url.searchParams.set('table',code);history.replaceState(history.state,'',url);
  }catch{}
- render();
- await readTable();
+ /* v98 缺陷2 根因修复：旧顺序先 render() 后 readTable()，渲染时 tableLoading
+    还是 false、table 为 null，tableInfo 直接落进「桌码暂不可用」分支，假
+    横幅停留整个首次查桌时长（慢网下即验收所见「首次必现误报」）。改为先
+    启动查桌（同步置 tableLoading=true）再渲染，与 refreshTable 同口径，
+    等待期只显示转圈。 */
+ const request=readTable();render();await request;
  if(!table){
+  /* 瞬时失败（网络/服务端异常）≠桌码无效：保留桌码，横幅如实显示暂不可用
+     并带「刷新桌台」，不清除桌码、不误报无效。 */
+  if(tableLoadError&&!['table_not_found','invalid_table_code'].includes(tableLoadError)){
+   render();
+   return toast(T('Could not confirm your table just now. Tap “Refresh table” to retry.','暂时无法确认桌台，请点「刷新桌台」重试。'));
+  }
   tableCode=null;
   try{
    const url=new URL(location.href);url.searchParams.delete('table');history.replaceState(history.state,'',url);
@@ -684,11 +708,13 @@ function checkout(){
  const delivery=S.fulfil==='delivery',dine=S.fulfil==='dinein',d=orderDraft;
  const intro=pageHeading(T('Confirm order','确认订单'),fulfilLabel(S.fulfil))+tableInfo()+serviceNotice()+catalogNotice()+
  btn(T('Continue choosing dishes','继续选菜'),['go','menu'],'outline')+
- (qtyTotal()&&catalogReady?'<section class="panel">'+cartRows()+'</section>':catalogReady&&!qtyTotal()?'<p>'+T('Your basket is empty.','购物车为空。')+'</p>':'')+
+ (qtyTotal()&&catalogReady?'<section class="panel">'+cartRows()+'</section>':catalogReady&&!qtyTotal()&&(identityReady||manual)?'<p>'+T('Your basket is empty.','购物车为空。')+'</p>':'')+
  (qtyTotal()&&catalogReady&&!referenceCatalog()?totalsBlock():'')+
  '<p class="notice order-error" role="alert" tabindex="-1" '+(orderError?'':'hidden')+'>'+E(orderError)+'</p>';
- if(!qtyTotal()||referenceCatalog())return intro;
+ /* v98 观察项3：身份未决（含购物车尚未恢复）时先出转圈，不先报空购物车；
+    门禁前移到空车早返回之前，与 reserve 页同口径。 */
  if(!identityReady&&!manual)return intro+telegramSignInNotice();
+ if(!qtyTotal()||referenceCatalog())return intro;
  const login=!S.user&&!manual?telegramSignInNotice()+'<p>'+T('Sign in to submit. Your basket will be here when you return.','登录后即可提交，已选菜品会保留。')+'</p>'+signIn('cart'):'';
  if(!catalogReady||catalogLoading)return intro+login;
  if(S.fulfil==='dinein'&&!tableCode)return intro+'<p>'+T('Bind your table to submit. Your selected dishes will be kept.','提交前请先绑定桌台，已选菜品会保留。')+'</p>'+btn(T('Bind table','绑定桌台'),'openBindSheet')+login;
@@ -1030,7 +1056,8 @@ function orderTimeline(o){
  }).join('')+'</ol>';
 }
 function orderPage(){
- if(!S.user)return signIn('orders');
+ /* v98 观察项3（v95 P1 同类）：身份未决时先出转圈，不先闪登录按钮。 */
+ if(!S.user)return identityReady?signIn('orders'):back('orders')+pageHeading(T('Order status','订单进度'))+telegramSignInNotice();
  const i=S.orders.findIndex(o=>o.id===focusedOrder),o=S.orders[i];
  return back('orders')+pageHeading(T('Order status','订单进度'))+
   '<p class="small auto-refresh-note">'+T('Status refreshes automatically every 10 seconds.','状态每 10 秒自动刷新。')+'</p>'+
@@ -1041,7 +1068,8 @@ function orderPage(){
 const needsAction=o=>!!o.cancel_requested_at||!!(o.confirmFee&&o.status==='reviewed');
 const isTerminal=o=>['completed','cancelled','rejected'].includes(o.status);
 function ordersPage(){
- if(!S.user)return signIn('orders');
+ /* v98 观察项3（v95 P1 同类）：身份未决时先出转圈，不先闪登录按钮。 */
+ if(!S.user)return identityReady?signIn('orders'):pageHeading(T('My orders & bookings','我的订单与预约'))+telegramSignInNotice();
  const orderRows=S.orders.map((o,i)=>({o,i,type:'order'})),reservationRows=S.reservations.map((o,i)=>({o,i,type:'reservation'}));
  const rank=r=>needsAction(r.o)?0:!isTerminal(r.o)?1:2;
  const rows=[...orderRows,...reservationRows].sort((a,b)=>rank(a)-rank(b));

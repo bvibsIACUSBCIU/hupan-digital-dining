@@ -9,6 +9,15 @@
 
 ## 本次 AI 维护更新
 
+### 2027-01-02 v98 v97 验收缺陷修复：绑桌误报横幅 + 网页账户退出登录 400 + 身份未决门禁（资源钉 97→98；仅 dev 线，待独立验收，未合 main）
+
+v97 独立验收发现两缺陷与一同类观察项，本轮在 v97 基线（b24f3be）上修复：
+
+- **缺陷2（第一优先，Beta 点名）手动绑桌首次必现误报横幅——根因已定位**：`bindTable()` 旧顺序先 `render()` 后 `readTable()`，渲染时 `tableLoading` 仍为 false、`table` 刚被置 null，`tableInfo()` 直接落进「桌码暂不可用」分支；这帧假横幅停留整个首次查桌时长（慢网/云浏览器下即验收所见「4/4 必现」，点「刷新桌台」时查桌已落定便显得是刷新修好）。复现证据：提取真实客户端函数 + 本地真实 Worker 请求链的帧级记录——修前首帧 UNAVAILABLE、次帧 BOUND；查桌延迟 600ms 时假横幅全程在屏。**修法**：绑桌改为先启动查桌再渲染（`const request=readTable();render();await request;`，与 `refreshTable` 既有口径一致），等待期只显示转圈；`readTable` 增加在途请求并入（并发调用等同一次查桌落定）与结果记录 `tableLoadError`。**同缺陷第二面**：`readTable` 旧实现吞掉非 `table_not_found` 的错误，`bindTable` 无法区分「桌码无效」与「瞬时失败」，首次查桌遇网络失败/500 时会把有效桌码误判无效并清码——修后瞬时失败保留桌码、横幅如实显示暂不可用并带「刷新桌台」、toast 提示重试；真实无效桌码仍走原无效分支（清码 + 弹层常驻错误行，v95 P3 口径不回归，回归测试场景 F 覆盖）。
+- **缺陷1 网页账户退出登录必失败**：`web-accounts.js` 对所有 `/api/web/` POST 先 `r.json()` 解析请求体，客户端 logout 是无体 POST，空体解析必抛错 → 到达 logout 处理前已 400，会话永不注销。改稳健解析：先读文本，空体按 `{}` 处理（无参接口可达处理函数），非空非法 JSON 仍 400 `invalid_request`，各接口自身参数校验不放松（register 空体落 `invalid_username`、login 空体落 `invalid_credentials`、registration 缺 boolean 仍 `invalid_request`，均有测试锁定）。
+- **观察项3（v95 P1 同类）身份未决闪未登录态**：`ordersPage()`/`orderPage()` 的 `if(!S.user)return signIn('orders')` 无 `identityReady` 门禁，刷新时身份未决即先闪「Sign in」——补门禁（未决时先出品牌转圈，与 checkout/reserve 同口径）；`checkout()` 的身份门禁前移到空车早返回之前，且空购物车文案在身份未决时不渲染（购物车尚未恢复，不得先报空）。
+- **测试**：tests/web-accounts-test.mjs 新增无体 POST logout 闭环（200 + 清 Cookie + 旧会话已注销）与解析校验用例；新增 tests/v98-table-bind-state-test.mjs（帧级行为断言：慢查桌首帧转圈且落定前无误报、瞬时失败保码可刷新恢复、无效码原分支；观察项3 源码级门禁断言沿 bind-sheet-test 先例）。全量 tests 通过。浏览器真实页面复验留独立验收。
+
 ### 2027-01-02 v97 网页账户体系（用户名+密码）：与 Telegram 登录并存（资源钉 96→97；仅 dev 线，待 Beta 验收，未合 main）
 
 Beta 2027-01-02 契约（`~/workspace/proactivity/hupan-web-accounts-contract-2027-01-02.md`）：为多用户全流程测试前置，浏览器可用用户名+密码注册/登录，店长可分配管理权限，管理端可关闭注册。实现要点：

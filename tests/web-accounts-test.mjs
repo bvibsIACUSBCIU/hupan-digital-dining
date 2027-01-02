@@ -91,4 +91,27 @@ assert.equal((await call('/api/web/login',{username:'bob2027',password:'secret-2
 const out=await call('/api/web/logout',{},login.guest);assert.equal(out.status,200);
 assert.ok(out.cookies.some(c=>c.startsWith('hp_tg=;'))&&out.cookies.some(c=>c.startsWith('hp_staff_session=;')));
 
+// v98 缺陷1：无请求体 POST logout（浏览器 logout() 的真实形态：fetch POST 无 body）
+// 必须到达处理函数并注销会话——旧实现先 r.json() 解析空体必抛错、400 且会话不注销。
+const rawPost=async(path,{body,cookie=''}={})=>{
+ const r=await webApi(new Request(SITE+path,{method:'POST',headers:{origin:SITE,cookie,...(body===undefined?{}:{'content-type':'application/json'})},...(body===undefined?{}:{body})}),e,ctx);
+ const cookies=r.headers.getSetCookie?r.headers.getSetCookie():[r.headers.get('set-cookie')].filter(Boolean);
+ return {status:r.status,data:await r.json().catch(()=>null),cookies};
+};
+const login2=await call('/api/web/login',{username:'alice01',password:'secret-1'});assert.equal(login2.status,200);
+const outBare=await rawPost('/api/web/logout',{cookie:login2.guest});
+assert.equal(outBare.status,200,'无体 logout 应 200（旧行为 400 invalid_request）');
+assert.equal(outBare.data.ok,true);
+assert.ok(outBare.cookies.some(c=>c.startsWith('hp_tg=;')),'无体 logout 清顾客 Cookie');
+assert.equal(await guestSession(reqWith(login2.guest),e),null,'无体 logout 后旧会话已注销');
+// 非空非法 JSON 仍 400 invalid_request；空体到达各接口自身的参数校验（不放松校验）
+const badJson=await rawPost('/api/web/login',{body:'{oops'});
+assert.equal(badJson.status,400);assert.equal(badJson.data.error,'invalid_request','非法 JSON 仍拒绝');
+const emptyReg=await rawPost('/api/web/register');
+assert.equal(emptyReg.status,400);assert.equal(emptyReg.data.error,'invalid_username','空体应到达 register 参数校验而非 invalid_request');
+const emptyLogin=await rawPost('/api/web/login');
+assert.equal(emptyLogin.status,401);assert.equal(emptyLogin.data.error,'invalid_credentials','空体 login 走凭据校验');
+const emptySwitch=await rawPost('/api/web/admin/registration',{body:'{}',cookie:ownerCookie});
+assert.equal(emptySwitch.status,400);assert.equal(emptySwitch.data.error,'invalid_request','registration 的 open 必须 boolean 校验保留');
+
 console.log('web-accounts: ok');
