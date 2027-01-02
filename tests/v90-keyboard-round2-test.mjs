@@ -48,6 +48,6 @@ assert(!app.includes('#home-signature'),'signature section stays removed');
 assert(app.includes('drawNav(S.page)'),'nav still drawn at boot');
 
 /* 资源钉 = 90 */
-assert(index.includes('data-release="98"')&&index.includes('/v98/app.js?v=98'),'index pins v98');
+assert(index.includes('data-release="99"')&&index.includes('/v99/app.js?v=99'),'index pins v99');
 
 console.log('v91 keyboard round-2: PASS');

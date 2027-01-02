@@ -659,11 +659,19 @@ function render(){
  drawNav(page);
  syncKeyboardViewport();
  const header=appRoot.querySelector('header'),main=appRoot.querySelector('main');
+ /* v99：页头账户位与内容区同口径等身份判定（identityReady）。此前只看
+    S.user，刷新时身份未决（S.user 暂为 null）先渲染「Sign in」，判定完成
+    才换成 Member——已登录顾客每次刷新都会闪一下登录入口（v98 复验实测）。
+    未决期间渲染同尺寸中性占位（小转圈、无动作），判定后才按结果渲染
+    Member / Sign in。 */
+ const accountTool=identityReady?
+  '<button type="button" class="tool" '+actionAttrs(S.user?['go','member']:['loginPage','member'])+' aria-label="'+(S.user?T('Member','会员'):T('Sign in','登录'))+'">'+icon('user')+'</button>':
+  '<button type="button" class="tool" disabled aria-label="'+T('Loading','加载中')+'"><span class="hp-spinner hp-spinner-sm" aria-hidden="true"></span></button>';
  setMarkup(header,'<button type="button" class="brand" '+actionAttrs(['go','home'])+'><img class="brand-logo" src="/assets/logo.png" alt="HU PAN 湖畔"><span class="brand-word"><b>HU PAN</b><small>DUBAI</small></span></button>'+
   '<div class="tools"><button type="button" class="tool lang" '+actionAttrs('language')+' aria-label="Change language">'+T('中文','EN')+'</button>'+
   '<button type="button" class="tool" '+actionAttrs(['go','orders'])+' aria-label="'+T('Orders','订单')+'">'+icon('order')+'</button>'+
   '<button type="button" class="tool" data-basket-entry '+actionAttrs(['go','cart'])+' aria-label="'+T('Basket','购物车')+'">'+icon('bag')+(qtyTotal()?'<em>'+qtyTotal()+'</em>':'')+'</button>'+
-  '<button type="button" class="tool" '+actionAttrs(S.user?['go','member']:['loginPage','member'])+' aria-label="'+(S.user?T('Member','会员'):T('Sign in','登录'))+'">'+icon('user')+'</button></div>');
+  accountTool+'</div>');
  const narrow=['cart','checkout','sandbox','reserve','login','member','ai','orders','order'].includes(page);
  main.className=page==='home'?'':'main'+(narrow?' narrow':'');
  if(page==='menu'){

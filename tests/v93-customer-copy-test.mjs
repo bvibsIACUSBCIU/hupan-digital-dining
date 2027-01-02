@@ -30,7 +30,7 @@ assert.ok(diningJs.includes("submitted:T('Awaiting confirmation','待餐厅确�
 assert.ok(diningJs.includes("preparing:T('Preparing','备餐中')"), 'preparing 只说「备餐中」');
 
 /* 4) 资源钉 = 95 */
-assert.ok(index.includes('data-release="98"') && index.includes('/v98/app.js?v=98') && index.includes('/v98/dining.js?v=98'), 'index pins v98');
+assert.ok(index.includes('data-release="99"') && index.includes('/v99/app.js?v=99') && index.includes('/v99/dining.js?v=99'), 'index pins v99');
 
 /* 5) v94 收尾（Beta 2027-01-01 00:36 拍板）：「员工核单/核准/员工确认」统一改「餐厅确认」，
    顾客端（含青瓷事实回复）不得再出现员工核单类表述，信息不丢。 */

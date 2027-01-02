@@ -106,8 +106,8 @@ function loginPage(){}
  const emptyAt=diningSrc.indexOf('if(!qtyTotal()||referenceCatalog())return intro;');
  assert.ok(gateAt>=0&&emptyAt>=0&&gateAt<emptyAt,'checkout 身份门禁应在空车早返回之前');
 
- /* 版本钉 v98 */
+ /* 版本钉 v99 */
  const index=fs.readFileSync('dist/client/index.html','utf8');
- assert.ok(index.includes('data-release="98"')&&index.includes('/v98/app.js?v=98')&&index.includes('/v98/dining.js?v=98'),'index pins v98');
+ assert.ok(index.includes('data-release="99"')&&index.includes('/v99/app.js?v=99')&&index.includes('/v99/dining.js?v=99'),'index pins v99');
 }finally{console.log=realLog}
 console.log('v98-table-bind-state: ok');

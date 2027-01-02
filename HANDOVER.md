@@ -9,6 +9,15 @@
 
 ## 本次 AI 维护更新
 
+### 2027-01-02 v99 页头账户位身份未决门禁（资源钉 98→99；仅 dev 线，待独立验收，未合 main）
+
+v98 独立复验的部分通过项：刷新购物车页/订单页（已登录）时内容区已正确出品牌转圈，但**顶部导航仍闪现「Sign in」按钮**再恢复 Member。本轮修复：
+
+- **根因**：`dist/client/app.js` 的 `render()` 页头账户按钮只看 `S.user`、不看 `identityReady`；刷新时身份未决期间 `S.user` 暂为 null，先渲染登录入口，`resolveIdentity()` 判定完成重渲染才换成 Member。内容区在 v95/v98 已有 `identityReady` 门禁，页头漏了同一口径。
+- **修法**：页头账户位先算 `accountTool`——`identityReady` 为 false 时渲染同尺寸（`.tool` 42px 圆位）中性占位：`hp-spinner hp-spinner-sm` 小转圈 + `disabled` + 无 `data-action`；判定完成后才按结果渲染 Member（`go/member`）或 Sign in（`loginPage/member`）。未用隐藏整页头的方式处理，品牌/语言/订单/购物篮各位不受影响。自动重试身份（`retryTelegramSignIn` 置 `identityReady=false`）期间同理显示占位，不再闪登录入口。
+- **测试**：新增 tests/v99-header-identity-gate-test.mjs——提取 `render()` 页头构建片段（真实源码）在 VM 中以四种状态执行并断言产出 HTML：未决+已登录、未决+未登录均不得出现 Sign in/loginPage 且须为转圈占位；已决+已登录为 Member；已决+未登录才出现 Sign in。全量 tests 通过。浏览器真实页面复验留独立验收。
+- **同批核查（观察项，无代码改动）**：「Leave table...」展开后无离开按钮——实为观察遗漏。入口在菜单页绑桌信息卡下方：`<details>` 摘要文案为「Leave table and start a new order / 离开桌台并新开一单」，展开后是「到店自提 / 配送」两个模式按钮；点任一按钮弹出应用内确认「离开当前桌台并新开一单？本次已选菜品将清空。」，确认后 `switchService()` 清桌码、去掉 URL 的 `?table=`、清购物车并切换模式——这是产品内唯一的离桌路径（设计上无「只解绑、停留堂食」按钮；桌台已开台时桌卡另有文案「更换桌台请联系服务员」）。按钮经全局 `data-action` 委托走 `channel` 动作，CSS 无隐藏，功能正常，故本轮不动。
+
 ### 2027-01-02 v98 v97 验收缺陷修复：绑桌误报横幅 + 网页账户退出登录 400 + 身份未决门禁（资源钉 97→98；仅 dev 线，待独立验收，未合 main）
 
 v97 独立验收发现两缺陷与一同类观察项，本轮在 v97 基线（b24f3be）上修复：
