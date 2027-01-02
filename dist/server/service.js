@@ -18,9 +18,36 @@ export async function cancelPending(e,type,id){await ensureCancelTable(e);return
 export function guestOrder(o){
  const {id,status,fulfil,source,preferred_time,subtotal_fils,fee_fils,total_fils,payment_method,payment_status,created_at,updated_at,staff_note,mode,reservation_id,discount_fils,coupon_code,table_id,pickup_date,delivered_at,cancel_requested_at,vat_fils,vat_rate_bps,pricing_version,external_order_id}=o;
  const d=dispatch(o);
- return {id,status,source:source||null,cancel_requested_at:cancel_requested_at||null,fulfil,preferred_time,subtotal_fils,fee_fils,total_fils,vat_fils:vat_fils||0,vat_rate_bps:vat_rate_bps||0,pricing_version:pricing_version||'legacy',external_order_id:external_order_id||null,external_paid:!!o.external_paid,payment_method,payment_status,created_at,updated_at,staff_note,mode,reservation_id,discount_fils,coupon_code,table_id,pickup_date,delivered_at,
+ return {id,day_seq:o.day_seq??null,short_no:orderShortNo(o),status,source:source||null,cancel_requested_at:cancel_requested_at||null,fulfil,preferred_time,subtotal_fils,fee_fils,total_fils,vat_fils:vat_fils||0,vat_rate_bps:vat_rate_bps||0,pricing_version:pricing_version||'legacy',external_order_id:external_order_id||null,external_paid:!!o.external_paid,payment_method,payment_status,created_at,updated_at,staff_note,mode,reservation_id,discount_fils,coupon_code,table_id,pickup_date,delivered_at,
  items:JSON.parse(o.items_json),feePending:!!d.pending,confirmFee:!!d.confirmFee,enRoute:!!d.driver&&!delivered_at};
 }
+/* v102 订单号改版（Beta 定版）：全店唯一一条日流水，不分渠道——每营业日
+   从 0001 开始唯一增长，三种渠道共用同一计数器。渠道字母 T=堂食 / O=外卖 /
+   P=自提只标渠道；订单号 = <字母><4位当日流水>（例 T0001、O0002、P0003），
+   长 ID = HP-YYMMDD-<字母><4位流水>（例 HP-270102-T0001），主显短号即
+   <字母><4位流水> 一截（5 位）。计数器按营业日单条 UPSERT+RETURNING
+   原子自增，并发不重号；订单最终未落库时流水留空号（只增不减，不回收）。
+   运行时兜底：未跑迁移 0051 的老库自动补列/补表。 */
+export const ORDER_CHANNEL_LETTER={dinein:'T',delivery:'O',pickup:'P'};
+export const orderShortNo=o=>o&&o.day_seq!=null&&ORDER_CHANNEL_LETTER[o.fulfil]?ORDER_CHANNEL_LETTER[o.fulfil]+String(o.day_seq).padStart(4,'0'):null;
+const daySeqReady=new WeakSet();
+export async function ensureDaySeq(e){
+ if(daySeqReady.has(e.DB))return;
+ const cols=await e.DB.prepare("SELECT name FROM pragma_table_info('guest_orders')").all();
+ if(!(cols.results||[]).some(c=>c.name==='day_seq'))
+  await e.DB.prepare('ALTER TABLE guest_orders ADD COLUMN day_seq INTEGER').run();
+ await e.DB.prepare('CREATE TABLE IF NOT EXISTS order_day_counters (day TEXT PRIMARY KEY,last_seq INTEGER NOT NULL)').run();
+ await e.DB.prepare('CREATE INDEX IF NOT EXISTS idx_guest_orders_day_seq ON guest_orders (service_day, day_seq)').run();
+ daySeqReady.add(e.DB);
+}
+export async function allocateDaySeq(e,day){
+ await ensureDaySeq(e);
+ const row=await e.DB.prepare('INSERT INTO order_day_counters(day,last_seq) VALUES(?,1) ON CONFLICT(day) DO UPDATE SET last_seq=last_seq+1 RETURNING last_seq').bind(day).first();
+ if(row&&Number.isInteger(row.last_seq))return row.last_seq;
+ const cur=await e.DB.prepare('SELECT last_seq FROM order_day_counters WHERE day=?').bind(day).first();
+ return cur?.last_seq;
+}
+export const newOrderId=(serviceDay,fulfil,seq)=>'HP-'+serviceDay.slice(2,4)+serviceDay.slice(5,7)+serviceDay.slice(8,10)+'-'+(ORDER_CHANNEL_LETTER[fulfil]||'T')+String(seq).padStart(4,'0');
 /* v53 收银一步化：POS 开单号自动生成 日期(MMDD)-桌号/渠道-序号，如 1229-03-01；
    自提 PK、外卖 DL。序号按同营业日同前缀已用开单号最大值+1，冲突时服务端顺延，
    收银员改号留痕（operation_events pos_ref_changed：原自动号→改后号+操作人）。 */
@@ -175,8 +202,12 @@ export async function submit(e,ctx,user,x,helpers,manual){
   if(!opened)return bad('table_closed',409);
   table={id:opened.id,dining_id:opened.diningId};
  }
- const m=meta(x),id='HP-'+crypto.randomUUID().toUpperCase(),now=Date.now();
- const record={id,user_id:uid,client_key:x.key,telegram_name:manual?'':text(user.name,120),telegram_username:manual?'':text(user.username,64),
+ const m=meta(x);
+ /* v102：先原子分配当日全局流水再拼新长 ID；流水在全部校验通过、真正
+    入账前才分配，失败的提交不占号（并发同 key 竞态落败一方会留空号，可接受）。 */
+ const daySeq=await allocateDaySeq(e,serviceDay);
+ const id=newOrderId(serviceDay,f,daySeq),now=Date.now();
+ const record={id,day_seq:daySeq,user_id:uid,client_key:x.key,telegram_name:manual?'':text(user.name,120),telegram_username:manual?'':text(user.username,64),
  contact_name:c.name,phone:c.phone,fulfil:f,address,preferred_time:time,notes:text(x.note,800),items_json:JSON.stringify(lines),subtotal_fils:totals.subtotal_fils,fee_fils:totals.fee_fils,total_fils:totals.total_fils,payment_method:x.pay,
  vat_fils:totals.vat_fils,vat_rate_bps:totals.vat_rate_bps,pricing_version:totals.pricing_version,
  external_order_id:externalId||null,external_paid:externalPaid?1:0,payment_status:externalPaid?'collected':'not_collected',
@@ -338,8 +369,18 @@ export async function changeOrder(e,ctx,user,x,guest=false){
     const digits=s=>String(s||'').replace(/\D/g,'');
     const pv=digits(x.phone_verify);
     const byNumber=text(x.orderNumber,60).toUpperCase()===o.id;
+    /* v102 短号核验：顾客出示短号（如 P0003，渠道字母须与本单渠道一致；
+       只输数字时按本单当日流水比对）与本单当日流水一致即可，范围限
+       当前营业日——跨日同号不会误交到隔夜未取的同号单；完整长 ID
+       与手机号后 4 位口径不变。 */
+    const shortMatch=text(x.orderNumber,60).toUpperCase().replace(/[\s-]/g,'').match(/^([A-Z])?(\d{1,4})$/);
+    let byShort=false;
+    if(o.day_seq!=null&&shortMatch&&(!shortMatch[1]||shortMatch[1]===ORDER_CHANNEL_LETTER[o.fulfil])&&Number.parseInt(shortMatch[2],10)===o.day_seq){
+     const today=await currentServiceDay(e).catch(()=>null)||dubaiNow().date;
+     byShort=o.service_day===today;
+    }
     const byPhone=pv.length>=4&&digits(o.phone).slice(-4)===pv.slice(-4);
-    if(!byNumber&&!byPhone)return bad('order_number_required',409);
+    if(!byNumber&&!byShort&&!byPhone)return bad('order_number_required',409);
    }
    if(o.fulfil==='delivery')set.dispatch_json=JSON.stringify({...d,proof:text(x.proof,100)});
    set.delivered_at=set.updated_at;

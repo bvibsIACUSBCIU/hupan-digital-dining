@@ -108,6 +108,6 @@ function loginPage(){}
 
  /* 版本钉 v100 */
  const index=fs.readFileSync('dist/client/index.html','utf8');
- assert.ok(index.includes('data-release="101"')&&index.includes('/v101/app.js?v=101')&&index.includes('/v101/dining.js?v=101'),'index pins v99');
+ assert.ok(index.includes('data-release="102"')&&index.includes('/v102/app.js?v=102')&&index.includes('/v102/dining.js?v=102'),'index pins v99');
 }finally{console.log=realLog}
 console.log('v98-table-bind-state: ok');

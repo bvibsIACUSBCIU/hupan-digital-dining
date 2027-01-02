@@ -20,7 +20,7 @@ assert(!/\.hp-queue-layout\{grid-template-columns/.test(admin),'bare two-col tem
 assert(ui.includes("layout.classList.add('hp-detail-on')")&&ui.includes("classList.remove('hp-detail-on')"),'renderDetail/closeDetail toggle .hp-detail-on');
 
 assert(ui.includes('const shortId='),'shortId helper exists');
-assert(ui.includes('title="${esc(o.id)}"')&&ui.includes('${esc(shortId(o.id))}'),'card title uses shortId with full id in title');
+assert(ui.includes('title="${esc(o.id)}"')&&ui.includes('${esc(orderNo(o))}'),'card title uses orderNo (v102 short no, legacy shortId fallback) with full id in title');
 assert(ui.includes('class="hp-latest-id" title="'),'cockpit latest rows use shortId with full id in title');
 
 assert(admin.includes('.entry-card .hp-tag{flex:none;white-space:nowrap}'),'queue card tags must not be squeezed');

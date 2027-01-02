@@ -13,6 +13,8 @@ let preselectDone=false;
 const posCodeOk=v=>/^[A-Za-z0-9][A-Za-z0-9._/-]{0,47}$/.test(String(v||'').trim());
 const t=(zh,english)=>en?english:zh;
 const money=n=>(n/100).toFixed(2);
+/* v102：新单短号（渠道字母 + 当日全局 4 位流水，如 T0001）；历史单无 day_seq 回落全号。 */
+const orderShortNo=o=>o&&o.day_seq!=null?({dinein:'T',delivery:'O',pickup:'P'}[o.fulfil]||'')+String(o.day_seq).padStart(4,'0'):null;
 const paidBy=m=>m==='cash'?t('现金','Cash'):m==='other'?t('其他','Other'):t('刷卡','Card');
 function setMethod(m){
   if(!['cash','card','other'].includes(m))m='cash';
@@ -126,7 +128,7 @@ function renderBatches(selected){
     check.checked=selected.has(order.id);
     const title=order.fulfil==='dinein'?t('桌 ','Table ')+(order.table_id||'—'):
       order.fulfil==='pickup'?t('自提','Pickup'):t('外卖','Delivery');
-    meta.append(el('strong',title+' · POS '+(order.pos_ref||'—')),el('small',order.id+' · '+(order.status==='ready'?t('已备妥','Ready'):t('备餐中','Preparing'))));
+    meta.append(el('strong',title+' · POS '+(order.pos_ref||'—')),el('small',(orderShortNo(order)||order.id)+' · '+(order.status==='ready'?t('已备妥','Ready'):t('备餐中','Preparing'))));
     label.dataset.orderId=order.id;label.append(check,meta,el('b',money(order.total_fils)));
     $('batches').append(label);
   }
@@ -458,8 +460,8 @@ sync();
  $('search').addEventListener('keydown',e=>{
   if(e.key!=='Enter')return;e.preventDefault();
   const q=$('search').value.trim().toLowerCase();if(!q||!book)return;
-  const hit=book.orders.find(o=>!o.ticket_id&&[o.id,o.table_id,o.pos_ref].some(v=>String(v||'').toLowerCase()===q))
-   ||book.orders.find(o=>!o.ticket_id&&[o.id,o.table_id,o.pos_ref].some(v=>String(v||'').toLowerCase().includes(q)));
+  const hit=book.orders.find(o=>!o.ticket_id&&[o.id,o.table_id,o.pos_ref,orderShortNo(o)].some(v=>String(v||'').toLowerCase()===q))
+   ||book.orders.find(o=>!o.ticket_id&&[o.id,o.table_id,o.pos_ref,orderShortNo(o)].some(v=>String(v||'').toLowerCase().includes(q)));
   if(!hit){notice(t('未找到待结批次','No open batch matches'),true);return}
   document.querySelectorAll('#batches input[type=checkbox]').forEach(c=>c.checked=c.value===hit.id);
   $('amount').dataset.auto='';$('ticket').dataset.auto='';$('amount').value='';$('ticket').value='';

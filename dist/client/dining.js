@@ -1044,7 +1044,7 @@ function requestCard(o,i,type,detail){
  return `<article class="panel request">
  <h3>${o.fulfil?fulfilLabel(o.fulfil):T('Booking','预约')}</h3>
  ${status?'<p class="status-banner status-'+E(o.status)+'"><strong>'+E(status)+'</strong></p>':''}
- <p class="order-number">${o.mode==='live'?'':T('Trial · ','演练 · ')}${o.table_id?T('Table ','桌号 ')+E(o.table_id)+' · ':''}<span title="${E(o.id)}">${E(shortOrderId(o.id))}</span> <button type="button" class="copy-id" data-copy-id="${E(o.id)}" aria-label="${T('Copy order number','复制订单号')}">⧉</button></p>
+ <p class="order-number">${o.mode==='live'?'':T('Trial · ','演练 · ')}${o.table_id?T('Table ','桌号 ')+E(o.table_id)+' · ':''}<span title="${E(o.id)}">${E(o.short_no||shortOrderId(o.id))}</span> <button type="button" class="copy-id" data-copy-id="${E(o.short_no||o.id)}" aria-label="${T('Copy order number','复制订单号')}">⧉</button></p>
  ${detail&&o.fulfil?'<p class="small">'+T('Full order no. ','完整订单号 ')+E(o.id)+'</p>':''}
  ${detail&&o.status==='submitted'?'<p>'+T('Request received. The restaurant will confirm before preparation.','申请已提交，餐厅确认后才会处理。')+'</p>':''}
  <p>${E(o.pickup_date||o.date||'')} ${E(o.preferred_time||o.time)}</p>
