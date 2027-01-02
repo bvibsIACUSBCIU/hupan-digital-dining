@@ -9,6 +9,27 @@
 
 ## 本次 AI 维护更新
 
+### 2027-01-02 v101 顾客资料持久化（资源钉 100→101；仅 dev 线，待独立验收，未合 main）
+
+Beta 指令：「持久存储用户的电话号码，地址，偏好；用户首次点需要填，第二次点外卖只需要点菜 下单 就可以了」。
+
+**存储（`dist/server/launch.js` + 迁移 `drizzle/0050_guest_contact_profile.sql`）**
+
+- 复用既有 `guest_preferences` 表（按 `guest_accounts.user_id` 主键，网页账户 `web:*` 与 Telegram 数字 id 同一体系），迁移 0050 追加六列：`contact_name / phone / addr_area / addr_building / addr_floor / addr_unit`（均 TEXT NOT NULL DEFAULT ''）；偏好备注复用既有 `notes` 列（与账户页「用餐偏好」、订单备注同口径）。运行时另有 `ensureGuestProfile()` 按 PRAGMA 兜底补列，未跑迁移的老库打开资料接口自动补列、不报错（测试覆盖）。
+- `/api/commerce/profile` 扩展：GET 返回新增联系人/电话/地址四段；POST 支持按字段合并保存（只发联系字段也可存、旧客户端只发 `marketing_consent+notes` 形状不变）、电话格式校验（与下单 contact() 同口径，空值允许=清空）、`{clear_profile:true}` 清空联系人/电话/地址/偏好（营销同意是独立授权，不动）。CRM 查询口径未动，不带出电话/地址；电话/地址不写任何操作日志（测试断言 operation_events 全表无电话号码）。
+
+**下单自动保存（`dist/server/service.js` submit）**
+
+- 自提/外卖新单真正入账后（复用返回路径不重复写），把本次填写的姓名/电话/备注（偏好）自动存为该身份资料；外卖同时存地址四段，自提无地址字段、不触碰已存地址。代录单（manual，操作身份是员工）与堂食（无联系字段）不写；保存失败不影响订单本身。回头客改资料后提交即以新值更新。
+
+**结账预填与期望时间默认（`dist/client/dining.js` / `app.js`）**
+
+- `loadProfile()` 把已存资料载入 `S.contact/S.preference`；`checkout()` 渲染表单前 `seedCheckoutDraft()` 只填草稿里未碰过的字段（姓名/电话/地址四段/备注），顾客改动永远优先。资料晚到且顾客已停在结账页、未碰过联系字段时补渲染一次。
+- 期望时间：现有字段不支持「尽快」，按最小改动给默认值——迪拜当前时间 +45 分钟向上取整到 5 分钟、钳到默认营业窗（12:00 起、22:45 截单，与服务端 serviceDate 默认日历同口径），超截单顺延次日 12:00；日期同步预填。只是预填，服务端仍按实际营业日历（含 schedule_hours 覆盖）校验。首次顾客同样受益。
+- 账户页「用餐偏好」面板扩展为可查看/修改联系人、电话、默认配送地址与偏好，并加「清空已存资料」（应用内确认弹窗）；清空后下次结账恢复空白。
+
+**测试**：新增 tests/v101-guest-profile-test.mjs（新账户为空、自提首单自动保存、外卖存地址、改后更新、自提不清空地址、账户页保存、清空、TG/网页身份隔离、校验与旧形状兼容、电话不进日志、老库运行时补列、客户端接线断言）。全量 tests/*.mjs 67 个全过。浏览器真实页面复验（首单保存→二次结账全预填→只点菜下单）留独立验收。
+
 ### 2027-01-02 v100 核单直达厨房 + 财务页默认正式账本（资源钉 99→100；仅 dev 线，待独立验收，未合 main）
 
 Beta 指令两条：①「服务员认领核单后直接传达给厨房」；②财务页切换为正式运营（账本调查结论：dev 餐厅 live=true 早已正式运营、单据都记正式账本，缺陷只在财务页前端默认值，证据见 `~/workspace/hupan-new-pack/evidence/ledger-switch/NOTES.md`）。

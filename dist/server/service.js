@@ -1,4 +1,4 @@
-import {menuCatalog} from './launch.js';
+import {menuCatalog,saveGuestContact} from './launch.js';
 import {dubaiNow,serviceDate,currentServiceDay} from './schedule.js';
 import {deliveryQuote} from './delivery.js';
 import {checkCoupon} from './loyalty.js';
@@ -149,7 +149,7 @@ export async function submit(e,ctx,user,x,helpers,manual){
   if(!offer)return bad('coupon_unavailable',409);
   discount=offer.discount;coupon=offer.code;
  }
- let fee=0,address='',details=null;
+ let fee=0,address='',details=null,addrParts=null;
  if(delivery){
   if(!platform&&sub<cfg.minDeliveryFils)return bad('minimum_order',409);
   const a=x.address,parts=['area','building','floor','unit'].map(k=>text(a?.[k],90));
@@ -158,6 +158,7 @@ export async function submit(e,ctx,user,x,helpers,manual){
   if(!q)return bad('outside_delivery_area',409);
   // Only keep the distance and address. The coordinates never enter the database.
   address=parts.join(' · ');fee=q.feeFils??0;
+  addrParts={area:parts[0],building:parts[1],floor:parts[2],unit:parts[3]};
   details=JSON.stringify({km:q.km??null,pending:q.feeFils==null});
  }
  /* 平台单：配送费由平台收取，本店不加；运费待核标记对平台单不适用。 */
@@ -202,6 +203,12 @@ export async function submit(e,ctx,user,x,helpers,manual){
  const o=await lookup();
  if(!o)return bad(dine?'table_closed':'intake_changed',409);
  if(o.id!==id)return json({order:guestOrder(o),reused:true});
+ /* v101 顾客资料持久化：自提/外卖新单提交成功后，把本次填写的联系人/电话/
+    地址/偏好自动存为该身份的资料，回头客下次结账自动预填（改后提交即更新）。
+    代录单（manual，操作身份是员工）与堂食（无联系字段）不写；自提无地址
+    字段，不触碰已存地址；保存失败不影响订单本身。 */
+ if(!manual&&(f==='pickup'||f==='delivery'))
+  await saveGuestContact(e,uid,{name:c.name,phone:c.phone,note:record.notes,address:delivery?addrParts:null}).catch(()=>{});
  if(coupon)await logAudit(e,{actor:manual?'staff:'+user.id:'guest',role:manual?user.role:'guest',
   label:manual?(user.label||null):null,module:'coupon',entityType:'coupon',entityId:coupon,
   objectLabel:coupon+' · '+id,action:'coupon_redeemed',field:'discount_fils',oldValue:null,newValue:discount,

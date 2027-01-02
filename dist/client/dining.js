@@ -704,6 +704,30 @@ function couponBox(d){
  ${list.length?'<div class="coupon-list"><span>'+T('Available coupons','可用优惠券')+'</span>'+list.map(c=>'<button type="button" class="coupon-chip" '+actionAttrs(['chooseCoupon',c.code])+'>'+E(c.code)+' · −'+amount(Math.min(c.discount_fils,Math.max(sub-1,0)))+'</button>').join('')+'</div>':''}
  </div>`;
 }
+/* v101 期望时间默认值：现有字段不支持「尽快」，默认给最近的可选时间——
+   迪拜当前时间 +45 分钟、向上取整到 5 分钟，再钳到默认营业窗（12:00 起、
+   22:45 截单，与服务端 serviceDate 默认日历同口径）；超出截单顺延次日
+   12:00。只是预填，顾客可改，服务端仍按实际营业日历校验。 */
+function defaultRequestTime(){
+ const now=new Date(Date.now()+4*3600000);
+ let mins=now.getUTCHours()*60+now.getUTCMinutes()+45;
+ mins=Math.ceil(mins/5)*5;
+ let date=dateDubai(0);
+ if(mins<12*60)mins=12*60;
+ if(mins>=22*60+45){date=dateDubai(1);mins=12*60}
+ return {date,time:String(Math.floor(mins/60)).padStart(2,'0')+':'+String(mins%60).padStart(2,'0')};
+}
+/* v101 资料预填：已登录顾客把服务端已存资料（loadProfile 载入的 S.contact /
+   S.preference）带入结账草稿——只填草稿里还没碰过的字段，顾客改动永远优先；
+   期望日期/时间从未填过时给默认值。目标体验：回头客点外卖只需点菜 → 进
+   结账 → 勾条款 → 提交。未登录/代录不预填。 */
+function seedCheckoutDraft(d){
+ if(manual||!S.user)return;
+ const cp=S.contact||{};
+ for(const k of ['name','phone','area','building','floor','unit'])if(d[k]==null&&cp[k])d[k]=cp[k];
+ if(d.note==null&&S.preference)d.note=S.preference;
+ if(d.time==null){const t=defaultRequestTime();d.time=t.time;if(d.date==null)d.date=t.date}
+}
 function checkout(){
  const delivery=S.fulfil==='delivery',dine=S.fulfil==='dinein',d=orderDraft;
  const intro=pageHeading(T('Confirm order','确认订单'),fulfilLabel(S.fulfil))+tableInfo()+serviceNotice()+catalogNotice()+
@@ -720,6 +744,7 @@ function checkout(){
  if(S.fulfil==='dinein'&&!tableCode)return intro+'<p>'+T('Bind your table to submit. Your selected dishes will be kept.','提交前请先绑定桌台，已选菜品会保留。')+'</p>'+btn(T('Bind table','绑定桌台'),'openBindSheet')+login;
  if(orderingBlocked())return intro+(login||contactLinks());
  if(!validCart())return intro+'<p>'+T('Adjust or remove unavailable dishes.','请调整数量或移除不可用菜品。')+'</p>'+login;
+ seedCheckoutDraft(d);
  const fee=delivery?`<div class="notice"><strong>${T('Delivery fee and final total pending','运费与最终总额待核')}</strong>
   <p>${T('The restaurant will confirm your delivery details and send the final amount for your approval before preparation.','餐厅确认配送信息后会发出最终总额，您同意后才开始备餐。')}</p>
   <p>${T('Delivery up to 20 km. Minimum food subtotal ','配送上限 20 公里。起送金额 ')}${amount(launchCfg.minDeliveryFils||0)}.</p>
