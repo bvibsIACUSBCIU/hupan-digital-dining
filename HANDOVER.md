@@ -25,6 +25,20 @@
 
 **测试**：新增 `tests/v106-security-test.mjs`（真实 Worker 入口+内存 D1 全迁移）：http→308 且保留查询、页面/API 响应 HSTS、300KB 体 413 而正常体到达登录校验、无部署变量时注册默认关（config+403）、dev 变量开、错密码 ×15→429 且正确密码同窗口 429、成功清零后 14 次失败不触发、其他账号不受影响、同 IP 第 21 个注册 429。全量 `tests/*.mjs` 通过。
 
+### 2027-01-03 P-1…P-8 生产发布与 Cloudflare 区加固（Beta 2027-01-03 00:00 批准执行）
+
+来源：安全报告 `~/workspace/hupan-security/SECURITY-REPORT-2027-01-02.md` ④ 生产待批准清单，Beta 批准 P-1…P-8（P-9 已确认关闭：生产 bot Agent0710bot 为 Beta 本人所设；P-10/P-11 不做）。
+
+- **P-1 合并上生产**：dev HEAD `f5ec892`（v106）全量 `tests/*.mjs`（72 文件）通过后，dev 合并进 main（零冲突，merge 提交 `3d4d325`）并推送，Cloudflare Builds 自动部署约 93 秒后生产 `data-release` 94→**106**。生产只读核验：`/api/web/config` 的 `registrationOpen=false`（符合结构性默认关）、`/api/telegram/config` 仍为 Agent0710bot（botId 8937287709，频道 @hupanofficial2）、首页/`/menu`/`/staff-login` 均 200、Worker 层 HSTS 头在。生产未做任何下单/注册/登录冒烟。
+- **P-2 Always Use HTTPS=on**（区设置回读 on；实测 `http://hupan.getlantis.ai/` 301 跳 https，改前为 200 无跳转）。
+- **P-3 最低 TLS=1.2**（回读 1.2；实测 TLS 1.1 握手被拒）。
+- **P-4 边缘 HSTS=开**：max-age 86400（1 天灰度）、includeSubDomains 开、preload 关（回读一致；实测响应头 `Strict-Transport-Security: max-age=86400; includeSubDomains`）。
+- **P-5 Bot Fight Mode=开**：API 要求同时开 JS 检测，已一并启用 `enable_js=true`（回读 fight_mode=true）。
+- **P-6 边缘限流规则**：已建（ruleset `b893ea88…`，规则启用）：路径含 `/api/web/login`、`/api/web/register` 或 `/api/staff/` 前缀，同 IP 超限 block。**与批准参数的偏差**：本区为免费版，限流只支持 10 秒窗口与 10 秒阻断时长（60 秒 period/mitigation 被 API 拒绝），故落为 17 次/10 秒（≈102 次/分钟，等效速率）+ 阻断 10 秒；应用层节流（v106）仍是主闸。
+- **P-7 WAF 托管规则集**：已部署并启用 Cloudflare Managed Free Ruleset（`77454fe2…`，http_request_firewall_managed 入口点，expression=true）。
+- **P-8 SSL 模式=Full (Strict)**（回读 strict）。
+- **区级副作用检查**（与改前基线对照）：`https://hupan.getlantis.ai` 200、`https://getlantis.ai` 200、`https://api.getlantis.ai` 200（与改前一致）、`http://getlantis.ai` 301 跳 https。回滚方式见安全报告 ④ 各行。
+
 ### 2027-01-02 v105 绑桌三缺陷修复（资源钉 104→105；仅 dev 线，待独立验收，未合 main）
 
 来源：2027-01-02 全流程模拟（20 单）实测三缺陷，Beta 批准修。
