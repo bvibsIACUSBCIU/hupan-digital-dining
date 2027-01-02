@@ -29,7 +29,7 @@ for(const f of migrations)db.exec(fs.readFileSync('drizzle/'+f,'utf8'));
 function wrap(db){return{prepare(sql){let args=[];const s={bind(...a){args=a;return s},async first(){return db.prepare(sql).get(...args)||null},async all(){return{results:db.prepare(sql).all(...args)}},async run(){return{meta:db.prepare(sql).run(...args)}}};return s},
  async batch(stmts){const out=[];for(const st of stmts)out.push(await st.run());return out}}}
 const SITE='https://test.example';
-const env={DB:wrap(db),SITE,ASSETS:{fetch:async()=>new Response('not found',{status:404})}};
+const env={DB:wrap(db),SITE,WEB_REGISTRATION_OPEN:'1',ASSETS:{fetch:async()=>new Response('not found',{status:404})}}; /* v106：注册默认由部署变量决定，本文件模拟开放部署 */
 let cookie='';
 async function call(path,body){
  const r=await worker.fetch(new Request(SITE+path,{method:body===undefined?'GET':'POST',

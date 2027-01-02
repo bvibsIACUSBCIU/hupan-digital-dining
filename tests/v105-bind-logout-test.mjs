@@ -75,7 +75,7 @@ assert.ok(adminCss.includes('.hp-shell-nav button.hp-shell-link') && adminCss.in
   'admin.css 应有按钮版外壳链接样式');
 for (const page of ['tables', 'settlement', 'finance', 'audit', 'reservations', 'launch', 'operations', 'marketing', 'staff']) {
   const html = fs.readFileSync(`dist/client/${page}.html`, 'utf8');
-  assert.ok(html.includes('/role-nav.js?v=105'), `${page}.html 应加载共用外壳（退出钮覆盖）`);
+  assert.ok(html.includes('/role-nav.js?v=106'), `${page}.html 应加载共用外壳（退出钮覆盖）`);
 }
 assert.ok(!staffLogin.includes('if(x?.staff)route(x)'), '登录页不得再在有会话时自动跳回后台');
 assert.ok(staffLogin.includes('showSessionPanel') && staffLogin.includes('sessionEnter') && staffLogin.includes('sessionLogout'),

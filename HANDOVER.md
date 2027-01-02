@@ -9,6 +9,22 @@
 
 ## 本次 AI 维护更新
 
+### 2027-01-02 v106 安全加固（资源钉 105→106；仅 dev 线，待独立验收，未合 main）
+
+来源：Beta 令做系统安全与防攻击现状分析+优化。完整报告：`~/workspace/hupan-security/SECURITY-REPORT-2027-01-02.md`（含发现清单、Cloudflare 区只读核查、生产待批准清单）。本版只落 dev 的代码层加固，生产与 Cloudflare 区设置未动。
+
+**盘点结论（既有防线，复核属实）**：D1 查询全参数化（插值仅内部常量）；无 CORS 头；webhook 校验 Telegram secret（恒定时间比较）；initData/widget 验签+300 秒时效；登录码 12 位/3 分钟/单次消费/兑换限流；会话令牌 256 位随机、只存哈希、可撤销；Cookie 全 HttpOnly+Secure+SameSite=Lax；密码 PBKDF2 100k 加盐、登录不区分账号不存在/密码错；CSP+nosniff 等安全头已由 `platform.secure()` 下发；青瓷 AI 有每人 20 次/日与全局 150 次/日硬顶；知识库上传限员工权限+8MB+扩展名白名单+隐私筛查；错误响应统一错误码不泄堆栈；仓库当前树与全部 177 个提交未检出 bot token 形态明文。
+
+**本版修复（6 项）**：
+1. **明文 HTTP 仍在提供服务（中）**：实测 dev/prod `http://` 均返回 200 无跳转；区设置 Always Use HTTPS=off、HSTS 未启用、最低 TLS 1.0。代码兜底：`index.js` handler 入口对 `http:` 请求一律 308 跳 https（保留路径/查询/方法）；`platform.secure()` 全响应加 `Strict-Transport-Security: max-age=31536000; includeSubDomains`。区级设置（Always Use HTTPS、TLS≥1.2、边缘 HSTS、Bot Fight Mode、限流规则）列生产待批准清单。
+2. **网页登录无按账号节流（中）**：此前只有同 IP 100 次/分钟粗限，换 IP 可无限爆破单个账号。`web-accounts.js` 登录新增按用户名失败计数（`platform.js` 新增 `recentCount/noteCount/clearCount`，复用 rate_limits 表）：10 分钟失败 15 次 → 该用户名 429（含正确密码），成功清零；不存在的用户名同口径计数，响应不变。阈值理由：真人输错 15 次极罕见；爆破被压到 ≤90 次/小时/账号（员工另有 Telegram 登录路径不受此锁影响）。
+3. **注册默认开放的结构性风险（中，合并门）**：`registrationOpen()` 改为「DB 显式布尔优先，否则回落部署变量 `WEB_REGISTRATION_OPEN`」；dev `wrangler.json` 设 `'1'` 保持开放（dev 库已显式存 true，双保险），生产 wrangler 无此变量 → 合并后默认关闭。D1 只读实测：dev 库字段=true、prod 库无此字段，与预期一致。旧测试 env 相应补变量（web-accounts/v103/v98 三个测试文件）。
+4. **注册刷号慢速通道**：在 30 次/分钟/IP 粗限之外，注册新增同 IP 20 次/小时上限（`web_register_hour` 桶）→ 429。正常注册测试个位数/小时不受影响。
+5. **超大请求体无预检**：`index.js` 对 POST `/api/*`（知识库上传路径豁免，其自有 8MB 校验）按 Content-Length 预检 >256KB → 413，在解析与 DB 工作之前。无 Content-Length 的请求仍靠各 handler 字段上限兜底（残余风险见报告）。
+6. **密码策略**：未改最短 6 位（Beta 次日仍要注册测试账号，避免误伤；且提高长度挡不住爆破，节流已落地）。建议列入报告：正式上线前升到 ≥8 位并对员工账号单独要求。
+
+**测试**：新增 `tests/v106-security-test.mjs`（真实 Worker 入口+内存 D1 全迁移）：http→308 且保留查询、页面/API 响应 HSTS、300KB 体 413 而正常体到达登录校验、无部署变量时注册默认关（config+403）、dev 变量开、错密码 ×15→429 且正确密码同窗口 429、成功清零后 14 次失败不触发、其他账号不受影响、同 IP 第 21 个注册 429。全量 `tests/*.mjs` 通过。
+
 ### 2027-01-02 v105 绑桌三缺陷修复（资源钉 104→105；仅 dev 线，待独立验收，未合 main）
 
 来源：2027-01-02 全流程模拟（20 单）实测三缺陷，Beta 批准修。

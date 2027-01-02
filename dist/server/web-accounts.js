@@ -4,6 +4,7 @@
 // 因此同一套 session 校验、角色与权限矩阵全部沿用，停用即删会话与现有员工口径一致。
 // 密码与哈希永不出现在日志与接口响应中（platform.logLine 只记 path/status）。
 import {issueGuestSession,sessionCookie,revokeGuestSession,GUEST_SESSION_MS,STAFF_SESSION_MS} from './guest-access.js';
+import {allow,clientIp,recentCount,noteCount,clearCount} from './platform.js';
 import {staffSession,isFullAuthority,STAFF_ROLES} from './staff.js';
 import {logAudit} from './audit.js';
 const enc=new TextEncoder();
@@ -47,11 +48,17 @@ export async function ensureWebSchema(e){
  schemaEnsured.add(e.DB);
 }
 
-/* 注册开关：存 restaurant_settings.body.webRegistration（launch.js defaults 同名字段），
-   缺失/未设置 = 开放（默认开，契约用途为测试多账号）。 */
+/* 注册开关：存 restaurant_settings.body.webRegistration（launch.js defaults 同名字段）。
+   v106 安全口径：DB 里的显式布尔值优先（员工页开关）；字段缺失时回落环境变量
+   WEB_REGISTRATION_OPEN——只有 dev 的 wrangler.json 设为 '1'，生产配置无此变量，
+   因此合并上生产后默认关闭，不再依赖合并时人工改默认值（Beta 2027-01-02 定的
+   合并门）。实测（2027-01-02，D1 只读）：dev 库该字段已显式存 true，prod 库无此
+   字段，两边行为都与预期一致。 */
 export async function registrationOpen(e){
  try{const r=await e.DB.prepare('SELECT body FROM restaurant_settings WHERE id=1').first();
-  if(!r)return true;const body=JSON.parse(r.body);return body.webRegistration!==false}catch{return true}
+  if(r){const body=JSON.parse(r.body);if(typeof body.webRegistration==='boolean')return body.webRegistration}
+ }catch{}
+ return e?.WEB_REGISTRATION_OPEN==='1';
 }
 async function setRegistrationOpen(e,open){
  const r=await e.DB.prepare('SELECT body FROM restaurant_settings WHERE id=1').first().catch(()=>null);
@@ -68,6 +75,7 @@ export async function webAccountActive(e,userId){
  return !!a&&a.enabled===1;
 }
 
+const LOGIN_FAIL_WINDOW=600000,LOGIN_FAIL_MAX=15;
 const USERNAME_RE=/^[A-Za-z0-9_.-]{3,32}$/;
 const validUsername=u=>typeof u==='string'&&USERNAME_RE.test(u);
 const validPassword=p=>typeof p==='string'&&p.length>=6&&p.length<=72;
@@ -123,6 +131,9 @@ export async function webApi(r,e,ctx){
 
  if(p==='/api/web/register'&&r.method==='POST'){
   if(!await registrationOpen(e))return bad('registration_closed',403);
+  /* v106 防刷号：index.js 已有同 IP 30 次/分钟的粗限；这里再加 20 次/小时/IP
+     的慢速上限——正常注册测试（个位数/小时）不受影响，批量刷号会被截断。 */
+  if(!await allow(e,'web_register_hour',clientIp(r),20,3600000))return bad('rate_limited',429);
   const username=typeof x?.username==='string'?x.username.trim():'';
   if(!validUsername(username))return bad('invalid_username');
   if(!validPassword(x?.password))return bad('invalid_password');
@@ -139,10 +150,21 @@ export async function webApi(r,e,ctx){
 
  if(p==='/api/web/login'&&r.method==='POST'){
   const username=typeof x?.username==='string'?x.username.trim():'';
-  const account=username?await e.DB.prepare('SELECT * FROM web_accounts WHERE username_key=?').bind(username.toLowerCase()).first():null;
+  const key=username.toLowerCase();
+  /* v106 登录爆破防护（按账号维度，补 index.js 只有同 IP 100 次/分钟粗限的缺口）：
+     同一用户名 10 分钟内失败 15 次后，本窗口内拒绝一切该用户名的登录尝试
+     （含正确密码），窗口结束自动恢复；成功登录清零。阈值取 15：真人输错 15 次
+     极罕见，而在线爆破被压到 ≤90 次/小时/账号。计数对不存在的用户名同样进行，
+     响应口径不变（统一 invalid_credentials），不产生新的枚举信号。 */
+  if(username&&await recentCount(e,'web_login_fail',key,LOGIN_FAIL_WINDOW)>=LOGIN_FAIL_MAX)return bad('rate_limited',429);
+  const account=username?await e.DB.prepare('SELECT * FROM web_accounts WHERE username_key=?').bind(key).first():null;
   /* 账号不存在与密码错误同口径，避免枚举；密码先验、停用后报，保证停用判定不被绕过。 */
-  if(!account||!await verifyPassword(typeof x?.password==='string'?x.password:'',account.password_hash))return bad('invalid_credentials',401);
+  if(!account||!await verifyPassword(typeof x?.password==='string'?x.password:'',account.password_hash)){
+   if(username)await noteCount(e,'web_login_fail',key,LOGIN_FAIL_WINDOW);
+   return bad('invalid_credentials',401);
+  }
   if(account.enabled!==1)return bad('account_disabled',403);
+  await clearCount(e,'web_login_fail',key);
   return loginResponse(e,ctx,account);
  }
 

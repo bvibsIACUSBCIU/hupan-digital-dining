@@ -8,7 +8,7 @@ import {guestSession} from '../dist/server/guest-access.js';
 import {staffSession} from '../dist/server/staff.js';
 const db=new DatabaseSync(':memory:');for(const f of fs.readdirSync('drizzle').filter(x=>x.endsWith('.sql')).sort())db.exec(fs.readFileSync('drizzle/'+f,'utf8'));
 const DB={prepare(sql){let args=[];const s={bind(...a){args=a;return s},async first(){return db.prepare(sql).get(...args)||null},async all(){return{results:db.prepare(sql).all(...args)}},async run(){return{meta:db.prepare(sql).run(...args)}}};return s}};
-const e={DB};
+const e={DB,WEB_REGISTRATION_OPEN:'1'}; /* v106：注册默认改由部署环境变量决定；本文件模拟 dev（显式开放）。无此变量的生产口径（默认关闭）在 v106-security-test.mjs 覆盖。 */
 const SITE='https://web.example.test';
 const ctx={json:(x,s=200,headers={})=>Response.json(x,{status:s,headers}),bad:(x,s=400)=>Response.json({error:x},{status:s}),SITE};
 const sha=async s=>{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('')};
@@ -27,7 +27,7 @@ assert.match(h1,/^pbkdf2\$100000\$[0-9a-f]{32}\$[0-9a-f]{64}$/);assert.notEqual(
 assert.equal(await verifyPassword('secret-1',h1),true);assert.equal(await verifyPassword('secret-2',h1),false);
 
 // 注册：成功即登录（顾客会话可用），默认普通用户
-assert.equal((await call('/api/web/config',undefined)).data.registrationOpen,true,'默认开放注册');
+assert.equal((await call('/api/web/config',undefined)).data.registrationOpen,true,'环境变量显式开放时可注册（v106）');
 assert.equal((await call('/api/web/register',{username:'ab',password:'secret-1'})).status,400,'用户名过短');
 assert.equal((await call('/api/web/register',{username:'bad name!',password:'secret-1'})).status,400,'用户名非法字符');
 assert.equal((await call('/api/web/register',{username:'alice01',password:'123'})).status,400,'密码过短');

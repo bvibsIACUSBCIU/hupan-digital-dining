@@ -16,7 +16,7 @@ try{
  for(const f of fs.readdirSync('drizzle').filter(x=>x.endsWith('.sql')).sort())db.exec(fs.readFileSync('drizzle/'+f,'utf8'));
  const DB={prepare(sql){let args=[];const s={bind(...a){args=a;return s},async first(){return db.prepare(sql).get(...args)||null},async all(){return{results:db.prepare(sql).all(...args)}},async run(){return{meta:db.prepare(sql).run(...args)}}};return s}};
  const SITE='https://staging.example.test';
- const env={DB,ASSETS:{fetch:async()=>new Response('<!doctype html><html><body>Hu Pan</body></html>',{headers:{'content-type':'text/html'}})},SITE,TELEGRAM_BOT_TOKEN:'<redacted>',TELEGRAM_BOT_USERNAME:'testbot',TELEGRAM_WEBHOOK_SECRET:'whsec',TELEGRAM_SETUP_SECRET:'setupsec'};
+ const env={DB,ASSETS:{fetch:async()=>new Response('<!doctype html><html><body>Hu Pan</body></html>',{headers:{'content-type':'text/html'}})},SITE,WEB_REGISTRATION_OPEN:'1',TELEGRAM_BOT_TOKEN:'<redacted>',TELEGRAM_BOT_USERNAME:'testbot',TELEGRAM_WEBHOOK_SECRET:'whsec',TELEGRAM_SETUP_SECRET:'setupsec'}; /* v106：注册默认由部署变量决定，本文件模拟开放部署 */
  const CODE='0123456789abcdef0123456789abcdef',UNKNOWN='ffffffffffffffffffffffffffffffff';
  db.exec(`INSERT INTO dining_tables(id,area,capacity,enabled,code,dining_id) VALUES ('T3','room',4,1,'${CODE}',NULL)`);
  let seq=0;
@@ -111,6 +111,6 @@ function loginPage(){}
 
  /* 版本钉 v100 */
  const index=fs.readFileSync('dist/client/index.html','utf8');
- assert.ok(index.includes('data-release="105"')&&index.includes('/v105/app.js?v=105')&&index.includes('/v105/dining.js?v=105'),'index pins v99');
+ assert.ok(index.includes('data-release="106"')&&index.includes('/v106/app.js?v=106')&&index.includes('/v106/dining.js?v=106'),'index pins v99');
 }finally{console.log=realLog}
 console.log('v98-table-bind-state: ok');

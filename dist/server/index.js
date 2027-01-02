@@ -72,8 +72,20 @@ const IP_LIMITS={'/api/telegram/login':['login',100,60000],'/api/telegram/logout
 const USER_LIMITS={'/api/commerce/demo-invoice':['demo',10,60000],'/api/commerce/orders':['orders',10,60000],'/api/commerce/reservations':['reservations',6,60000],'/api/commerce/coupon':['coupon',10,60000],'/api/commerce/coupons':['coupons',10,60000],'/api/qingci/chat':['chat',6,60000]};
 const tooMany=windowMs=>json({ok:false,error:'rate_limited'},429,{'retry-after':String(Math.ceil(windowMs/1000))});
 async function handler(r,e,execution){
+ /* v106: plaintext HTTP is never served (zone "Always Use HTTPS" is off and
+    there is no HSTS at the edge). 308 keeps method+body semantics for POSTs. */
+ const reqUrl=new URL(r.url);
+ if(reqUrl.protocol==='http:'){reqUrl.protocol='https:';return new Response(null,{status:308,headers:{location:reqUrl.toString()}})}
  const SITE=typeof e.SITE==='string'?e.SITE.replace(/\/$/,''):'';
  if(!SITE)return bad('site_not_configured',503);
+ /* v106: reject oversized API bodies before any parsing or DB work. The one
+    legitimate large upload (knowledge files) keeps its own 8MB path check.
+    Requests without Content-Length fall through; handlers still parse with
+    their own field caps (e.g. qing chat caps the raw text at 6500 chars). */
+ if(r.method==='POST'&&reqUrl.pathname.startsWith('/api/')&&reqUrl.pathname!=='/api/operations/knowledge/save'){
+  const cl=Number(r.headers.get('content-length'));
+  if(Number.isFinite(cl)&&cl>262144)return bad('payload_too_large',413);
+ }
  const menuButtons=[[{text:'Open Hu Pan · 打开湖畔',web_app:{url:SITE+'/?from=tg'}}],[{text:'Menu · 菜单',web_app:{url:SITE+'/menu?from=tg'}},{text:'Reserve · 订位',web_app:{url:SITE+'/reserve?from=tg'}}],[{text:'Qingci · 青瓷管家',web_app:{url:SITE+'/qingci?from=tg'}},{text:'Orders · 我的订单',web_app:{url:SITE+'/orders?from=tg'}}],[{text:'WhatsApp · 人工服务',url:'https://wa.me/971585886266?text=Hello%20HU%20PAN'}]];
  const u=new URL(r.url),p=u.pathname;
  if(r.method==='POST'&&p.startsWith('/api/')&&!p.startsWith('/api/telegram/webhook')){
