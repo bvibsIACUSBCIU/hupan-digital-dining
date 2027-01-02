@@ -33,7 +33,8 @@ async function route(x){
  }
  location.replace(defaults[role]||'/operations');
 }
-function draw(){mountLogin($('staffCode'),cfg,true,lang==='zh',route)}
+function draw(){mountLogin($('staffCode'),cfg,true,lang==='zh',route);
+ const webBox=$('webStaffLogin');if(webBox){delete webBox.dataset.webMounted;mountWebLogin(webBox,{staff:true,zh:lang==='zh',onLogin:route})}}
 $('lang').onclick=()=>{
  lang=lang==='zh'?'en':'zh';document.documentElement.lang=lang;$('lang').textContent=lang==='zh'?'EN':'中文';
  document.querySelectorAll('[data-zh]').forEach(el=>el.textContent=el.dataset[lang]);draw();

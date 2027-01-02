@@ -9,6 +9,17 @@
 
 ## 本次 AI 维护更新
 
+### 2027-01-02 v97 网页账户体系（用户名+密码）：与 Telegram 登录并存（资源钉 96→97；仅 dev 线，待 Beta 验收，未合 main）
+
+Beta 2027-01-02 契约（`~/workspace/proactivity/hupan-web-accounts-contract-2027-01-02.md`）：为多用户全流程测试前置，浏览器可用用户名+密码注册/登录，店长可分配管理权限，管理端可关闭注册。实现要点：
+
+- **新模块 `dist/server/web-accounts.js` + 迁移 0049**：凭据独立表 `web_accounts`（运行时幂等建表兜底）；密码 PBKDF2-HMAC-SHA256（WebCrypto、随机 16B 盐、100k 轮、恒定时间比较），明文/哈希不进日志与任何响应。用户名 3–32 位 `[A-Za-z0-9_.-]`、大小写不敏感唯一；密码 6–72 位（工程默认，契约未明示）。
+- **身份衔接（不另起炉灶）**：顾客身份复用 `guest_accounts/guest_sessions`（user_id=`web:<uuid>`，同一 `hp_tg` Cookie 与 session 校验，index.session 对 web 身份追加停用校验）；员工身份复用 `staff_members/staff_sessions`（user_id 同上），角色枚举/权限矩阵/全权不变量全部沿用既有口径。网页账户被分配角色后，登录同时签发员工会话，可从顾客端登录页或员工登录页（新增网页账户区）进入后台。
+- **接口**：`GET /api/web/config`（注册是否开放）、`POST /api/web/register|login|logout`；管理端（仅老板/店长全权）`GET /api/web/admin/accounts`、`POST /api/web/admin/role|enabled|registration`。停用即删顾客+员工会话且登录被拒；改角色即作废员工会话；最后一个全权账号不可降级/停用（409 last_owner，与员工管理同口径）。
+- **注册开关**：存 `restaurant_settings.body.webRegistration`（默认开），员工页「网页注册账户」区切换；launch.js parseSettings 已纳入该字段，营业设置保存未携带时保留原值。关闭只拒新注册，老账户仍可登录（契约假设口径）。
+- **前端**：顾客登录页新增网页账户登录/注册面板（telegram-login.js `mountWebLogin`，顾客/员工共用）；员工页新增网页账户管理面板（列表/角色下拉/停用启用/注册开关）；会员页身份标注区分网页账户。Telegram 登录与现有流程未动。
+- **自查（非验收）**：新增 tests/web-accounts-test.mjs 覆盖注册/登录/哈希/角色分配/会话衔接/停用失效/开关行为；全量 tests 通过。部署后另以 curl 对 hupandev 做注册→登录→顾客接口冒烟（临时账户名见交付报告，待清理）。
+
 ### 2027-01-01 v96 绑桌「回归」调查结论：非产品回归——验收输入污染；解析契约与导入不变量锁定（资源钉 95→96；仅 dev 线）
 
 v95 独立验收报告称：dev 上 T3 真实桌码在绑桌弹层与菜单内联卡两条路径均被「未识别桌码」拒绝（v94 同码可绑），并给出两个候选原因。本轮逐一证伪/证实如下：
