@@ -22,6 +22,14 @@ const shortId=id=>{const m=String(id||'').match(/^HP-([0-9A-Fa-f]{8})/);return m
 const CHANNEL_NO={dinein:'T',delivery:'W',pickup:'P'};
 const shortNo=o=>o&&o.day_seq!=null&&CHANNEL_NO[o.fulfil]?CHANNEL_NO[o.fulfil]+String(o.day_seq).padStart(4,'0'):null;
 const orderNo=o=>shortNo(o)||shortId(o&&o.id);
+/* v104：核单弹窗运费与服务端 deliveryQuote 同口径——云溪港菜品小计满
+   300、市内（含云溪港）满 500 才免运，否则 ≤15km 50、>15km 100 AED。
+   弹窗提示只按本单实际算出的运费说话，未达门槛必须写明门槛。 */
+const reviewFeeQuote=(subtotalFils,zone,km)=>{
+ const creek=zone==='creek',city=zone==='city'||creek;
+ const free=(creek&&subtotalFils>=30000)||(city&&subtotalFils>=50000);
+ return {free,fee:free?0:km<=15?5000:10000};
+};
 const date=x=>new Intl.DateTimeFormat(lang==='zh'?'zh-CN':'en-AE',{timeZone:'Asia/Dubai',dateStyle:'medium',timeStyle:'short'}).format(new Date(x));
 const allowed={submitted:['reviewed','rejected','cancelled'],reviewed:['preparing','completed','rejected','cancelled'],preparing:['ready','cancelled'],ready:['completed','cancelled'],completed:[],rejected:[],cancelled:[]};
 function toast(x){$('toast').textContent=x;$('toast').hidden=false;clearTimeout(window.timer);window.timer=setTimeout(()=>$('toast').hidden=true,4000)}
@@ -751,9 +759,10 @@ function openOrderAction(o,status){
  ${review&&delivery?`<p>${esc(o.address)} · ${t('菜品小计','Food subtotal')} ${money(o.subtotal_fils)}</p>
  ${o.dispatch?.km==null?'':`<p>${t('顾客定位估算','Guest location estimate')} · ${esc(o.dispatch.km)} km</p>`}
  <label>${t('实际核实距离（公里）','Verified distance (km)')}<input name="km" type="number" min="0" max="20" step="any" required></label>
- <label>${t('员工核实的免运区域','Verified delivery zone')}<select name="zone" required>
+ <label>${t('员工核实的配送区域','Verified delivery zone')}<select name="zone" required>
  <option value="">${t('请选择','Choose a zone')}</option><option value="creek">${t('迪拜云溪港','Dubai Creek Harbour')}</option>
  <option value="city">${t('迪拜市内其他区域','Other Dubai city area')}</option><option value="other">${t('其他可配送区域','Other eligible area')}</option></select></label>
+ <p class="small" data-fee-hint></p>
  <p>${t('核价后须等待顾客同意总额，同意后直接传达厨房备餐。','Wait for guest approval of the total; once approved it goes straight to the kitchen.')}</p>`:''}
  ${review?`<p>${t('提交即确认已与顾客核对菜品、规格、过敏和时间。有变更请拒绝原申请，请顾客重新提交。','Submitting confirms the items, specifications, allergies and time. Decline changes and ask the guest to resubmit.')}${o.pos_suggested?' '+t('核单后直接传达厨房备餐，POS 开单号自动生成：','On review the order goes straight to the kitchen; POS no. auto-generated: ')+esc(o.pos_suggested):' '+t('核单后直接传达厨房备餐，POS 开单号自动生成。','On review the order goes straight to the kitchen; the POS no. is auto-generated.')}</p>`:
  `<p>${t('请先在原 POS 查重，并确认本批已手工录入。','Check the original POS for duplicates and verify that this batch has been entered.')}</p>
@@ -762,6 +771,23 @@ function openOrderAction(o,status){
  <p role="alert" class="action-error"></p>
  <div class="opactions"><button type="button" class="tertiary" data-close>${t('取消','Cancel')}</button><button type="submit" class="primary">${label}</button></div>`;
  const cancel=form.querySelector('[data-close]'),submit=form.querySelector('[type=submit]');
+ if(review&&delivery){
+  const kmInput=form.querySelector('[name=km]'),zoneSelect=form.querySelector('[name=zone]'),feeHint=form.querySelector('[data-fee-hint]');
+  /* v104：弹窗运费提示按服务端 deliveryQuote 同口径现算本单运费——云溪港
+     菜品小计满 300、市内（含云溪港）满 500 才免运；只有本单实际运费为 0
+     才显示「免运费」，未达门槛写明门槛，避免区域本身被误读为无条件免运。 */
+  const updateFeeHint=()=>{
+   const zone=zoneSelect.value,km=Number(kmInput.value);
+   if(!zone||!kmInput.value||!Number.isFinite(km)||km<0||km>20){feeHint.textContent=t('填写距离并选择区域后显示本单运费。','Enter the distance and zone to see this order’s delivery fee.');return}
+   const {free,fee}=reviewFeeQuote(o.subtotal_fils,zone,km);
+   const total=money((o.total_fils||0)+fee),feeText=t('本单运费 ','Delivery fee ')+money(fee)+' · '+t('总额 ','Total ')+total;
+   feeHint.textContent=free?t('本单免运费','Free delivery for this order')+' · '+t('总额 ','Total ')+total
+    :zone==='creek'?t('迪拜云溪港：满 AED 300 免运费，本单未达门槛','Dubai Creek Harbour: free delivery over AED 300 — this order is below the threshold')+' · '+feeText
+    :zone==='city'?t('迪拜市内：满 AED 500 免运费，本单未达门槛','Dubai city: free delivery over AED 500 — this order is below the threshold')+' · '+feeText
+    :feeText;
+  };
+  kmInput.addEventListener('input',updateFeeHint);zoneSelect.addEventListener('change',updateFeeHint);updateFeeHint();
+ }
  let succeeded=false;
  cancel.onclick=()=>dialog.close();
  dialog.oncancel=event=>{if(submit.disabled)event.preventDefault()};
